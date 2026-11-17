@@ -1631,17 +1631,40 @@ Every root action asks the user, as polkit does on Ubuntu, through the shell's
   ("Installer wants to install **Weather** 1.2"); `data-privilege-request-action`
   marks the action for suites (`data-privilege-action` is the buttons').
 
-## Consolidated roadmap (dependency order)
+## Roadmap
 
-0. **Decide + build the app-serving strategy** — `pyxis://` scheme + from-source `vela` Gecko build. Blocking prerequisite for real web-app launching; the biggest unplanned workstream. (`pyxis-gecko-embedding-plan.md`, `pyxis-scheme-and-kiosk-plan.md`)
-1. **Unify the JS bridge contract** — ✅ done: Bloom talks to the real `window.geckoOS` bridge (now an `@pyxis/app-sdk` monorepo package with `EchoClient`/`useEcho`/`useAppHost`).
-2. **Build Nova** — ✅ done (in-process at `echo/src/services/nova.rs`, not the standalone crate `nova-runtime-host-plan.md` §8 describes). Registry/discovery, launch composition (`pyxis-wlctx`-wrapped `vela` run as the app user, delegates to `appHost`), install/uninstall, suspend/resume, origins map, permissions vocabulary all real. Bloom launches via `nova.Launch` and reads its app list from `nova.List` (alpha 4, `useApps.ts`). Standalone-crate extraction is a deferred follow-up.
-3. **Wire Puppis's card lifecycle** (`suspend_app`/`resume_app`, already real code, not yet called by anything) behind `appHost`/Nova, driven by Evo visibility/focus events, wired to Gecko's own background-tab throttling. (Nova no longer suspends on minimize, since 2026-11-07: SIGSTOP silenced minimized music and left a minimized app unable to handle SIGTERM. `appHost.suspend`/`resume` stay as explicit calls on the process group, and `close`/`kill` SIGCONT a suspended group first. Evo's xdg `suspended` hint is the background signal.)
-4. **Wire real status/notifications** — replace Bloom's static mock battery/network values with real Rockhopper Echo signals.
-5. **Delete `WaylandSurfaceView`** — replace with chrome-only card metadata + `wlr-screencopy` thumbnails.
-6. **Build the security/capability model** — per-app permission allow-list at the bridge boundary, tarball signature verification, sandboxing/cgroups for spawned apps.
-7. **Finish Evo's rough edges** — minimize, HiDPI scale, real fps/memory stats, X11 ordering.
-8. **Housekeeping** — update the architecture recap for Vroom's new SDK/PDK role; decide `pyxis-evo`'s fate (archive recommended); extend Bloom test coverage beyond alpha 4's Nova contract suite; replace Bloom's stock-Vite README. (Resolved: `gaia/` retired 2026-07-07; the `dbus.rs` test, `ouranos.service`, `apphost.rs`'s doc comment, and Bloom's dead code/lint errors/phantom entries are all done — see "Corrected 2026-08-16" above.)
+**The plan from alpha 6 to 1.0 is [`ROADMAP.md`](ROADMAP.md)** (written
+2026-11-17; it replaces `ALPHA_ROADMAP.md`, now the record of alphas 3-5, and
+the old 0-8 list that stood here, whose items are done or folded into it).
+One theme per alpha:
+
+| Release | Theme |
+|---|---|
+| Alpha 6 | One name, firm ground: GeckoOS → Pyxis in code and image, Debian stable, rootless CI builds, real supervision, vela on ESR |
+| Alpha 7 | Install, update, recover: USB installer, A/B updates with rollback, recovery environment |
+| Alpha 8 | First impressions: boot animation, sonic identity, brand assets, string catalogues |
+| Alpha 9 | Real hardware: Wi-Fi, Bluetooth, power, displays, printing, camera |
+| Alpha 10 | Everyday desktop: default app set, file dialogs for confined apps, workspaces |
+| Alpha 11 | Open ecosystem: online store, Flatpak + portals, developer mode |
+| Alpha 12 | Trust: TPM encryption, Secure Boot, confined native apps, login screen |
+| Alpha 13 | Everyone: screen reader, keyboard-only, translations, input methods |
+| Beta 1-2, RC | Freeze, outside testers, hardware breadth, release engineering |
+
+**Open decisions D1-D10** (init system, base distro, update technology,
+namespace/domain, recovery UI, splash, sound authorship, Flatpak, Gecko
+branch, users) are in `ROADMAP.md`'s "Decisions to make first"; until the
+user settles one, don't build on an assumed answer. Two facts that table
+rests on: **vela is a mozilla-central nightly snapshot that gets no security
+fixes** (`gecko/GECKO_PIN`), and **`create-rootfs.sh` copies the
+webOS samples in `system-sounds/` (licence unconfirmed) into every image**
+built while that folder exists ("Before any image leaves this machine").
+
+Still true from the old list: Puppis's `suspend_app`/`resume_app` are real
+but uncalled (alpha 11 wires them). Nova no longer suspends on minimize
+(since 2026-11-07: SIGSTOP silenced minimized music and left a minimized app
+unable to handle SIGTERM); `appHost.suspend`/`resume` stay as explicit calls
+on the process group, `close`/`kill` SIGCONT a suspended group first, and
+Evo's xdg `suspended` hint is the background signal.
 
 ## On-device verification
 
@@ -1769,6 +1792,7 @@ which reads exactly like a compositor bug and is not one. Pass
 
 Read these directly for full depth — this file is a summary, not a replacement:
 
+- `ROADMAP.md` — **the plan**, alpha 6 to 1.0: definitions of beta and 1.0, the open decisions, one section per release with exit criteria, design sketches for install/update/recovery, boot, sound and brand, and an Ubuntu parity checklist.
 - `PROJECT_STATUS.md` — **living status board**: per-module overview (what/where/how) plus done / in-progress / to-do / backlog / nice-to-have status, the alpha2 punch-list snapshot, and a per-session change log. Start here for "what's the current state and what's next."
 - `PYXIS_ASSESSMENT.md` — original code-grounded audit distinguishing the dead `pyxis-evo` fork from the real, mocked-but-mature `pyxis-experience`/Bloom shell. Its "surface embedding gap" framing is superseded by `pyxis-webos-parity-analysis.md`'s recommendation to delete rather than fill the placeholder.
 - `vroom/docs/pyxis-architecture-recap.md` — canonical component-name map and system diagram (Evo/Echo/Bloom/Synergy/Rockhopper/Shift/pyxis-hostd); note it predates Nova's naming and describes Vroom's retired GPU-layer role, not its current SDK/PDK role.

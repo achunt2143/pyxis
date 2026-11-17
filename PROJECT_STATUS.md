@@ -648,7 +648,9 @@ on-device confirmation.**
 
 ## Cross-cutting roadmap (dependency-ordered)
 
-Condensed from CLAUDE.md, updated with this session's progress.
+**Superseded 2026-11-17 by [`ROADMAP.md`](ROADMAP.md)** (alpha 6 to 1.0).
+The list below is the old one, kept for the record; its claims are as they
+were written, not re-verified.
 
 0. **App-serving strategy** (`pyxis://` + from-source `vela`) — ✅ built.
 1. **Unify JS bridge contract** — ✅ done (`@pyxis/app-sdk`).

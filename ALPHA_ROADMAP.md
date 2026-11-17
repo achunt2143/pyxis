@@ -1,5 +1,12 @@
 # Pyxis — Alpha Roadmap to Pre-Beta
 
+> **Superseded 2026-11-17 by [`ROADMAP.md`](ROADMAP.md)**, the plan from
+> alpha 6 to 1.0. This file is kept as the record of alphas 3 to 5. Its
+> "Alpha 6" list below is all ticked, but not all of it is true: Shift still
+> spawns nothing, the Vela rebrand is patches with no build, and the firewall
+> and kernel hardening are unverified on a device. `ROADMAP.md`'s alpha 6
+> carries those.
+
 Release plan from alpha2 (shipped) to **pre-beta**. Derived from
 [`AUDIT_2026-08.md`](AUDIT_2026-08.md); read that first for the evidence behind
 each item. Status tracking stays in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) —

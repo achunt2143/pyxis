@@ -1,0 +1,1154 @@
+# Pyxis roadmap: alpha 6 to 1.0
+
+Written 2026-11-17, after alpha 5. This replaces
+[`ALPHA_ROADMAP.md`](ALPHA_ROADMAP.md) as the plan. That file stays as the
+record of alphas 3 to 5. Current state is still tracked in
+[`PROJECT_STATUS.md`](PROJECT_STATUS.md), and the architecture in
+[`CLAUDE.md`](CLAUDE.md).
+
+Contents: [Where we are](#where-alpha-5-leaves-us) ·
+[Beta and 1.0](#what-beta-and-10-mean) ·
+[Decisions](#decisions-to-make-first) ·
+[At a glance](#releases-at-a-glance) ·
+[Alpha 6](#alpha-6--one-name-firm-ground) ·
+[Alpha 7](#alpha-7--install-update-recover) ·
+[Alpha 8](#alpha-8--first-impressions) ·
+[Alpha 9](#alpha-9--real-hardware) ·
+[Alpha 10](#alpha-10--everyday-desktop) ·
+[Alpha 11](#alpha-11--open-ecosystem) ·
+[Alpha 12](#alpha-12--trust) ·
+[Alpha 13](#alpha-13--everyone) ·
+[Betas and 1.0](#beta-1--feature-complete) ·
+Workstreams: [install, update, recover](#workstream-install-update-recover),
+[boot](#workstream-power-on-to-desktop),
+[sound](#workstream-sonic-identity),
+[brand](#workstream-one-brand) ·
+[Ubuntu parity checklist](#ubuntu-parity-checklist) ·
+[Before any image leaves this machine](#before-any-image-leaves-this-machine)
+
+---
+
+## Where alpha 5 leaves us
+
+Inside a VM, Pyxis is a convincing desktop. The compositor, the bus, the
+permission model, the app pipeline and the visual identity are real, and
+they're verified on device. It is not yet an operating system that someone
+can own:
+
+- **It exists only as a 6 GB raw disk image for QEMU.** It is built by sudo
+  scripts from Debian **sid**. There is no installer and no update mechanism.
+  Recovery doesn't work either: GRUB's "Recovery Mode" entry boots
+  `/boot/initramfs.img`, which the image doesn't have.
+- **It has never booted on real hardware.** The Wi-Fi code calls `nmcli`, but
+  NetworkManager isn't in the image. There is no firmware, Bluetooth,
+  printing, removable-media handling, or multi-monitor shell.
+- **Boot is a 5 s GRUB menu**, then a kernel log at `loglevel=7` on screen,
+  and then the desktop pops in.
+- **The sounds are four webOS samples of unknown licence.** They are
+  untracked in git, but `create-rootfs.sh` copies them into every image built
+  while `system-sounds/` exists on disk.
+- **The name is half changed.** This repo has about 1,650
+  `geckoOS`/`GeckoOS` references, and pyxis-experience about 260. Crates are
+  named `geckoOS-*`, every bus name is `org.geckoOS.*`, and `/etc/os-release`
+  says `GeckoOS 0.1.0`. The hostname is `geckoOS` and the ESP is labelled
+  `GECKOOS-ESP`.
+- **vela is a mozilla-central nightly snapshot**: `gecko/GECKO_PIN` pins one
+  commit (`Firefox 142.0a1`, July) and nothing has moved it since. It gets no
+  security fixes, and every pixel of the shell and every app goes through
+  it, so a Gecko CVE is a Pyxis CVE. **This is the largest hidden risk on the
+  board.**
+- **Neither repo has a LICENSE file**, and no crate declares a licence.
+
+## What "beta" and "1.0" mean
+
+**Beta (feature complete):** a person who has never seen Pyxis can install it
+on a supported laptop from a USB stick and use it as their daily desktop for
+a week. In that week they receive an update and recover from a failed one,
+all without opening a terminal.
+
+**1.0 (Ubuntu level):** everything in the beta, and also:
+
+1. **Hardware.** There's a published hardware list, and on everything in it
+   Wi-Fi, Bluetooth, sound, suspend, external displays, printing and the
+   webcam all work.
+2. **Updates.** They are signed and atomic, and they roll back by themselves.
+   Gecko security releases reach users within a published number of days.
+3. **Security.** The disk is encrypted and the boot chain is verified. Native
+   apps are confined, not just given separate uids.
+4. **Reach.** Someone can use Pyxis with only a screen reader and a keyboard,
+   and in a language other than English.
+5. **Apps.** Everyday tasks need nothing extra installed: browsing,
+   documents, PDFs, photos, music, video, screenshots and printing. Anything
+   else installs from a store, existing Linux apps included.
+6. **Brand.** From power-on to shutdown it looks, sounds and reads as one
+   product, and its code uses the same name.
+
+---
+
+## Decisions to make first
+
+These are your calls. Each one blocks a release, and the recommended option
+is listed first.
+
+| # | Decision | Options (recommended first) | Why it matters | Blocks |
+|---|---|---|---|---|
+| D1 | Init and service manager | **systemd as PID 1, with Shift as Pyxis's policy layer over it** · dinit or s6 plus elogind · keep BusyBox init and write what's missing · make Shift PID 1 | Most of what an Ubuntu-level desktop needs assumes systemd or logind: NetworkManager, BlueZ, udisks2, fwupd, Flatpak and its portals, power-profiles-daemon, logind seats (several users), systemd-boot's boot counting, systemd-sysupdate, -repart and -cryptenroll (TPM2), journald. BusyBox init plus a boot script was right for the MVP. Reaching parity on it means rewriting each of those integrations. Alpha 5's unexplained "shell doesn't come back" bug is the kind of problem a supervisor removes by design. | Alpha 6 |
+| D2 | Base distro and image builder | **Debian 13 "trixie" (stable), built without root by mkosi** · trixie with the current scripts on `mmdebstrap --mode=unshare` · stay on sid | sid has no security support and breaks without notice, and an updater that ships sid snapshots ships that breakage. Building as root blocks CI. mkosi builds Debian images, UKIs, dm-verity and A/B layouts unprivileged, and would replace most of `create-rootfs.sh` (2,200 lines) and `package.sh`. If D1 isn't systemd, take the mmdebstrap route. | Alpha 6 |
+| D3 | System layout and update technology | **A/B read-only system images with a separate data partition, updated by systemd-sysupdate** (or RAUC if D1 isn't systemd) · OSTree, as Endless OS does on Debian · an apt-managed mutable root, as Ubuntu does · btrfs snapshots | Pyxis already treats the OS as one image and apps as packages (opkg). A/B images give atomic updates and a rollback that needs no package solver, and dm-verity and Secure Boot build on them. apt in place would make Pyxis a Debian derivative, with Debian's upgrade failures. | Alpha 7 |
+| D4 | Name and namespace | **Pyxis everywhere, GeckoOS retired, and a domain the project controls as the reverse-DNS prefix** for bus names, app ids, the update server and key ids | The rename touches every bus name, crate, path and SDK call. It gets more expensive with every line written, and it has to land before third-party apps code against `window.geckoOS`. App ids such as `com.pyxis.hello` assume a domain the project doesn't hold. | Alpha 6 |
+| D5 | Recovery environment UI | **Slint on its linuxkms backend** (Rust, draws straight to KMS with no Wayland, small) · a text UI (dialog/whiptail) · Evo plus a small native client · vela (too big: recovery has to work when the main system doesn't) | Decides how big recovery is and how much it can look like Pyxis. | Alpha 7 |
+| D6 | Boot splash | **Plymouth from the initramfs until Evo starts, then Evo for the reveal** · a custom Rust DRM splash plus Evo · Evo alone (starts too late to cover the kernel) | Plymouth already does the hard parts: the flicker-free handover from the firmware logo, the disk-encryption passphrase prompt, shutdown screens, and a fallback that's safe on serial. Evo then owns the part that should feel like Pyxis. | Alpha 8 (alpha 7's passphrase prompt uses Plymouth's text mode) |
+| D7 | Who makes the sounds | **Synthesised from source kept in the repo** (a script or patch that renders them), directed by you or a sound designer · commissioned recordings · a licensed library | The sounds have to be ours to licence. Rendering from source makes the variants (the Daylight idea under [Sonic identity](#workstream-sonic-identity)) and loudness fixes cheap. | Alpha 8 |
+| D8 | Existing Linux apps | **Flatpak, with a Pyxis portal backend that maps portal access onto Pyxis's permission prompts** · native .ipk only · a Distrobox-style container | Flathub is the largest ecosystem a new desktop can reach. Its sandbox also fits Pyxis's model better than unconfined native packages do. | Alpha 11 |
+| D9 | Gecko branch | **Move vela to the current ESR and follow its security releases** · track the release channel every four weeks · stay on the snapshot (unshippable) | ESR 140 was abandoned in July only because Mozilla's prebuilt toolchains aren't indexed for release branches (`GECKO_PIN`). Debian builds firefox-esr with system clang and Rust, so the fix is local toolchains with bootstrap turned off, re-checked on the newer ESR. | Alpha 6 (lane), beta |
+| D10 | Users at 1.0 | **Several accounts with a login screen, one session at a time** · a single user only · full fast user switching | Echo's tiers assume the shell is uid 1000 (`echo/src/security.rs`). Concurrent sessions would change Echo's model. One session at a time mostly doesn't. | Alpha 12 |
+
+---
+
+## Releases at a glance
+
+| Release | Theme | Headline outcome | Biggest risk |
+|---|---|---|---|
+| **Alpha 6** | One name, firm ground | Pyxis everywhere in code and image. Debian stable, built in CI without root. Real service supervision. vela on ESR. | Rebasing the Gecko patch series onto ESR |
+| **Alpha 7** | Install, update, recover | Install from USB. A/B updates that roll back by themselves. A recovery environment. | Data loss in the installer or in a rollback |
+| **Alpha 8** | First impressions | One animation from power-on to desktop. Pyxis's own sounds. Brand assets. Every string in a catalogue. | Flicker-free handover on real GPUs |
+| **Alpha 9** | Real hardware | Wi-Fi, Bluetooth, suspend, battery, displays, printing and webcam on reference laptops | Driver breadth |
+| **Alpha 10** | Everyday desktop | Ubuntu's default app set, file dialogs and default apps, workspaces and snapping, backups | File access for confined apps |
+| **Alpha 11** | Open ecosystem | An online store with app updates. Flatpak and portals. A runtime developer mode. | Size of the portal backend |
+| **Alpha 12** | Trust | TPM-backed encryption, Secure Boot, a verified root, confined native apps, runtime permissions, a login screen | Key management |
+| **Alpha 13** | Everyone | Screen reader, magnifier, keyboard-only use. Translations, RTL, input methods. | Retrofitting keyboard navigation |
+| **Beta 1** | Feature complete | Feature freeze. Outside testers, problem reports, performance budgets, docs. | Volume of tester feedback |
+| **Beta 2** | Breadth | More hardware, upgrade testing, bug fixing at scale | — |
+| **RC** | Release engineering | Signing, mirrors, support policy | — |
+| **1.0** | — | [The definition above](#what-beta-and-10-mean) | — |
+
+**Why this order.**
+
+- The rename and the base go first: everything after them adds names, and
+  everything depends on the init system and the distro.
+- Install, update and recover come next. Until Pyxis can install and update
+  itself, nothing can be tested on real hardware or by anyone else.
+- First impressions follow while the boot chain is fresh, since the splash
+  sits on the bootloader and initramfs that alpha 7 builds.
+- Hardware comes before apps, because the store and the file dialogs need
+  Wi-Fi and storage.
+- Trust is late only in what it *switches on*. Alpha 7 lays out the disk for
+  encryption (and offers a passphrase), and picks a bootloader that's ready
+  for Secure Boot. Alpha 12 then enables things rather than redesigning them.
+- Accessibility and languages get an alpha of their own so they don't get
+  dropped. Two rules from alpha 8 on keep the retrofit small: every string
+  goes in a catalogue, and every new shell surface can be reached by
+  keyboard.
+
+Each alpha starts with a plan doc split into lanes, as
+`docs/internal/pyxis-hardening-plan.md` was. It ends only when its exit
+criteria pass on a real boot.
+
+---
+
+## Alpha 6 — "One name, firm ground"
+
+**Theme:** give the system a base a real OS can stand on, and rename it once,
+before the installer, updater and recovery code add hundreds of new names.
+
+**Why first:** every later alpha depends on D1, D2 and D4. The rename costs
+more with each line of code. Root-only builds on sid block CI and block
+stable updates.
+
+### Scope
+
+**A. Decisions.** Record D1, D2, D4 and D9 in this file and in CLAUDE.md.
+Settle D3 and D5 before the alpha ends, because alpha 7 starts from them.
+
+**B. Base and build**
+
+- [ ] Rebase the rootfs on Debian 13 "trixie". Pin a snapshot.debian.org
+      date per build so builds can be reproduced, and take Debian security
+      fixes by rebuilding.
+- [ ] Build without root, with mkosi or with mmdebstrap in unshare mode
+      plus an unprivileged image step. The two root steps in
+      `scripts/rebuild-and-verify.sh` go away.
+- [ ] CI on every push: `cargo test --workspace`, clippy, Vitest, ESLint,
+      `scripts/regen-gecko-patches.sh --check`, and the brand lint (D below).
+      Nightly: build the image, run every suite in `scripts/serial-tests/`
+      under KVM, and publish the image and the suite log. The harness needs
+      only QEMU with KVM.
+- [ ] One version for the OS (`VERSION_ID` in os-release), with build id and
+      channel, shown in Settings → About.
+
+**C. Service supervision (D1)**
+
+- [ ] With systemd, everything `geckoOS-boot` does today moves into units or
+      `tmpfiles.d` lines:
+      - units for echo-daemon, evo and the shell session, with PipeWire and
+        WirePlumber as user services;
+      - tmpfiles lines for `/run/pyxis`, the 0711 runtime dirs and the Pulse
+        socket dir;
+      - logind replaces seatd for Evo's seat (libseat speaks both).
+
+      `Restart=` fixes the shell that doesn't come back.
+- [ ] Move AppHost's cgroups (`/sys/fs/cgroup/pyxis.slice`) under a delegated
+      systemd slice. Under systemd, systemd owns the cgroup tree, and writing
+      beside it breaks.
+- [ ] Shift: delete the simulated process layer (`fork_and_exec` still
+      spawns nothing). Then either make Shift the facade that turns
+      `LaunchProcess` into transient units, or delete it and point its
+      callers at AppHost.
+
+**D. One name** (details in [One brand](#workstream-one-brand))
+
+- [ ] Rename to D4's prefix: crates, bus names, `window.geckoOS`, paths,
+      hostname, os-release, motd, partition labels and GRUB entries.
+- [ ] Keep compatibility for bus names and `window.geckoOS` through beta 1.
+      Echo logs each old-name caller once.
+- [ ] Update the contract tests that read Rust source by name
+      (`identityContract`, `settingsContract`, `novaContract` and the rest)
+      in the same change.
+- [ ] Add a brand lint to CI: `geckoOS`, `GeckoOS`, `Nightly` or `gaia`
+      outside an allow-list fails the build. The allow-list covers the compat
+      shims, `docs/history` and patches against upstream.
+- [ ] Write a names register, `docs/identity/names.md`.
+- [ ] Add LICENSE files to both repos and licence fields to every crate and
+      package, and generate third-party notices (cargo-about,
+      license-checker).
+
+**E. vela on ESR (D9)**
+
+- [ ] Rebase `gecko/patches/pyxis` onto the current ESR and build it with
+      local toolchains, then re-run the kiosk, scheme and bridge suites.
+- [ ] Ship the branded build: the "Vela" patches already exist, and "Nightly"
+      leaves the title bars.
+- [ ] Get every bridge entry added since alpha 5 into the image, so that no
+      suite needs `BRIDGE-OLD-VELA` or `IDENTITY-STAND-IN` any more.
+- [ ] Write down how to take an ESR dot release. The security cadence starts
+      here; alpha 12 sets the policy.
+
+**F. Carried over from alpha 5**
+
+- [ ] Verify on the new image: the firewall, the sysctls, the LSMs
+      (`/sys/kernel/security/lsm`) and lockdown, plus `alpha5-app-uid` and
+      `alpha5-wayland-trust`.
+- [ ] The shell's vela not respawning: fixed by D1, or explained.
+- [ ] Delete dead code:
+      - `LeftLauncher.tsx` with `pinned-item-overrides.css`;
+      - `appmanager.rs`, which Nova supersedes;
+      - GRUB's recovery and debug entries, which boot files the image
+        lacks.
+- [ ] Prune Echo's service registry when a client disconnects.
+- [ ] Fix `ALPHA_ROADMAP.md`'s alpha 6 list, which is all ticked though some
+      items aren't true:
+      - Shift's handlers read real bookkeeping, but nothing is ever spawned;
+      - the Vela rebrand exists only as patches;
+      - the firewall and kernel hardening haven't been checked on a device.
+
+### Exit criteria
+
+- CI builds the image from trixie without root, and the nightly image passes
+  every suite.
+- `pkill -9` of the shell's vela, of evo, or of echo-daemon: each is back
+  within 5 s and the session recovers (`alpha5-echo-restart`, plus a new
+  shell-restart suite).
+- `git grep -i geckoos` in both repos hits only the allow-list. Settings →
+  About and `/etc/os-release` say Pyxis. An app that still calls
+  `window.geckoOS` works, and the call is logged.
+- vela reports an ESR version, no title says Nightly, and no suite stands in
+  for an old vela.
+- The firewall drops inbound traffic on the device, and the hardening sysctls
+  read back as set.
+
+---
+
+## Alpha 7 — "Install, update, recover"
+
+**Theme:** Pyxis installs itself, keeps itself current, and can be put right
+when it breaks. Design in [Install, update,
+recover](#workstream-install-update-recover).
+
+**Why now:** until it installs, nobody else can try it and it can't be tested
+on real hardware. Until it updates, every fix means a reinstall.
+
+### Scope
+
+**A. Design.** Write `docs/internal/pyxis-install-update-recovery-plan.md`:
+D3 and D5, the partition layout, the map of writable state, key handling,
+and boot counting.
+
+**B. Layout and image**
+
+- [ ] Partition layout, with a read-only system image and a UKI per slot.
+- [ ] Bootloader: systemd-boot (boot counting, UKIs, ready for Secure Boot).
+      If D1 isn't systemd, GRUB with its env-block boot-once instead.
+- [ ] Move everything that writes to the root:
+      - opkg's destination and Nova's scan root, from
+        `/usr/pyxis/applications` to `/var/lib/pyxis/apps`, updating
+        vroom's spec §10 and the installer to match;
+      - `/etc` writes, such as `accounts.rs`'s `chpasswd` and `time.rs`'s
+        `/etc/localtime`;
+      - the unsigned-packages marker, which becomes developer mode in
+        alpha 11.
+- [ ] Build these per version, signed with an offline key: the VM disk
+      image, the install ISO, the update payload and the recovery image.
+
+**C. Updates**
+
+- [ ] An update service in Echo, root-only:
+      - check, download and verify, then write the inactive slot and set it
+        to boot with three tries;
+      - `UpdateAvailable` and `UpdateReady` signals;
+      - a privileged `system:update` capability, prompted through wave 3's
+        root-access dialog.
+- [ ] A health check marks a boot good: Echo, Evo and the shell's first paint
+      must all be up within a time limit. Otherwise the bootloader falls
+      back, and Pyxis tells the user it went back, and why.
+- [ ] Settings → Updates: the current version, check now, download and
+      restart, history and channel.
+- [ ] Update server: a static HTTPS layout of channels, a signed index and
+      payloads. Full images now, deltas in beta.
+- [ ] Data migrations: versioned steps that run on the first boot of a new
+      version, written so that the older version can still read the data. A
+      rollback must not strand data.
+
+**D. Installer**
+
+- [ ] A hybrid install ISO (USB and optical). It boots a live session from
+      the same system image, with its data held in RAM.
+- [ ] An installer app on Duyo, a wizard like the App Installer. Its pages:
+      language, keyboard, disk (erase only), optional encryption passphrase
+      (LUKS2), account, timezone, a summary, progress, restart. The summary
+      names the disk's model and size and asks for a typed confirmation.
+- [ ] Backend: a root-only setup service. The page picks a disk by the id
+      that `ListDisks` gave it, never by a path, and the service refuses the
+      medium it booted from.
+- [ ] The first real user replaces `geckouser`. Code looks up "the session
+      user" instead of naming uid 1000 (`nova.rs`'s constants,
+      `security.rs`'s tiers, the rootfs).
+- [ ] First-boot setup for preinstalled images and after a reset. It reuses
+      the installer's account and timezone pages and sets a password, which
+      closes the hardening plan's "first-boot password" item.
+- [ ] Passphrase unlock at boot, in Plymouth's text mode until alpha 8 draws
+      it.
+
+**E. Recovery v1.** The [features listed below](#recovery), reached from the
+boot menu, from a held key, and automatically after repeated failed boots.
+
+**F. The first real machine**
+
+- [ ] Kernel config and linux-firmware for reference laptop 1. It boots,
+      draws, takes keyboard and touchpad input, and installs to its NVMe.
+- [ ] Harness: `serial-test.py` gains `--cdrom`, a blank `--disk`, and an
+      HTTP server on the host for update payloads.
+
+### Exit criteria
+
+- `alpha7-install`: from the ISO, by clicks alone, Pyxis installs to a blank
+  disk and restarts into the new account.
+- `alpha7-update`: version N updates to N+1 from the host's server with files
+  and settings intact. A deliberately broken N+2 falls back to N+1 by itself,
+  and says so.
+- `alpha7-recovery`: rollback, reset keeping files, erase everything, file
+  system check and copy to USB, each done in recovery. Recovery is reached
+  from the boot menu and after three failed boots.
+- An encrypted install unlocks with its passphrase.
+- Installed and booted on reference laptop 1.
+
+---
+
+## Alpha 8 — "First impressions"
+
+**Theme:** one continuous picture and sound from power-on to the desktop and
+back, and a single brand across every surface. Designs in [Power-on to
+desktop](#workstream-power-on-to-desktop), [Sonic
+identity](#workstream-sonic-identity) and [One brand](#workstream-one-brand).
+
+**Why now:** alpha 7 built the bootloader, initramfs and recovery this draws
+on. The webOS samples block any public image until they're replaced.
+
+### Scope
+
+**A. Boot (D6)**
+
+- [ ] A hidden bootloader with a branded menu behind Esc.
+- [ ] A quiet kernel.
+- [ ] A Plymouth theme, with the passphrase prompt in the same look.
+- [ ] Evo picks up from the splash's last frame and reveals the desktop once
+      the shell has painted.
+- [ ] Shutdown and restart animations.
+- [ ] Time to desktop measured in CI, with a budget set from the first
+      measurement.
+
+**B. Sound (D7)**
+
+- [ ] The tier 1 set, as a freedesktop sound theme.
+- [ ] Settings → Sound gains alert volume, a start-up sound switch and visual
+      alerts.
+- [ ] The start-up sound is timed to the reveal.
+- [ ] The webOS files are deleted, and `pyxis-identity.md` §9 is rewritten
+      as rules.
+
+**C. Brand assets and guidelines**
+
+- [ ] The logo, as a symbol and a wordmark.
+- [ ] The boot logo, as a vector plus raster sizes.
+- [ ] Bootloader and recovery art.
+- [ ] Still wallpapers for places with no WebGL: Plymouth, recovery and the
+      login screen's fallback.
+- [ ] Installer art, and the ISO's volume label and icon.
+- [ ] Templates for the docs and the site.
+- [ ] Usage rules added to `docs/identity/pyxis-identity.md`.
+
+**D. The identity reaches the apps** (`docs/internal/pyxis-identity-upstream.md`)
+
+- [ ] An accent per app in manifests, `appinfo.json` and Nova (P2).
+- [ ] Apps' waterdrop icons from `waterdrop(size)` (P4).
+- [ ] What the title bar says, now that vela is branded (P6, held for this).
+- [ ] remochi's bracketed caps ("(OK)") fixed or replaced.
+
+**E. Bloom on Duyo**, if Duyo's whole-tree re-render is fixed. If it isn't,
+keep it as a tracked dependency and don't block the alpha on it.
+
+**F. Words**
+
+- [ ] Review every UI string against identity §11 (Voice) and move it into a
+      message catalogue (Duyo, Bloom and the SDK), with a lint against
+      literal strings. Alpha 13 translates what this makes extractable.
+- [ ] From here on, every new shell surface can be reached by keyboard.
+
+### Exit criteria
+
+- On reference laptop 1 and in the VM, power-on to desktop shows no text and
+  no black frame between the firmware logo and the desktop (filmed on the
+  laptop). Time to desktop is within budget.
+- Every sound in the image is ours, licensed in the tree and loudness-checked
+  in CI. `system-sounds/` is gone.
+- Alert volume, the start-up sound switch and visual alerts each work.
+- The string lint passes in both repos, and no caption is bracketed.
+
+---
+
+## Alpha 9 — "Real hardware"
+
+**Theme:** Pyxis on the machines people own.
+
+**Reference set:** pick three or four machines at the start and keep them for
+the rest of the plan. For example: an Intel laptop, an AMD laptop, a desktop
+with a discrete AMD GPU, plus the VM. Framework 13 boards are an easy start,
+with good upstream support and LVFS firmware. Keep a hardware list (HCL) and a
+test matrix.
+
+### Scope
+
+**A. Kernel and firmware**
+
+- [ ] Drivers for the set: i915/xe, amdgpu, NVMe, xHCI, i2c-hid touchpads,
+      iwlwifi/mt76/rtw89, btusb, snd-hda-intel and SOF.
+- [ ] linux-firmware, with modules loaded by udev.
+
+**B. Network**
+
+- [ ] NetworkManager in the image.
+- [ ] `network.rs` moves from `nmcli` argv to NetworkManager's D-Bus API, so
+      the Wi-Fi password is no longer on argv.
+- [ ] Hidden networks, WPA3, WireGuard and OpenVPN.
+- [ ] Captive portal detection that opens Vela.
+- [ ] Wi-Fi in the installer and in first-boot setup.
+
+**C. Bluetooth**
+
+- [ ] BlueZ, with pairing in Settings and quick settings.
+- [ ] Audio through PipeWire's BlueZ plugin, plus mice and keyboards.
+
+**D. Power**
+
+- [ ] Suspend and resume (s2idle), locking on sleep as now, and the lid.
+- [ ] Battery and charging, from sysfs or UPower.
+- [ ] A brightness slider and the brightness keys.
+- [ ] Power profiles.
+- [ ] Idle dimming and screen off (Evo DPMS).
+- [ ] A low-battery warning with its sound.
+
+**E. Displays**
+
+- [ ] Several monitors. Designing it is the first step: one overlay per
+      output, or one spanning them all, with the work area and minimize
+      targets per output.
+- [ ] Fractional scaling (`wp-fractional-scale-v1`).
+- [ ] Display settings: arrangement, resolution, scale and refresh rate.
+- [ ] Hotplug.
+- [ ] Night light, driven by Daylight's sun position (an Evo colour
+      temperature).
+
+**F. Input:** keyboard layouts and a switcher, touchpad settings (tap,
+natural scroll, speed), the mouse, media and brightness keys, and basic touch.
+
+**G. Storage**
+
+- [ ] Removable media mount on insert (udisks2).
+- [ ] Files shows devices and ejects them.
+- [ ] exFAT and NTFS.
+- [ ] A warning when the disk is full.
+
+**H. Printing:** CUPS with driverless IPP, Vela's print dialog, and printers
+in Settings.
+
+**I. Camera and microphone**
+
+- [ ] The camera through PipeWire.
+- [ ] Input device and level in Settings → Sound, and per-app volume.
+- [ ] Indicators in the status strip while the microphone, camera or screen
+      capture is in use.
+
+**J. Installer:** install into free space or onto a second disk, keeping other
+systems' EFI entries. No resizing.
+
+**K. Firmware updates:** fwupd, shown in Settings → Updates.
+
+### Exit criteria (on every reference machine)
+
+- WPA2 and WPA3 Wi-Fi connect and stay connected across suspend.
+- Bluetooth headphones play.
+- 20 suspend/resume cycles pass, and closing the lid suspends.
+- The battery reading matches the hardware.
+- The brightness keys work.
+- Two monitors run at different scales.
+- A USB stick shows up in Files and ejects.
+- A page prints to an IPP printer (`ippeveprinter` stands in for one in the
+  VM suite).
+- A WebRTC page uses the webcam, with the indicator lit.
+- fwupd lists the devices.
+
+---
+
+## Alpha 10 — "Everyday desktop"
+
+**Theme:** the apps and desktop habits people expect without installing
+anything.
+
+### Scope
+
+**A. File access for confined apps.** This needs a design first.
+
+- [ ] A trusted open/save dialog, drawn by the shell, that grants an app a
+      single file or folder, in the style of the xdg document portal. With
+      it, an app that holds only its own data directory can still open the
+      user's PDF.
+- [ ] vela's `<input type=file>` and its downloads go through the dialog.
+
+**B. Default apps and Open With**
+
+- [ ] Apps declare MIME types and URL schemes in their manifests, which
+      revives Firefox OS's Web Activities, and Nova resolves them.
+- [ ] Files and Vela use them, and Settings gains a Default apps page.
+
+**C. Apps to match Ubuntu's default set**
+
+- [ ] Text Editor.
+- [ ] Photos (a viewer).
+- [ ] Documents (PDF, through pdf.js).
+- [ ] A media player for video and music, with codecs from system FFmpeg
+      through Gecko.
+- [ ] Calculator and Calendar.
+- [ ] Clock: alarms, timers and world clocks.
+- [ ] Screenshots and screen recording.
+- [ ] System Monitor.
+- [ ] Archive extraction in Files.
+- [ ] Help.
+
+**D. Window management**
+
+- [ ] Workspaces: `evo.SwitchWorkspace` and `CreateWorkspace` currently
+      answer "not implemented".
+- [ ] Edge snapping, to halves and quarters.
+- [ ] Keyboard window moves.
+- [ ] Always on top.
+
+**E. Clipboard and drag and drop**
+
+- [ ] Check copy/paste and drag and drop between apps, and between Files and
+      apps.
+- [ ] Clipboard history in the shell, off by default.
+
+**F. Backups:** scheduled, encrypted backups of the home folder to an
+external drive, and restoring from them.
+
+**G. Search:** desktop search finds files by name and opens Settings pages.
+
+### Exit criteria
+
+- A PDF opens in Documents from Files, and through a confined app's Open
+  dialog.
+- An MP4 and an MP3 play.
+- A default app can be set, and Open With uses it.
+- A photo dragged from Files lands in Notes.
+- Two windows snap side by side, and one moves to workspace 2.
+- After backing up to a USB drive, a deleted file can be restored.
+
+---
+
+## Alpha 11 — "Open ecosystem"
+
+**Theme:** apps from outside the image: a store, updates, Flatpak, and the
+tools developers need.
+
+### Scope
+
+**A. App repository**
+
+- [ ] A signed remote index (packages plus signatures, using vroom's
+      signing), served as opkg feeds.
+- [ ] The Installer becomes the store: browse, search, categories,
+      screenshots, install, update and remove.
+- [ ] Automatic app updates in the background.
+
+**B. Publishing**
+
+- [ ] `pyxis publish` in vroom.
+- [ ] Repository tooling and review guidelines.
+- [ ] A developer docs site.
+
+**C. Flatpak (D8)**
+
+- [ ] flatpak and bubblewrap in the image.
+- [ ] `xdg-desktop-portal` with a Pyxis backend, each portal mapped onto
+      Pyxis:
+
+      | Portal | Implemented with |
+      |---|---|
+      | FileChooser | alpha 10's dialog |
+      | OpenURI | Default apps |
+      | Notification | the notification service |
+      | Screenshot, ScreenCast | Evo, with consent |
+      | Settings | theme and accent |
+      | Inhibit, Background | — |
+
+- [ ] Portal grants go through Pyxis's permission prompts.
+- [ ] Flathub, opt-in (your call).
+- [ ] Flatpak apps get Pyxis frames, accents and launcher entries.
+- [ ] XWayland polish: override-redirect ordering (the TODO in
+      `evo/src/shell/x11.rs`).
+
+**D. Mail and office:** Thunderbird and LibreOffice available in one click.
+Whether they ship in the image is a size call.
+
+**E. Developer mode at runtime**, replacing the build-time `PYXIS_DEV_IMAGE`
+
+- [ ] A Settings switch that asks for a password and a restart.
+- [ ] It allows unsigned packages and a root shell.
+- [ ] It enables remote devtools for vela apps (Gecko's remote protocol,
+      local network only).
+
+**F. App lifecycle**
+
+- [ ] Wire Puppis's suspend and resume behind AppHost (the old roadmap's
+      item 3).
+- [ ] Handle memory pressure (PSI): throttle background apps first, then
+      close them with their state saved, before the shell suffers.
+
+### Exit criteria
+
+- An app installs from the remote repository and updates by itself.
+- A Flatpak (LibreOffice) installs, opens a file through the Pyxis dialog,
+  and draws in a Pyxis frame.
+- A window can be screen-shared in a WebRTC call after consent.
+- Developer mode switches on and off.
+- Filling memory closes background apps, never the shell.
+
+---
+
+## Alpha 12 — "Trust"
+
+**Theme:** finish the security model, and let more than one person use the
+machine.
+
+### Scope
+
+**A. Encryption**
+
+- [ ] TPM2-bound unlock, with an optional PIN.
+- [ ] A recovery key shown at install, which recovery can unlock with.
+
+**B. Verified boot**
+
+- [ ] Signed UKIs.
+- [ ] Secure Boot through shim with MOK enrolment, or with keys the user
+      owns.
+- [ ] The dm-verity root hash inside the signed UKI.
+- [ ] Measured boot.
+
+**C. Confinement for native apps:** `pyxis-wlctx` applies Landlock and
+seccomp derived from the app's capabilities. Landlock has been in the kernel
+since hardening wave 1.
+
+**D. Runtime permissions**
+
+- [ ] Prompts on first use of the camera, microphone, location, screen
+      capture and notifications.
+- [ ] The per-app view and revoke, checked end to end.
+- [ ] The indicators from alpha 9.
+
+**E. Update security**
+
+- [ ] TUF-style metadata for OS updates and the app repository: expiry,
+      plus protection against rollback and freeze attacks.
+- [ ] An offline root key, with the key ceremony written down.
+
+**F. Engine and base security policy**
+
+- [ ] Gecko ESR dot releases ship within a published number of days.
+- [ ] Debian security updates arrive by rebuild.
+- [ ] CVE tracking, and an SBOM per image.
+
+**G. Accounts (D10)**
+
+- [ ] A login screen in the lock screen's look.
+- [ ] Several accounts, and log out.
+- [ ] Echo's Shell tier follows the seat's session user instead of uid 1000.
+- [ ] Separation of each user's data, checked.
+
+**H. Process:** a `SECURITY.md`, a disclosure address and a threat model doc.
+
+### Exit criteria
+
+- A pulled disk reads as noise.
+- A modified system partition doesn't boot under Secure Boot, or verity flags
+  it.
+- A native app's raw `open()` outside its data directory fails (a suite).
+- The camera prompts on first use and can be revoked in Settings.
+- Two accounts can't read each other's files.
+- A rehearsed ESR security release reaches the update channel within the
+  policy.
+
+---
+
+## Alpha 13 — "Everyone"
+
+**Theme:** usable without sight, without a mouse, and in your own language.
+
+### Scope
+
+**A. Accessibility**
+
+- [ ] The Orca screen reader works across the installer, Bloom and the apps.
+      Gecko exposes AT-SPI; the overlay's keyboard policy has to let Orca
+      through. A shortcut turns it on from the installer's first screen.
+- [ ] Keyboard only: every shell surface and app can be reached, with a
+      visible focus.
+- [ ] A magnifier and colour filters (Evo shaders).
+- [ ] A high-contrast theme, built from the identity tokens.
+- [ ] Sticky, slow and bounce keys, and mouse keys.
+- [ ] An on-screen keyboard (a trusted input-method client).
+- [ ] Large text, reduced motion and visual alerts exist already.
+
+**B. Languages**
+
+- [ ] Translate alpha 8's catalogues on a translation platform such as
+      Weblate. Start with about six languages, one RTL and one CJK.
+- [ ] Locales, with formats from Echo's time service.
+- [ ] RTL layouts in Bloom, Duyo and remochi.
+- [ ] Noto fonts, CJK and colour emoji included.
+- [ ] Input methods: IBus or fcitx5 as trusted clients (Gecko speaks
+      text-input-v3).
+- [ ] The installer's language choice applies live.
+
+### Exit criteria
+
+- Install, set up, install an app and change a setting using only Orca and a
+  keyboard: as a suite, and by a person who uses a screen reader.
+- Screenshots of the whole UI in Arabic and Japanese show no clipping.
+- Japanese can be typed into Notes.
+
+---
+
+## Beta 1 — "Feature complete"
+
+From here on it's fixes only.
+
+- **Outside testers:** a programme with sign-up, a feedback channel and a
+  triage rota.
+- **Problem reports:** crashes collected locally (vela minidumps, Evo's crash
+  report, Echo panics), with an opt-in upload, a privacy policy, and no
+  telemetry by default.
+- **Performance budgets in CI:** time to desktop, memory and CPU at an idle
+  desktop, app launch time, and Lumen's frame rate on the reference
+  hardware.
+- **Docs:** help and a user guide, an install guide, the hardware list,
+  developer docs with the SDK reference, and release notes.
+- **Upgrades:** the path from beta 1 to each later release is tested in CI.
+- **Exit:** the [beta definition](#what-beta-and-10-mean) holds for five
+  outside testers on their own hardware.
+
+## Beta 2 — "Breadth"
+
+- The hardware list grows from testers' reports.
+- Scanning (sane-airscan) and MTP phones.
+- Bugs fixed at scale, and performance work.
+- No new features.
+
+## RC — "Release engineering"
+
+- No open release blockers.
+- A signing ceremony.
+- Mirrors or a CDN.
+- A support policy saying how long a release gets fixes.
+- A website, a press kit and the 1.0 notes.
+- **Exit:** the 1.0 definition holds.
+
+## After 1.0 (not planned here)
+
+- Fast user switching, online accounts and remote desktop.
+- Installing alongside Windows with resizing.
+- File content indexing.
+- Frost of the windows under a title bar (F2).
+- Nova as a standalone crate.
+- Phone and tablet form factors (webOS's gestures and cards).
+
+---
+
+## Workstream: install, update, recover
+
+### Disk layout
+
+```
+GPT
+1  ESP       1 GiB   FAT32                     PYXIS-ESP     bootloader, one UKI per slot, recovery
+2  system-a  ~2x     read-only image           pyxis-sys-a   (erofs or ext4; dm-verity in alpha 12)
+3  system-b  ~2x     read-only image           pyxis-sys-b
+4  data      rest    ext4, in LUKS2 if chosen  pyxis-data    /var, /home, /etc's writable layer
+```
+
+Size the slots at about twice the measured system image, which is mostly
+vela. Today the whole disk image is 6 GB, so measure before fixing the
+numbers. A 1 GiB ESP leaves room for two UKIs and the recovery image.
+
+### What has to move off the root
+
+| Writes today to | Moves to |
+|---|---|
+| `/usr/pyxis/applications` (opkg with `dest root /`, Nova's scan root) | `/var/lib/pyxis/apps`. Nova, `opkg.conf`, the installer and vroom's spec §10 all change together. |
+| `/etc/shadow` and `/etc/passwd` (`accounts.rs`, `chpasswd`), `/etc/localtime` (`time.rs`) | A writable `/etc` on data, as an overlay over the image's. After each update, list any files that shadow a newer copy in the image. |
+| `/etc/pyxis/allow-unsigned-packages` | Developer mode (alpha 11). The signing keys in `/etc/pyxis/keys` stay in the image. |
+| `/var/lib/pyxis/*`, profiles, data, `uids.json` | Already under `/var`, which is on data. |
+
+### Updates
+
+1. The update service fetches signed metadata for its channel (dev, beta or
+   stable) from a static HTTPS server, daily and on demand.
+2. It downloads the new system image and UKI in the background, and holds
+   off on metered networks.
+3. It verifies the signature and the hash, writes the inactive slot, then
+   reads the slot back to verify it.
+4. It sets the new slot to boot next, with three tries, and tells the user:
+   "Restart to finish updating".
+5. On the next boot, the health check (Echo, Evo and the shell's first paint
+   within a time limit) marks the slot good. If the tries run out, the
+   bootloader boots the old slot, and Pyxis says what happened.
+6. Data migrations run on the first good boot of a new version. They must
+   leave data that the previous version can still read.
+
+Apps update separately, from the repository (alpha 11).
+
+### Installer and first-boot setup
+
+The ISO boots a live session from the same system image. The installer
+writes slot A from that image, creates the data partition (encrypted if the
+user chose a passphrase), installs the bootloader and recovery, and adds an
+EFI boot entry. Destructive steps run only in the root-only setup service.
+The page never passes a path to it: it picks a disk by the id `ListDisks`
+returned, and the service refuses the boot medium.
+
+First-boot setup reuses the installer's pages for the account, the password,
+the timezone and, from alpha 9, the network.
+
+### Recovery
+
+Recovery is the small system that boots when the main one won't. Its
+internal name could be **Carina** (see [names](#names-register)). Users see
+"Pyxis Recovery". It lives on the ESP as its own UKI, under 64 MB, with no
+Gecko.
+
+**Ways in:** the boot menu, a key held at power-on, automatically after both
+slots fail, and a "Repair" option on the install media.
+
+| Feature | v1 (alpha 7) | v2 (beta) |
+|---|---|---|
+| Boot the other slot (roll back) | ✓ | |
+| Reset, keeping files / erase everything | ✓ | |
+| Check and repair file systems | ✓ | |
+| Copy files to a USB drive | ✓ | |
+| Reinstall the system from USB media | ✓ | |
+| View boot logs | ✓ | |
+| Root shell (with the user's password, or in developer mode) | ✓ | |
+| Reinstall over the network | | ✓ |
+| Unlock with the recovery key, reset a password | | ✓ (with alpha 12) |
+| Memory test, hardware checks, export a support bundle | | ✓ |
+| Restore from a backup (alpha 10) | | ✓ |
+
+Anything that touches user data asks for the user's password, or the
+recovery key once there is one. "Erase everything" works without either, as
+it does on a phone, behind a typed confirmation. The UI is Slint (D5), with a
+text mirror on serial for the harness.
+
+---
+
+## Workstream: power-on to desktop
+
+### The timeline
+
+| Phase | Today | Target | Drawn by |
+|---|---|---|---|
+| Firmware | OVMF's logo | The vendor's logo stays up (BGRT) | Firmware |
+| Bootloader | GRUB menu, 5 s | Hidden, 0 s. Esc shows a branded menu: Pyxis, Previous version, Recovery, Firmware settings. | systemd-boot or GRUB |
+| Kernel | Log at `loglevel=7` on tty0 | Quiet and cursorless, with no mode change from the firmware's | — |
+| initramfs to services | BusyBox text | The splash: the Pyxis mark under the vendor logo, plus the passphrase prompt when encrypted | Plymouth |
+| Evo takes over | A blank or text screen | Evo's first frame is the splash's last frame (same asset), held until the shell paints | Evo |
+| Shell's first paint | Bloom pops in | The reveal (below), with the start-up sound | Evo and Bloom |
+| Shutdown and restart | Text | The reveal in reverse, then Plymouth's shutdown screen | Evo, then Plymouth |
+
+### The animation
+
+Built from pieces the identity already has:
+
+- **While the system starts:** under the firmware logo, the four remochi
+  spinner shapes morph slowly. These are the window controls' busy morph
+  (`evo/src/shell/busy.rs`), so "busy" looks the same at boot and in a
+  title bar.
+- **When the shell has painted:** the shapes gather into a waterdrop (16 4 16
+  16). The drop opens into the Daylight wallpaper, at the sky's palette for
+  this moment, through Lumen's Bloom effect: blur pulled to focus, accent
+  light fading, corners widening to the screen. Then the status strip and
+  the launch bar rise.
+- **Shutdown runs it backwards:** windows Recede, the wallpaper gathers into
+  the drop, and the drop fades out.
+
+Evo already knows both moments it needs: when the desktop window commits its
+first buffer, and when `bloom-overlay` maps. It holds the splash's frame
+until both happen, with a timeout so a broken shell can't hold the boot.
+`plymouth quit --retain-splash` leaves the last frame on screen for the
+handover. In `reduced` motion the reveal is a crossfade; in `off` it cuts.
+
+**Measure first.** Record time to desktop (systemd-analyze, or a bootchart)
+on the VM and reference laptop 1, then set the budget. 10 s from bootloader
+to desktop on the laptop is a reasonable first target. CI watches it from
+beta 1.
+
+---
+
+## Workstream: sonic identity
+
+The visual identity gives sound its material. Title bars are frosted glass,
+the corner is a waterdrop, motion is light through a lens, and colour follows
+the sun. So the sound is **glass and water**: struck glass and soft mallets,
+with a small droplet transient at the front and short tails.
+
+### Rules
+
+1. **Length.** Short: under 1.2 s, except start-up at about 3 s. The attack
+   is soft, the sound is tonal, and there are no clicks or buzzes.
+2. **Pitch.** One pitch set (pentatonic), so any two sounds that overlap stay
+   consonant.
+3. **Direction carries meaning.** Rising means arrival or success, falling
+   means a problem. Sounds are told apart by shape, never by loudness
+   (identity §9).
+4. **A three-note motif.** The start-up sound states it in full; the others
+   quote part of it.
+5. **Daylight voicing.** Start-up and unlock are voiced by the sun's
+   elevation, through the same `sun.ts` the wallpaper uses: brighter by day,
+   warmer at golden hour, lower and softer at night. That means three to
+   five rendered variants, picked at play time. No other desktop does this,
+   and it ties sound to the wallpaper.
+6. **Timed with motion.** The start-up sound peaks as the reveal blooms. The
+   notification sound starts with the toast's rise. Minimize, close and
+   window motion stay silent.
+
+### What makes a sound
+
+The file names are freedesktop sound-naming names, so GTK, libcanberra and
+Flatpak apps find them too.
+
+| Event | Name | Shape | Tier |
+|---|---|---|---|
+| Start-up | `system-bootup` | The full motif, with Daylight voicing | 1 |
+| Shut down or restart | `system-shutdown` | The motif falling | 1 |
+| Unlock / log in | `desktop-login` | Two rising notes, with Daylight voicing | 1 |
+| Notification | `message-new-instant` | A single rising drop | 1 |
+| Error | `dialog-error` | Two falling notes | 1 |
+| Warning | `dialog-warning` | One falling note, softer | 1 |
+| Done (an install or download finished) | `complete` | A rising pair | 1 |
+| Volume changed | `audio-volume-change` | A tick at the new level | 1 |
+| Screenshot | `screen-capture` | A glass shutter | 1 |
+| Device plugged / removed | `device-added` / `device-removed` | Rising / falling | 1 |
+| Power plugged / low battery | `power-plug` / `battery-low` | Rising / a falling repeat | 1 |
+| Alarm, timer | `alarm-clock-elapsed` | The motif, repeated | 2 |
+| Question | `dialog-question` | Rising, left open | 2 |
+| Network up / lost | `network-connectivity-established` / `-lost` | Rising / falling | 2 |
+| Trash emptied | `trash-empty` | A glassy sweep | 2 |
+
+Tier 1 ships in alpha 8, tier 2 by beta 1. The sonic logo (the motif alone)
+is also for videos and the site.
+
+### Delivery
+
+- **Source in the repo.** The sounds are rendered from `sounds/src/` (D7) by
+  a build step into a freedesktop theme at `/usr/share/sounds/pyxis/`
+  (`index.theme`, `stereo/*.oga`).
+- **One loudness target** (integrated LUFS plus a true-peak ceiling), checked
+  in CI, so no sound is louder than another.
+- **The sound service plays the theme.** `org.geckoOS.sound` (renamed in
+  alpha 6) resolves names through the theme, falling back to the nearest
+  name.
+- **Volume and switches.** Event sounds play on PipeWire's event role, with
+  their own Alert volume in Settings → Sound. That page also has a start-up
+  sound switch and "flash the screen for alerts" (an Evo flash) for deaf and
+  hard-of-hearing users. Do Not Disturb silences everything but alarms.
+- **Apps** may name their own notification sound in their manifest.
+
+---
+
+## Workstream: one brand
+
+### The rename (alpha 6)
+
+| Today | Becomes | Compatibility |
+|---|---|---|
+| Crates `geckoOS-evo`, `-echo`, `-shift` and the rest | `pyxis-evo` and so on (the archived cosmic-comp fork's name is free since it moved to `../bk`) | None needed |
+| Bus names `org.geckoOS.<svc>` | `<D4 prefix>.<svc>` in Echo, the bridge tables, the SDK, the suites and the contract tests | Echo answers both through beta 1 and logs old-name callers once |
+| `window.geckoOS` | `window.pyxis` | An alias through beta 1 |
+| `geckoOS-boot` | systemd units (D1) | — |
+| `/usr/share/geckoOS/…`, the `geckoOS` socket link in each runtime dir | `/usr/share/pyxis/…`, `pyxis` | A symlink for one release |
+| `geckouser` | The account the installer creates (alpha 7). Code asks for the session user. | — |
+| Hostname `geckoOS`; os-release `GeckoOS 0.1.0`, `ID=geckoos`; the motd ("Built with Gecko rendering engine and Pyxis") | `pyxis`; `NAME="Pyxis"`, `ID=pyxis`, `ID_LIKE=debian`, the real `VERSION_ID` and URLs | — |
+| `GECKOOS-ESP`, `geckoOS-root`, `vmlinuz-geckoOS`, GRUB's "GeckoOS Linux (UEFI/GPT)" | `PYXIS-ESP`, `pyxis-sys-a/b`, `pyxis-data`, "Pyxis" | Replaced by alpha 7's layout anyway |
+| vela's "Nightly", `Mozilla Firefox 142.0a1` | "Vela" (the patches are written, the build is due) | The user agent keeps its `Firefox/` token for web compatibility, as every Gecko browser does |
+| `gaia`, `palm` and webOS leftovers in code | Removed or renamed | — |
+| "Flow" (a design-system name with no code behind it) | Dropped from the docs | — |
+
+### Names register
+
+`docs/identity/names.md` lists every name, whether it's public or internal,
+and what it is. **The rule: internal names never appear in UI text.** Users
+see what a thing does, such as Settings, Files, Recovery or the store.
+
+- **Public names:** Pyxis, Vela (the browser), the app names, and the
+  store's name (to choose).
+- **Internal names:** Evo, Echo, Nova, Bloom, Shift, Vroom, Rockhopper,
+  Puppis, Synergy, Lumen, Daylight, Duyo and remochi.
+- **A suggestion for recovery's internal name:** Pyxis, Vela and Puppis are
+  all parts of the old constellation Argo Navis, and the one left is
+  **Carina**, the keel: what the ship rests on.
+
+### Assets and guidelines (alpha 8)
+
+- The logo, as a symbol and a wordmark, with clear space and minimum sizes.
+- The boot logo, as a vector plus raster sizes for the splash, and BMP for
+  the bootloader.
+- Still wallpapers for places with no WebGL.
+- Installer and recovery art.
+- The ISO's volume label and icon.
+- A favicon and a social card.
+- Docs and slide templates.
+- The rules for all of these go into `docs/identity/pyxis-identity.md`,
+  alongside the existing voice section, which every string is checked
+  against in alpha 8.
+
+### Keeping it consistent
+
+- **The brand lint in CI (alpha 6):** old names outside the allow-list fail
+  the build.
+- **The string lint (alpha 8):** UI text lives in catalogues, never literal.
+- **The identity contract tests:** `identityContract.test.ts` and its
+  siblings keep the corner, spinner, accent and type values the same across
+  Evo, the SDK and Bloom. Add sound names and brand assets to them as they
+  land.
+
+---
+
+## Ubuntu parity checklist
+
+✅ have it · 🟡 partial or not real · ❌ missing
+
+| Area | Feature | Today | Lands |
+|---|---|---|---|
+| Install | USB installer, erase disk | ❌ | A7 |
+| Install | Install into free space or onto a second disk | ❌ | A9 |
+| Install | Disk encryption with a passphrase | ❌ | A7 |
+| Install | Disk encryption with TPM2 and a recovery key | ❌ | A12 |
+| Install | First-boot setup (account, password) | ❌ `geckouser`, no password | A7 |
+| Update | Atomic OS updates with rollback | ❌ | A7 |
+| Update | App updates | ❌ local .ipk only | A11 |
+| Update | Firmware updates (fwupd) | ❌ | A9 |
+| Recovery | Recovery environment | ❌ the GRUB entry is broken | A7 |
+| Boot | Splash, quiet boot | ❌ | A8 |
+| Boot | Secure Boot, verified root | ❌ | A12 |
+| Desktop | Shell, launcher, search, notifications, quick settings, lock screen | ✅ | — |
+| Desktop | Login screen, several accounts | ❌ | A12 |
+| Desktop | Workspaces | ❌ "not implemented" | A10 |
+| Desktop | Edge snapping | ❌ | A10 |
+| Desktop | Multiple monitors | 🟡 Evo has outputs; the overlay covers one | A9 |
+| Desktop | Fractional scaling | 🟡 | A9 |
+| Desktop | Night light | ❌ | A9 |
+| Desktop | Screenshot and recording tool | 🟡 screencopy for trusted clients only | A10 |
+| Network | Wired | ✅ udhcpc | (NetworkManager in A9) |
+| Network | Wi-Fi | 🟡 UI and `nmcli` calls; no NetworkManager in the image | A9 |
+| Network | VPN, captive portals | ❌ | A9 |
+| Network | Firewall | 🟡 built, not checked on a device | A6 |
+| Hardware | Bluetooth | ❌ | A9 |
+| Hardware | Suspend, lid, battery, brightness | 🟡 `power.sleep` only | A9 |
+| Hardware | Printing / scanning | ❌ | A9 / B2 |
+| Hardware | Removable media | ❌ | A9 |
+| Hardware | Webcam and microphone, with indicators | ❌ | A9 |
+| Hardware | Keyboard layouts, touchpad settings | ❌ | A9 |
+| Sound | Output volume and device | ✅ | — |
+| Sound | Input, per-app volume, Bluetooth audio | ❌ | A9 |
+| Sound | A designed sound set | ❌ placeholders | A8 |
+| Apps | Browser | 🟡 Vela, on an unsupported engine snapshot | A6 |
+| Apps | Files, Terminal, Settings, Notes, Contacts, Tasks, Installer | ✅ | — |
+| Apps | Text editor, photos, PDF, media player, calculator, calendar, clock, system monitor, help | ❌ | A10 |
+| Apps | Mail, office suite | ❌ | A11 |
+| Apps | Store | 🟡 local installer | A11 |
+| Apps | Existing Linux apps (Flatpak) | ❌ XWayland only | A11 |
+| Apps | Open/save dialogs for confined apps, default apps | ❌ | A10 |
+| Apps | Backups | ❌ | A10 |
+| Security | Per-app capabilities, deny by default, signed packages | ✅ | — |
+| Security | Runtime prompts (camera, microphone, location, screen) | ❌ | A12 |
+| Security | Native app confinement | 🟡 separate uids only | A12 |
+| Security | Engine security updates | ❌ | A6, policy A12 |
+| A11y | Reduced motion, text size, pointer size | ✅ | — |
+| A11y | Screen reader, magnifier, high contrast, keyboard only, on-screen keyboard | ❌ | A13 |
+| Languages | Translations, RTL, input methods, CJK fonts | ❌ en_US only | A13 |
+| System | Service supervision | 🟡 a boot script; the shell doesn't respawn | A6 |
+| System | Logs and problem reports | 🟡 files in `/var/log`, `evo-crash.log` | B1 |
+| System | Help and user docs | 🟡 the feature guide | B1 |
+
+---
+
+## Before any image leaves this machine
+
+These block **any** public image, whichever release it is:
+
+1. **No webOS sounds in the image.** `create-rootfs.sh` stages
+   `system-sounds/` whenever it exists, so build public images without the
+   folder until alpha 8's set lands.
+2. **Licences:** LICENSE files, licence fields and third-party notices,
+   covering Gecko (MPL), the Debian packages, the fonts (check the Mochi
+   fonts' licence), remochi and Duyo.
+3. **`PYXIS_DEV_IMAGE=0`:** no passwordless root shells on tty1 or ttyS0, and
+   no unsigned-packages marker.
+4. **os-release URLs** (`github.com/gecko-os/geckoos` today) that point at the
+   project's real home.
+5. **No "Firefox" or "Nightly" branding** beyond the user agent's token
+   (Mozilla's trademark policy).
+6. **An account with a password**, which needs first-boot setup.
+7. **vela on a supported engine branch.**
+
+## How we ship
+
+These carry over from `ALPHA_ROADMAP.md`, and still hold:
+
+- **Plan first.** Each alpha starts with a plan doc split into lanes.
+- **Done means seen.** A fix that hasn't been seen working on a real boot
+  isn't done, and every exit criterion names the observation that proves
+  it.
+- **Keep the status board current.** When something is fixed, its doc entry
+  goes in the same commit.
+
+The release checklist gains the brand lint, the licence check, and the list
+above for any image that's published.
