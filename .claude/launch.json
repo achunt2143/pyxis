@@ -122,6 +122,18 @@
       "port": 5187
     },
     {
+      "name": "docs-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4190",
+        "--directory",
+        "/home/andrew/geckos/geckos/docs"
+      ],
+      "port": 4190
+    },
+    {
       "name": "identity-mockups",
       "runtimeExecutable": "python3",
       "runtimeArgs": [
