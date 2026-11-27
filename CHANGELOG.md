@@ -9,6 +9,17 @@ The shell, SDK and apps live in the sibling repo; see
 [`../pyxis-experience/CHANGELOG.md`](../pyxis-experience/CHANGELOG.md).
 Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
+## [Unreleased]
+
+### Echo
+
+#### Added
+- `org.geckoOS.terminal` `TerminalStatus` signal `{terminalId, cwd, job}`: `cwd` from `/proc/<shell>/cwd`, `job` is `{pid, command}` while the pty's foreground process group is not the shell's own (`command` is `/proc/<pgid>/cmdline` joined with spaces, at most 200 characters), else `null`. Sent once after `Open`, then only when `cwd` or `job` changes, checked after each read batch and on a 1 s tick from one thread shared by all sessions. Gated by the `terminal` capability in `signal_policy.rs` and the Gecko bridge's signal table.
+- `Open` takes an optional `cwd`: the shell starts there if it is an absolute path to a directory the session user can enter (the `chdir` runs in the child after the privilege drop), else in the user's home as before.
+
+#### Changed
+- `TerminalClosed` is now `{terminalId, exitCode}`, sent after the shell is reaped. `exitCode` is the shell's exit code, `128 + signal` if a signal killed it, `null` if the status can't be read.
+
 ## [0.1.0-alpha.5] - 2026-11-16
 
 Alpha 5 turns the simulated-to-real shell into a trust-separated desktop: apps

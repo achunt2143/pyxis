@@ -3238,7 +3238,7 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
 
     services::TerminalService::global().set_bus(bus.clone());
 
-    // Open(cols?, rows?) -> { terminalId }
+    // Open(cols?, rows?, cwd?) -> { terminalId }
     bus.router().register_handler(
         "org.geckoOS.terminal",
         "Open",
@@ -3246,7 +3246,8 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
             Box::pin(async move {
                 let cols = msg.body.get("cols").and_then(|v| v.as_u64()).unwrap_or(80) as u16;
                 let rows = msg.body.get("rows").and_then(|v| v.as_u64()).unwrap_or(24) as u16;
-                match services::TerminalService::global().open_json(cols, rows) {
+                let cwd = msg.body.get("cwd").and_then(|v| v.as_str());
+                match services::TerminalService::global().open_json(cols, rows, cwd) {
                     Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
                     Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
                 }

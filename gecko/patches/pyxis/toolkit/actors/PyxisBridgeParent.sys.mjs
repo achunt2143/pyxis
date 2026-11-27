@@ -1241,6 +1241,7 @@ const BRIDGE_SIGNALS = {
   terminal: {
     TerminalOpened: "terminal",
     TerminalOutput: "terminal",
+    TerminalStatus: "terminal",
     TerminalClosed: "terminal",
   },
   appHost: {

@@ -57,7 +57,10 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
         ("session", "LockChanged" | "UnlockFailed") => Capability("windows:manage"),
         ("privilege", "PrivilegeRequested") => Capability("windows:manage"),
         ("privilege", "PrivilegeChanged") => Public,
-        ("terminal", "TerminalOpened" | "TerminalOutput" | "TerminalClosed") => {
+        (
+            "terminal",
+            "TerminalOpened" | "TerminalOutput" | "TerminalStatus" | "TerminalClosed",
+        ) => {
             Capability("terminal")
         }
         (

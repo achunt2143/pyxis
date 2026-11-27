@@ -29,11 +29,15 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io;
+use std::ffi::CString;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::unix::process::CommandExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, RwLock, Weak};
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::services::accounts::{PasswdEntry, Users};
@@ -43,15 +47,56 @@ use crate::IPCBus;
 
 pub const TERMINAL_IFACE: &str = "org.geckoOS.terminal";
 
+/// How often the ticker looks at every open session for a change `cwd` or
+/// foreground job that no output announced (`cd` in a quiet shell, a job that
+/// finishes without printing).
+const STATUS_TICK: Duration = Duration::from_secs(1);
+
+/// Longest `job.command` sent, in characters.
+const JOB_COMMAND_MAX: usize = 200;
+
+/// The foreground job of a session: the pty's foreground process group when it
+/// is not the shell's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Job {
+    pid: u32,
+    command: String,
+}
+
+/// What `TerminalStatus` carries. Compared against the last one sent so a
+/// signal goes out only when something changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Status {
+    cwd: String,
+    job: Option<Job>,
+}
+
+impl Status {
+    fn to_json(&self, terminal_id: &str) -> Value {
+        json!({
+            "terminalId": terminal_id,
+            "cwd": self.cwd,
+            "job": self.job.as_ref().map(|j| json!({ "pid": j.pid, "command": j.command })),
+        })
+    }
+}
+
 struct TerminalSession {
     master: OwnedFd,
     child: Child,
+    last_status: Option<Status>,
 }
 
 pub struct TerminalService {
     sessions: RwLock<HashMap<String, TerminalSession>>,
     bus: RwLock<Option<Arc<IPCBus>>>,
     runtime: RwLock<Option<tokio::runtime::Handle>>,
+    /// Whether the status ticker thread is running; it exits when the last
+    /// session closes and the next `open` starts it again.
+    ticker_running: AtomicBool,
+    /// Every signal emitted, so tests can read what the bus would have carried.
+    #[cfg(test)]
+    emitted: std::sync::Mutex<Vec<(&'static str, Value)>>,
 }
 
 impl TerminalService {
@@ -60,6 +105,9 @@ impl TerminalService {
             sessions: RwLock::new(HashMap::new()),
             bus: RwLock::new(None),
             runtime: RwLock::new(None),
+            ticker_running: AtomicBool::new(false),
+            #[cfg(test)]
+            emitted: std::sync::Mutex::new(Vec::new()),
         }
     }
 
@@ -91,6 +139,8 @@ impl TerminalService {
     }
 
     fn emit(&self, signal_name: &'static str, payload: Value) {
+        #[cfg(test)]
+        self.emitted.lock().unwrap().push((signal_name, payload.clone()));
         let (Some(bus), Some(handle)) = (self.bus_snapshot(), self.runtime_snapshot()) else {
             return;
         };
@@ -102,7 +152,11 @@ impl TerminalService {
     }
 
     /// Open a new PTY-backed shell session. Returns the new `terminalId`.
-    pub fn open(&self, cols: u16, rows: u16) -> Result<String> {
+    ///
+    /// `cwd`, when given, is where the shell starts, if it is an absolute path
+    /// to a directory the session user can enter; otherwise the shell starts
+    /// where it always did (the user's home).
+    pub fn open(self: &Arc<Self>, cols: u16, rows: u16, cwd: Option<&str>) -> Result<String> {
         let winsize = Winsize {
             ws_row: rows,
             ws_col: cols,
@@ -151,6 +205,8 @@ impl TerminalService {
             .drop_to
             .as_ref()
             .map(|t| (t.uid as libc::uid_t, t.gid as libc::gid_t));
+        // Built here, used in the child: it can't allocate after the fork.
+        let start_dir = cwd.and_then(start_dir_cstring);
 
         // SAFETY: setsid(), ioctl(TIOCSCTTY), setgroups(), setresgid(),
         // setresuid(), get*id(), and setuid() are all async-signal-safe and
@@ -183,6 +239,12 @@ impl TerminalService {
                         return Err(io::Error::from_raw_os_error(libc::EPERM));
                     }
                 }
+                // After the drop, so the kernel checks the path with the
+                // session user's permissions, not root's. A failure leaves
+                // the directory as it was (home): the fallback.
+                if let Some(dir) = &start_dir {
+                    libc::chdir(dir.as_ptr());
+                }
                 Ok(())
             });
         }
@@ -208,17 +270,54 @@ impl TerminalService {
                 TerminalSession {
                     master: pty.master,
                     child,
+                    last_status: None,
                 },
             );
         }
 
         self.spawn_reader(terminal_id.clone(), master_raw);
+        self.ensure_ticker();
         self.emit("TerminalOpened", json!({ "terminalId": terminal_id }));
+        self.check_status(&terminal_id);
         Ok(terminal_id)
     }
 
-    fn spawn_reader(&self, terminal_id: String, master_raw: RawFd) {
-        let service = TerminalService::global().clone();
+    /// Compare a session's `cwd` and foreground job with what was last sent
+    /// and emit `TerminalStatus` if either changed. Cheap (a `readlink`, an
+    /// `ioctl`, and a `/proc` read only while a job runs), so the reader calls
+    /// it after every batch. Holding the write lock makes compare-and-emit
+    /// atomic against the ticker, so one change is announced once.
+    fn check_status(&self, terminal_id: &str) {
+        let Ok(mut sessions) = self.sessions.write() else {
+            return;
+        };
+        let Some(session) = sessions.get_mut(terminal_id) else {
+            return;
+        };
+        let Some(status) = read_status(session) else {
+            return;
+        };
+        if session.last_status.as_ref() != Some(&status) {
+            self.emit("TerminalStatus", status.to_json(terminal_id));
+            session.last_status = Some(status);
+        }
+    }
+
+    /// Start the one thread that re-checks every open session each tick. It
+    /// holds only a `Weak` and exits once no session is left.
+    fn ensure_ticker(self: &Arc<Self>) {
+        if self.ticker_running.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let service = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("pty-status-ticker".into())
+            .spawn(move || ticker_loop(service))
+            .expect("spawn pty status ticker thread");
+    }
+
+    fn spawn_reader(self: &Arc<Self>, terminal_id: String, master_raw: RawFd) {
+        let service = self.clone();
         std::thread::Builder::new()
             .name(format!("pty-reader-{terminal_id}"))
             .spawn(move || {
@@ -236,6 +335,7 @@ impl TerminalService {
                                     json!({ "terminalId": terminal_id, "data": text }),
                                 );
                             }
+                            service.check_status(&terminal_id);
                         }
                         Err(_) => break,
                     }
@@ -247,17 +347,21 @@ impl TerminalService {
                         json!({ "terminalId": terminal_id, "data": trailing }),
                     );
                 }
-                service.emit("TerminalClosed", json!({ "terminalId": terminal_id }));
                 let session = service
                     .sessions
                     .write()
                     .ok()
                     .and_then(|mut sessions| sessions.remove(&terminal_id));
                 // The pty closed, so the shell has exited or is about to.
-                // Reap it here: nothing else waits on it.
-                if let Some(mut session) = session {
-                    let _ = session.child.wait();
-                }
+                // Reap it here (nothing else waits on it) and report how it
+                // ended: the signal is sent only after the wait.
+                let exit_code = session
+                    .and_then(|mut session| session.child.wait().ok())
+                    .and_then(exit_code_of);
+                service.emit(
+                    "TerminalClosed",
+                    json!({ "terminalId": terminal_id, "exitCode": exit_code }),
+                );
             })
             .expect("spawn pty reader thread");
     }
@@ -315,6 +419,83 @@ impl TerminalService {
         let _ = session.child.kill();
         Ok(())
     }
+}
+
+/// A shell's exit code as shells report it: its own code, or `128 + signal`
+/// when a signal killed it.
+fn exit_code_of(status: ExitStatus) -> Option<i32> {
+    status.code().or_else(|| status.signal().map(|sig| 128 + sig))
+}
+
+fn ticker_loop(service: Weak<TerminalService>) {
+    loop {
+        std::thread::sleep(STATUS_TICK);
+        let Some(service) = service.upgrade() else {
+            return;
+        };
+        let ids: Vec<String> = match service.sessions.read() {
+            Ok(sessions) => sessions.keys().cloned().collect(),
+            Err(_) => return,
+        };
+        if ids.is_empty() {
+            // Say we're stopping, then look once more: an `open` that landed
+            // in between saw the flag set and started nothing.
+            service.ticker_running.store(false, Ordering::Release);
+            let empty = service.sessions.read().map(|s| s.is_empty()).unwrap_or(true);
+            if empty || service.ticker_running.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            continue;
+        }
+        for id in ids {
+            service.check_status(&id);
+        }
+    }
+}
+
+/// Read a session's current status: `cwd` from `/proc/<shell>/cwd`, and the
+/// foreground process group of the pty. `None` when the cwd can't be read (the
+/// shell is gone), so a dying session sends nothing odd.
+fn read_status(session: &TerminalSession) -> Option<Status> {
+    let shell_pid = session.child.id();
+    let cwd = fs::read_link(format!("/proc/{shell_pid}/cwd")).ok()?;
+    // SAFETY: tcgetpgrp only reads from an fd this session owns.
+    let fg = unsafe { libc::tcgetpgrp(session.master.as_raw_fd()) };
+    let job = (fg > 0 && fg as u32 != shell_pid).then(|| Job {
+        pid: fg as u32,
+        command: job_command(fg as u32),
+    });
+    Some(Status {
+        cwd: cwd.to_string_lossy().into_owned(),
+        job,
+    })
+}
+
+/// `/proc/<pid>/cmdline` with its NULs as spaces, capped at
+/// [`JOB_COMMAND_MAX`] characters. A process mid-`exec` (or a kernel thread)
+/// has an empty cmdline, so `comm` stands in; empty if the process is gone.
+fn job_command(pid: u32) -> String {
+    let cmdline = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    let text = String::from_utf8_lossy(&cmdline);
+    let joined = text.trim_end_matches('\0').replace('\0', " ");
+    let joined = if joined.is_empty() {
+        fs::read_to_string(format!("/proc/{pid}/comm"))
+            .map(|c| c.trim_end().to_string())
+            .unwrap_or_default()
+    } else {
+        joined
+    };
+    joined.chars().take(JOB_COMMAND_MAX).collect()
+}
+
+/// The directory a caller asked the shell to start in, as a C string, if it is
+/// worth trying: absolute, no NUL. Whether it exists and is enterable is
+/// decided by `chdir` in the child, as the session user.
+fn start_dir_cstring(dir: &str) -> Option<CString> {
+    if !dir.starts_with('/') {
+        return None;
+    }
+    CString::new(Path::new(dir).as_os_str().as_bytes()).ok()
 }
 
 struct ShellLaunchPlan {
@@ -491,8 +672,8 @@ fn drain_utf8_prefix(pending: &mut Vec<u8>) -> String {
 // ---------- JSON helpers consumed by the daemon dispatcher ----------
 
 impl TerminalService {
-    pub fn open_json(&self, cols: u16, rows: u16) -> Result<Value> {
-        let id = self.open(cols, rows)?;
+    pub fn open_json(self: &Arc<Self>, cols: u16, rows: u16, cwd: Option<&str>) -> Result<Value> {
+        let id = self.open(cols, rows, cwd)?;
         Ok(json!({ "terminalId": id }))
     }
 
@@ -526,8 +707,8 @@ mod tests {
     /// with a real `Err` surfaced through `?`, not a guess.
     #[tokio::test]
     async fn opens_writes_resizes_and_closes_a_real_shell() {
-        let service = TerminalService::new();
-        let id = service.open(80, 24).expect("open real pty + shell");
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).expect("open real pty + shell");
         assert!(!id.is_empty());
 
         // Give the shell a moment to actually start before writing to it.
@@ -539,6 +720,205 @@ mod tests {
 
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         service.close(&id).expect("close real session");
+    }
+
+    fn closed_code(service: &TerminalService, id: &str) -> Option<Value> {
+        wait_for(|| {
+            service.emitted.lock().unwrap().iter().find_map(|(name, p)| {
+                (*name == "TerminalClosed" && p["terminalId"] == id).then(|| p["exitCode"].clone())
+            })
+        })
+    }
+
+    /// Poll `f` until it returns `Some`, for up to 10 s.
+    fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+        for _ in 0..200 {
+            if let Some(v) = f() {
+                return Some(v);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    /// The last `TerminalStatus` payload for `id`, if any.
+    fn last_status(service: &TerminalService, id: &str) -> Option<Value> {
+        service
+            .emitted
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(name, p)| *name == "TerminalStatus" && p["terminalId"] == id)
+            .map(|(_, p)| p.clone())
+    }
+
+    fn status_count(service: &TerminalService, id: &str) -> usize {
+        service
+            .emitted
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(name, p)| *name == "TerminalStatus" && p["terminalId"] == id)
+            .count()
+    }
+
+    #[test]
+    fn closed_carries_the_exit_code_of_a_normal_exit() {
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+        service.write(&id, "exit 0\n").unwrap();
+        assert_eq!(closed_code(&service, &id), Some(json!(0)));
+    }
+
+    #[test]
+    fn closed_carries_a_nonzero_exit_code() {
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+        service.write(&id, "exit 42\n").unwrap();
+        assert_eq!(closed_code(&service, &id), Some(json!(42)));
+    }
+
+    #[test]
+    fn closed_reports_128_plus_signal_for_a_killed_shell() {
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+        service.close(&id).unwrap();
+        assert_eq!(closed_code(&service, &id), Some(json!(128 + libc::SIGKILL)));
+    }
+
+    #[test]
+    fn closed_is_emitted_after_the_output_and_the_reap() {
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+        service.write(&id, "echo bye; exit 3\n").unwrap();
+        closed_code(&service, &id).expect("closed");
+        let emitted = service.emitted.lock().unwrap();
+        let closed_at = emitted.iter().position(|(n, _)| *n == "TerminalClosed").unwrap();
+        assert!(emitted[closed_at + 1..].iter().all(|(n, _)| *n != "TerminalOutput"));
+        assert!(service.sessions.read().unwrap().is_empty());
+    }
+
+    #[test]
+    fn status_is_sent_once_after_open_and_not_repeated() {
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+        let first = last_status(&service, &id).expect("status right after open");
+        assert!(first["cwd"].as_str().unwrap().starts_with('/'));
+        assert!(first["job"].is_null());
+        for _ in 0..5 {
+            service.check_status(&id);
+        }
+        assert_eq!(status_count(&service, &id), 1);
+        service.close(&id).unwrap();
+    }
+
+    #[test]
+    fn status_reports_a_cd_and_a_foreground_sleep() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let target = dir.path().canonicalize().unwrap();
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, None).unwrap();
+
+        service.write(&id, &format!("cd '{}'\n", target.display())).unwrap();
+        let want = target.to_string_lossy().into_owned();
+        wait_for(|| {
+            service.check_status(&id);
+            last_status(&service, &id).filter(|s| s["cwd"] == want.as_str())
+        })
+        .expect("status after cd");
+
+        service.write(&id, "sleep 30\n").unwrap();
+        let status = wait_for(|| {
+            service.check_status(&id);
+            last_status(&service, &id).filter(|s| !s["job"].is_null())
+        })
+        .expect("status with a foreground job");
+        assert_eq!(status["job"]["command"], "sleep 30");
+        assert!(status["job"]["pid"].as_u64().unwrap() > 0);
+        assert_eq!(status["cwd"], want.as_str());
+
+        // Ctrl-C ends the sleep; the job goes back to null.
+        service.write(&id, "\x03").unwrap();
+        wait_for(|| {
+            service.check_status(&id);
+            last_status(&service, &id).filter(|s| s["job"].is_null())
+        })
+        .expect("status once the job ends");
+        service.close(&id).unwrap();
+    }
+
+    #[test]
+    fn job_command_is_joined_with_spaces_and_capped() {
+        let mut child = Command::new("sleep").args(["30", "31"]).spawn().unwrap();
+        // The cmdline of a process still inside exec is empty for a moment.
+        let id = child.id();
+        let command = wait_for(|| Some(job_command(id)).filter(|c| c.contains("30")));
+        assert_eq!(command.as_deref(), Some("sleep 30 31"));
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        let long = format!("sleep 30 # {}", "x".repeat(500));
+        let mut child = Command::new("sh").arg("-c").arg(&long).spawn().unwrap();
+        let id = child.id();
+        let command = wait_for(|| Some(job_command(id)).filter(|c| c.contains("30")));
+        assert_eq!(command.unwrap().chars().count(), JOB_COMMAND_MAX);
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        assert_eq!(job_command(u32::MAX), "");
+    }
+
+    #[test]
+    fn open_starts_in_a_valid_cwd() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let target = dir.path().canonicalize().unwrap();
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, Some(target.to_str().unwrap())).unwrap();
+        let status = last_status(&service, &id).unwrap();
+        assert_eq!(status["cwd"], target.to_str().unwrap());
+        service.close(&id).unwrap();
+    }
+
+    #[test]
+    fn open_ignores_an_invalid_cwd() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = dir.path().join("a-file");
+        fs::write(&file, "").unwrap();
+        let service = Arc::new(TerminalService::new());
+        let baseline = {
+            let id = service.open(80, 24, None).unwrap();
+            let cwd = last_status(&service, &id).unwrap()["cwd"].clone();
+            service.close(&id).unwrap();
+            cwd
+        };
+        for bad in [
+            dir.path().join("missing").to_str().unwrap().to_string(),
+            file.to_str().unwrap().to_string(),
+            "relative/dir".to_string(),
+            "/tmp\0/x".to_string(),
+        ] {
+            let id = service.open(80, 24, Some(&bad)).unwrap();
+            assert_eq!(last_status(&service, &id).unwrap()["cwd"], baseline, "{bad:?}");
+            service.close(&id).unwrap();
+        }
+    }
+
+    #[test]
+    fn open_ignores_a_cwd_the_user_cannot_enter() {
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root enters anything; the root path is checked after the drop
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().unwrap();
+        let locked = dir.path().join("locked");
+        fs::create_dir(&locked).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let service = Arc::new(TerminalService::new());
+        let id = service.open(80, 24, Some(locked.to_str().unwrap())).unwrap();
+        assert_ne!(last_status(&service, &id).unwrap()["cwd"], locked.to_str().unwrap());
+        service.close(&id).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]
