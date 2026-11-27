@@ -90,6 +90,17 @@ all without opening a terminal.
 These are your calls. Each one blocks a release, and the recommended option
 is listed first.
 
+**Settled 2026-11-27** (the recommended option in each case, except D4's
+prefix, which is the user's):
+
+- **D1:** systemd as PID 1, with Shift as Pyxis's policy layer over it.
+- **D2:** Debian 13 "trixie", built without root by mkosi.
+- **D4:** Pyxis everywhere, with **`org.pyxis`** as the reverse-DNS prefix
+  (bus names `org.pyxis.<svc>`, app ids `org.pyxis.<app>`, key ids).
+- **D9:** vela moves to the current ESR and follows its security releases.
+
+D3 and D5 are still open and must be settled before alpha 6 ends.
+
 | # | Decision | Options (recommended first) | Why it matters | Blocks |
 |---|---|---|---|---|
 | D1 | Init and service manager | **systemd as PID 1, with Shift as Pyxis's policy layer over it** · dinit or s6 plus elogind · keep BusyBox init and write what's missing · make Shift PID 1 | Most of what an Ubuntu-level desktop needs assumes systemd or logind: NetworkManager, BlueZ, udisks2, fwupd, Flatpak and its portals, power-profiles-daemon, logind seats (several users), systemd-boot's boot counting, systemd-sysupdate, -repart and -cryptenroll (TPM2), journald. BusyBox init plus a boot script was right for the MVP. Reaching parity on it means rewriting each of those integrations. Alpha 5's unexplained "shell doesn't come back" bug is the kind of problem a supervisor removes by design. | Alpha 6 |

@@ -1650,10 +1650,13 @@ One theme per alpha:
 | Alpha 13 | Everyone: screen reader, keyboard-only, translations, input methods |
 | Beta 1-2, RC | Freeze, outside testers, hardware breadth, release engineering |
 
-**Open decisions D1-D10** (init system, base distro, update technology,
-namespace/domain, recovery UI, splash, sound authorship, Flatpak, Gecko
-branch, users) are in `ROADMAP.md`'s "Decisions to make first"; until the
-user settles one, don't build on an assumed answer. Two facts that table
+**Decisions D1-D10** are in `ROADMAP.md`'s "Decisions to make first".
+**Settled 2026-11-27:** D1 systemd as PID 1 with Shift as the policy layer
+over it; D2 Debian 13 trixie built rootless by mkosi; D4 Pyxis everywhere,
+reverse-DNS prefix **`org.pyxis`** (so `org.geckoOS.<svc>` becomes
+`org.pyxis.<svc>`); D9 vela on the current ESR. The rest (D3, D5-D8, D10)
+are open: until the user settles one, don't build on an assumed answer.
+Alpha 6's lanes are in `docs/internal/pyxis-alpha6-plan.md`. Two facts that table
 rests on: **vela is a mozilla-central nightly snapshot that gets no security
 fixes** (`gecko/GECKO_PIN`), and **`create-rootfs.sh` copies the
 webOS samples in `system-sounds/` (licence unconfirmed) into every image**
