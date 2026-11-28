@@ -415,7 +415,7 @@ window.addEventListener('load', async () => {
 
         // Dispatch custom event for apps that want to know when it's ready
         window.dispatchEvent(new CustomEvent('pyxisReady', { detail: pyxis }));
-        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: pyxis })); // legacy alias through beta 1
+        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: pyxis })); // legacy alias through beta 1 // brand-lint: allow
     } catch (error) {
         console.error('✗ Failed to initialize Pyxis API bridge:', error);
     }
@@ -425,7 +425,7 @@ window.addEventListener('load', async () => {
 window.navigator.pyxis = pyxis;
 window.pyxis = pyxis;
 
-// window.geckoOS is the pre-rename name (legacy alias through beta 1): the same object, logged once on the
+// window.geckoOS is the pre-rename name (legacy alias through beta 1): the same object, logged once on the // brand-lint: allow
 // first read in a document (PYXIS-LEGACY).
 (function () {
     let logged = false;
@@ -433,14 +433,14 @@ window.pyxis = pyxis;
         get() {
             if (!logged) {
                 logged = true;
-                console.warn(`PYXIS-LEGACY window.geckoOS used by ${window.location.origin}`);
+                console.warn(`PYXIS-LEGACY window.geckoOS used by ${window.location.origin}`); // brand-lint: allow
             }
             return pyxis;
         },
         configurable: true
     };
-    Object.defineProperty(window, 'geckoOS', legacy); // legacy alias through beta 1
-    Object.defineProperty(window.navigator, 'geckoOS', legacy); // legacy alias through beta 1
+    Object.defineProperty(window, 'geckoOS', legacy); // legacy alias through beta 1 // brand-lint: allow
+    Object.defineProperty(window.navigator, 'geckoOS', legacy); // legacy alias through beta 1 // brand-lint: allow
 })();
 
 // Also support CommonJS exports
