@@ -103,7 +103,7 @@
 // intentionally NOT attempted here — each PyxisBridgeParent instance (one
 // per pyxis:// top-level document actor) lazily opens and keeps its own
 // Echo connection, matching the "one native-host-per-tab-ish" granularity
-// gaia-bridge.js's dev-time bridge already has. Echo's daemon has no
+// pyxis-bridge.js's dev-time bridge already has. Echo's daemon has no
 // apparent per-connection resource ceiling in the code read here
 // (active_connections is an unbounded DashMap), so this is not expected to
 // be a scaling problem at the scale a desktop OS's app count implies.

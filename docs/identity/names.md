@@ -14,20 +14,19 @@ asking.
 
 | Name | What it is | Status |
 |---|---|---|
-| **Pyxis** | The operating system. | Name in use. Code, image and os-release still say Pyxis until the alpha 6 rename. |
-| **Vela** | The browser (`browser`). Its user agent keeps the `Firefox/` token for web compatibility. | Registry display name is Vela. Build still reports "Nightly" and "Mozilla Firefox 142.0a1". |
-| **Terminal** | Shell access for the session user. (`terminal`) | Registry name. |
-| **File Manager** | Files on the device. (`files`) | Registry name is "File Manager"; ROADMAP and CLAUDE.md say "Files". Pick one and use it everywhere. |
-| **Notes** | (`notes`) | Registry name. |
-| **Contacts** | (`contacts`) | Registry name. |
-| **Tasks** | (`tasks`) | Registry name. |
-| **Settings** | System settings. (`settings`) | Registry name. |
-| **App Installer** | Installs `.ipk` packages. (`installer`) | Registry name. |
+| **Pyxis** | The operating system. | Name in use across code, image, and `os-release`. |
+| **Vela** | The browser (`org.pyxis.browser`). Its user agent keeps the `Firefox/` token for web compatibility. | Registry display name is Vela. Build reports Pyxis Vela (ESR 153). |
+| **Terminal** | Shell access for the session user (`org.pyxis.terminal`). | Registry name. |
+| **File Manager** | Files on the device (`org.pyxis.files`). | Registry name ("File Manager"; short colloquial mentions in docs may say Files). |
+| **Notes** | (`org.pyxis.notes`) | Registry name. |
+| **Contacts** | (`org.pyxis.contacts`) | Registry name. |
+| **Tasks** | (`org.pyxis.tasks`) | Registry name. |
+| **Settings** | System settings (`org.pyxis.settings`). | Registry name. |
+| **App Installer** | Installs `.ipk` packages (`org.pyxis.installer`). | Registry name. |
 | **Recovery** | The recovery environment (alpha 7). | Not built. |
 | **the store** | Online app store (alpha 11). | Name to choose. |
 
-The app ids in parentheses are the current registry ids. Alpha 6 moves them to
-the `org.pyxis.<app>` convention (section 3).
+The app ids in parentheses follow the settled `org.pyxis.<app>` convention (section 3).
 
 ## 2. Internal names
 
@@ -46,7 +45,7 @@ UI text.
 | **Puppis** | Gecko app lifecycle: launch, suspend and resume bookkeeping. Kept from the deleted `gaia`. | `puppis/` (crate `pyxis-puppis`) | Real. Suspend and resume not yet wired behind AppHost. |
 | **Synergy** | Native-to-web bridge: the `window.pyxis` / `window.pyxis` API. Its vela side is the `PyxisBridgeParent` actor. | `gecko/bridge/` (native host and WebExtension); `gecko/patches/pyxis/` (vela actor) | Real. |
 | **Lumen** | The motion language for windows: focus, shape, light. Its shader program is shared by the effects. | `evo/src/anim/` (`lumen.rs`, `droplet.rs`, `bloom.rs`, `evaporate.rs`, `recede.rs`, `glint.rs`) | Real. |
-| **Daylight** | The default wallpaper and its time-of-day palette. | `pyxis-experience/packages/app-sdk/src/wallpaper/` | Real. **Known violation:** Settings shows "Daylight time" and a "Daylight" section (`packages/apps/settings/src/sections/Daylight.view.json`). Replace with what it does ("Time of day"). |
+| **Daylight** | The default wallpaper and its time-of-day palette. | `pyxis-experience/packages/app-sdk/src/wallpaper/` | Real. Settings UI copy says "Time of day" / "time-of-day wallpaper". |
 | **Duyo** | The UI framework the apps are built on (`@duyojs/duyo`). | External; own repo at `~/Development/duyo`. | In use by the eight apps. |
 | **remochi** | The React component library behind Bloom's dialogs and the apps' controls. | External; own repo at `~/Development/remochi`. | Version 0.5.1 in use. |
 | **mochi** | A type family and palette in remochi, which the identity doc names for the Mochi type and the spinner colours. Not a UI word. | remochi; `pyxis-identity.md` section 5 | In use in docs and remochi. |
@@ -78,7 +77,7 @@ Do not reuse these for anything new.
 |---|---|---|---|
 | Bus prefix | `org.pyxis.<svc>` | `org.pyxis.<svc>` (D4, settled) | Echo answers both names through beta 1 and logs each old-name caller once. |
 | Shell bridge object | `window.pyxis` | `window.pyxis` | `window.pyxis` is an alias through beta 1. |
-| First-party app ids | bare: `terminal`, `browser`, `files`, `bloom` | `org.pyxis.<app>` | Not decided. Settle it in the alpha 6 rename. |
+| First-party app ids | `org.pyxis.<app>` (settled in alpha 6) | `org.pyxis.<app>` | `Nova::normalize_app_id` and `registry.ts` map legacy bare ids (`terminal`, `browser`, `files`, `bloom`, etc.) to `org.pyxis.<app>`. |
 | App id, third-party | none | reverse-DNS under a domain the project controls | Not yet specified. |
 | Crates | `pyxis-*` (evo, echo, shift, vroom, rockhopper, puppis, gecko integration) | `pyxis-*` | None needed. The `pyxis-*` crates already exist: `pyxis-appctl`, `pyxis-wlctx`, `pyxis-wlprobe`, `pyxis`, `pyxis-sdk`, `pyxis-pdk`. |
 | Install paths | `/usr/share/pyxis/…` | `/usr/share/pyxis/…` | A `/usr/share/pyxis` symlink for one release. |

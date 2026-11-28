@@ -25,12 +25,12 @@
 //
 // Bridge API SHAPE requirement (pyxis-scheme-and-kiosk-plan.md §B3): must
 // be byte-identical in JS-facing shape to the existing dev-time WebExtension
-// bridge, gecko/bridge/extension/gaia-bridge.js, i.e. window.pyxis (alias window.geckoOS) with
+// bridge, gecko/bridge/extension/pyxis-bridge.js, i.e. window.pyxis (alias window.geckoOS) with
 // `callService(service, method, params)`, ``.filesystem.*`,
 // `.power.*`, `.settings.*`, `.windowManager.*`, `.network.*`,
 // `.deviceInfo.*`, `.notification.*`, `.process.*`, `addEventListener`. This
-// file builds that exact object and installs it as window.wrappedJSObject.geckoOS
-// (the content-window global) rather than gaia-bridge.js's postMessage-based
+// file builds that exact object and installs it as window.wrappedJSObject.pyxis
+// (the content-window global) rather than pyxis-bridge.js's postMessage-based
 // approach — postMessage was needed there because content scripts run in a
 // separate scope from the page; a JSWindowActorChild running at
 // document-start has direct access to inject into the content global via
@@ -47,12 +47,12 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     this._installBridge();
   }
 
-  // --- Installing window.geckoOS into the content global ---
+  // --- Installing window.pyxis into the content global ---
   //
-  // Mirrors gaia-bridge.js's public API shape (see notice above) so app JS
+  // Mirrors pyxis-bridge.js's public API shape (see notice above) so app JS
   // written against the dev-time extension bridge runs unmodified under the
   // packaged pyxis:// runtime. Every leaf method here is a thin wrapper
-  // around callService(), matching gaia-bridge.js method-for-method.
+  // around callService(), matching pyxis-bridge.js method-for-method.
   _installBridge() {
     const window = this.contentWindow;
     if (!window) {
@@ -64,29 +64,29 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     const addEventListener = (service, eventName, callback) =>
       this._addEventListener(service, eventName, callback);
 
-    // Build the same nested-namespace shape as gaia-bridge.js's getters
-    // (filesystem/appManager/power/settings/windowManager/network/
+    // Build the same nested-namespace shape as pyxis-bridge.js's getters
+    // (filesystem/power/settings/windowManager/network/
     // deviceInfo/notification/process), but as plain exported function
     // objects rather than JS getters — Cu.exportFunction/cloneInto need
     // concrete function values, not accessor properties, to cross the
     // privileged/content boundary cleanly.
     const api = {
-      // gaia-bridge.js's `initialized` starts false and flips true only
+      // pyxis-bridge.js's `initialized` starts false and flips true only
       // once its ASYNC native-messaging-host handshake completes — real
       // work that takes real time. This bridge has no equivalent handshake
-      // at all: by the time content code can ever observe `window.geckoOS`,
+      // at all: by the time content code can ever observe `window.pyxis`,
       // this whole synchronous _installBridge() call has already finished,
       // so it's ready from the very first read. Found as a real bug via a
       // real run: this field was missing entirely, so EchoClient.ts's
-      // `waitForGeckoOSReady()` (which gates every single real Echo call on
-      // `window.geckoOS.initialized` being truthy) could never see it as
+      // `waitForBridgeReady()` (which gates every single real Echo call on
+      // `window.pyxis.initialized` being truthy) could never see it as
       // ready except by luck-of-timing catching the one-shot
-      // "geckoOSReady" event before it fired — meaning, in practice, EVERY
+      // "pyxisReady" event before it fired — meaning, in practice, EVERY
       // call silently sat out a 3-second timeout and then fell back to the
       // mock backend forever, even though the real bridge was present and
       // fully working the whole time. Setting this eagerly makes
-      // `waitForGeckoOSReady`'s very first synchronous check
-      // (`if (window.geckoOS.initialized) return true`) succeed
+      // `waitForBridgeReady`'s very first synchronous check
+      // (`if (window.pyxis.initialized) return true`) succeed
       // immediately, with no dependency on event timing at all.
       initialized: true,
       callService,
@@ -104,8 +104,8 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     };
 
     const cloned = this._exportApiObject(window, api);
-    // Match gaia-bridge.js's dual exposure (window.navigator.geckoOS and
-    // window.geckoOS) via wrappedJSObject so content script sees a real,
+    // Match pyxis-bridge.js's dual exposure (window.navigator.pyxis and
+    // window.pyxis) via wrappedJSObject so content script sees a real,
     // callable object rather than an opaque Xray-wrapped proxy.
     window.wrappedJSObject.pyxis = cloned;
     if (window.wrappedJSObject.navigator) {
@@ -118,9 +118,9 @@ export class PyxisBridgeChild extends JSWindowActorChild {
       this._legacyAlias(window.wrappedJSObject.navigator, "geckoOS", cloned, window);
     }
 
-    // gaia-bridge.js dispatches a "geckoOSReady" CustomEvent once
+    // pyxis-bridge.js dispatches a "pyxisReady" CustomEvent once
     // initialized; replicate that so app code using the event-based
-    // ready-check (rather than assuming window.geckoOS exists synchronously)
+    // ready-check (rather than assuming window.pyxis exists synchronously)
     // keeps working unmodified.
     window.dispatchEvent(new window.CustomEvent("pyxisReady", { detail: cloned }));
     // Legacy name of the same event.
@@ -241,13 +241,13 @@ export class PyxisBridgeChild extends JSWindowActorChild {
   // --- Parent RPC plumbing ---
   //
   // callService() is the single choke point every API method routes
-  // through, matching gaia-bridge.js's callService()-centric design
+  // through, matching pyxis-bridge.js's callService()-centric design
   // exactly. Uses the actor's sendQuery() (promise-based
-  // request/response over the actor channel) rather than gaia-bridge.js's
+  // request/response over the actor channel) rather than pyxis-bridge.js's
   // hand-rolled postMessage + requestId/timeout bookkeeping — sendQuery
   // already provides request correlation and promise semantics natively,
   // so that bookkeeping (this._pendingRequests etc.) is NOT needed here the
-  // way gaia-bridge.js needed it for its postMessage transport.
+  // way pyxis-bridge.js needed it for its postMessage transport.
   async _callService(service, method, params = {}) {
     const window = this.contentWindow;
     try {
@@ -261,7 +261,7 @@ export class PyxisBridgeChild extends JSWindowActorChild {
       // sendQuery rejects with whatever the parent actor's handler threw —
       // including PyxisBridgeParent's capability-allow-list denial (see
       // PyxisBridgeParent.sys.mjs), which is surfaced here as an ordinary
-      // rejected promise, exactly like gaia-bridge.js's existing
+      // rejected promise, exactly like pyxis-bridge.js's existing
       // service-error rejection path.
       throw new (window.Error)(String(error?.message ?? error));
     }
@@ -278,15 +278,15 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     }
     this._eventListeners.get(key).add(callback);
 
-    // Return an unsubscribe function, matching gaia-bridge.js's
+    // Return an unsubscribe function, matching pyxis-bridge.js's
     // addEventListener() return contract.
     const listeners = this._eventListeners.get(key);
     return () => listeners.delete(callback);
   }
 
-  // Parent -> child signal delivery (Echo events re-broadcast as `geckoOS`
-  // events into content), analogous to gaia-bridge.js's
-  // GECKOOSPBRIDGE_EVENT handling.
+  // Parent -> child signal delivery (Echo events re-broadcast as `pyxis`
+  // events into content), analogous to pyxis-bridge.js's
+  // bridge event handling.
   receiveMessage(msg) {
     if (msg.name !== "PyxisBridge:Event") {
       return undefined;
@@ -309,10 +309,10 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     return undefined;
   }
 
-  // --- Namespace builders (mirror gaia-bridge.js method-for-method) ---
+  // --- Namespace builders (mirror pyxis-bridge.js method-for-method) ---
   // Kept as small factory functions rather than one giant object literal so
   // any single namespace can be unit-tested / diffed against
-  // gaia-bridge.js's corresponding getter in isolation.
+  // pyxis-bridge.js's corresponding getter in isolation.
 
   _buildFilesystemApi(callService, addEventListener) {
     return {

@@ -11,6 +11,7 @@
 name = "pyxis-vroom"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }

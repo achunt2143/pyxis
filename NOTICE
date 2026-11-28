@@ -1,0 +1,9 @@
+Pyxis
+Copyright 2025-2026 Pyxis Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for Mozilla-derived Gecko/Firefox source files and patches located
+under gecko/patches/, which remain licensed under the Mozilla Public License
+Version 2.0 (MPL-2.0, see gecko/patches/LICENSE).
+
+Third-party dependency licences are listed in THIRD_PARTY_NOTICES.md.

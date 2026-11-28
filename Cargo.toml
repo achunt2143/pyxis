@@ -20,7 +20,7 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 authors = ["Pyxis Contributors"]
-license = "MPL-2.0"
+license = "Apache-2.0"
 
 [workspace.dependencies]
 # Wayland and compositor

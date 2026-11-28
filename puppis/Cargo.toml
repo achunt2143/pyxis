@@ -2,6 +2,7 @@
 name = "pyxis-puppis"
 version = "0.1.0"
 edition = "2021"
+license.workspace = true
 
 [dependencies]
 parking_lot = { workspace = true }

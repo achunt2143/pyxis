@@ -90,16 +90,20 @@ all without opening a terminal.
 These are your calls. Each one blocks a release, and the recommended option
 is listed first.
 
-**Settled 2026-11-27** (the recommended option in each case, except D4's
-prefix, which is the user's):
+**Settled 2026-11-27 / 2026-11-28** (the recommended option in each case,
+except D4's prefix and the repository licence, which are the user's):
 
 - **D1:** systemd as PID 1, with Shift as Pyxis's policy layer over it.
 - **D2:** Debian 13 "trixie", built without root by mkosi.
+- **D3:** A/B read-only system images with a separate data partition, updated by `systemd-sysupdate`.
 - **D4:** Pyxis everywhere, with **`org.pyxis`** as the reverse-DNS prefix
-  (bus names `org.pyxis.<svc>`, app ids `org.pyxis.<app>`, key ids).
+  (bus names `org.pyxis.<svc>`, app ids `org.pyxis.<app>`, key ids). First-party
+  built-in app ids migrate to `org.pyxis.<app>` in Alpha 6.
+- **D5:** Slint on its `linuxkms` backend, with the Pyxis identity coded in.
 - **D9:** vela moves to the current ESR and follows its security releases.
-
-D3 and D5 are still open and must be settled before alpha 6 ends.
+- **Licence:** **Apache-2.0** across `geckos` and `pyxis-experience` (`LICENSE` and
+  `NOTICE` in both repos); Mozilla-derived Gecko patches under `gecko/patches/`
+  remain **MPL-2.0**.
 
 | # | Decision | Options (recommended first) | Why it matters | Blocks |
 |---|---|---|---|---|
