@@ -5,7 +5,7 @@
 # Evo stacks Bloom (the desktop) beneath every app, so anything Bloom draws
 # is hidden by an app over it. The overlay is a second Bloom window: vela
 # opens it in the shell's process (`--pyxis-overlay overlay.html`, passed by
-# geckoOS-boot), it covers the screen and is transparent, and Evo keeps it
+# pyxis-boot), it covers the screen and is transparent, and Evo keeps it
 # ABOVE apps (evo/src/shell/overlay.rs). Only the areas Bloom reports take
 # clicks. Everywhere else, clicks go to what is beneath.
 #

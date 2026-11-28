@@ -1,4 +1,4 @@
-//! Optional enhancement modules for GeckoOS Compositor
+//! Optional enhancement modules for Pyxis Compositor
 //!
 //! These modules provide additional functionality beyond the core compositor.
 //! Each can be enabled/disabled via Cargo features.

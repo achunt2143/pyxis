@@ -1,11 +1,11 @@
 #!/bin/bash
-# scripts/emulate.sh - GeckoOS QEMU Emulation Script (Pyxis/Wayland Ready)
+# scripts/emulate.sh - Pyxis QEMU Emulation Script (Wayland ready)
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${PROJECT_ROOT}/target/build"
 IMAGE_DIR="${BUILD_DIR}/images"
-IMAGE_FILE="${IMAGE_DIR}/geckoOS.img"
+IMAGE_FILE="${IMAGE_DIR}/pyxis.img"
 
 RELEASE_MODE="${1:-debug}"
 # 2048 was the default through alpha 3 and is not enough for the desktop as
@@ -88,7 +88,7 @@ probe_gl() {
 }
 
 main() {
-    log_info "Starting GeckoOS emulation (Pyxis/Wayland)..."
+    log_info "Starting Pyxis emulation (Wayland)..."
     
     # Verify image exists
     if [ ! -f "${IMAGE_FILE}" ]; then
@@ -181,7 +181,7 @@ main() {
     log_info "Pyxis/Evo Wayland should auto-start"
     
     qemu-system-x86_64 \
-        -name "GeckoOS-Pyxis" \
+        -name "Pyxis" \
         -machine q35 \
         -m "${QEMU_MEMORY}" \
         -smp "${QEMU_CPUS}" \

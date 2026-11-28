@@ -26,7 +26,7 @@ pub mod x11;
 
 pub use state::{EvoState, ClientState};
 
-// === GECKOOS ENHANCEMENTS ===
+// === PYXIS ENHANCEMENTS ===
 // Conditionally compile enhancement modules
 #[cfg(any(feature = "echo-ipc", feature = "decorations", feature = "screencopy"))]
 pub mod enhancements;

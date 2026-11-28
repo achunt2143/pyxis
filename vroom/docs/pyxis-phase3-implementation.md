@@ -17,7 +17,7 @@ in-process in echo-daemon) — duplicating it would have created the second
 registry the architecture explicitly forbids. Instead:
 
 - Nova's `reload()` now scans **three** roots, later wins on id collision:
-  1. `/usr/share/geckoOS/apps` — system `manifest.webapp` apps
+  1. `/usr/share/pyxis/apps` — system `manifest.webapp` apps
   2. `/usr/pyxis/applications` — **opkg/ipk-installed `appinfo.json` apps** (new)
   3. `/var/lib/pyxis/apps` — Nova-installed `manifest.webapp` apps
 - `appinfo.json` parsing follows the launcher contract (spec §10): validate
@@ -128,7 +128,7 @@ packages (~230 KB each). Three things this surfaced:
    The generated manifest is pinned by a regression test
    (`appinfo_accepts_first_party_pim_app`).
 3. **ipk installs deliberately shadow ROM apps.** These apps already ship in
-   the image under `/usr/share/geckoOS/apps/<id>` (`manifest.webapp` +
+   the image under `/usr/share/pyxis/apps/<id>` (`manifest.webapp` +
    `webroot/`), so an ipk of the same id under `/usr/pyxis/applications/<id>`
    collides — and wins, by scan order. That makes `opkg install
    notes_0.2.0_all.ipk` a supported way to update a shipped app without

@@ -1,13 +1,13 @@
 //! Shift Daemon - Background Process Management Service
 //!
 //! This daemon runs continuously and manages all application processes
-//! in the GeckoOS system.
+//! in the Pyxis system.
 
 use std::error::Error;
 use std::sync::Arc;
 use tokio::signal;
 use tracing::{info, error, warn};
-use geckoOS_shift::Shift;
+use pyxis_shift::Shift;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {

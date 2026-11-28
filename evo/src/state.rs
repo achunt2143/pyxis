@@ -859,7 +859,7 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
             // "Wayland socket: wayland-0" and setting WAYLAND_DISPLAY=wayland-0
             // in its env, but actually binding wayland-1 -- is exactly why a
             // client told WAYLAND_DISPLAY=wayland-0 (e.g. vela launched
-            // from geckoOS-boot) failed with "Failed to connect to Wayland
+            // from pyxis-boot) failed with "Failed to connect to Wayland
             // display '/run/user/1000/wayland-0' ... No such file or
             // directory". Found via a real boot's evo.log, not by inspection.
             let desired =

@@ -14,7 +14,7 @@
 //! clear message on stderr and a nonzero status, never hang.
 
 use clap::{Parser, Subcommand};
-use geckoOS_echo::EchoClient;
+use pyxis_echo::EchoClient;
 use serde_json::json;
 use std::error::Error;
 

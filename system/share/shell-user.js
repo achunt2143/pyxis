@@ -30,7 +30,7 @@ user_pref("browser.startup.page", 0);
 // toplevel here, with no pyxisApp stamp, so it reaches Evo as vela's default
 // `vela-default` app id -- which AppHost then synthesizes a phantom session
 // for, and which can present as a GTK-decorated window over the real kiosk
-// one. Safe because the window.geckoOS bridge is a compiled-in JSWindowActor
+// one. Safe because the window.pyxis bridge is a compiled-in JSWindowActor
 // (PyxisBridge), not an extension. Kept in lockstep with nova.rs's
 // write_profile_prefs.
 user_pref("extensions.autoDisableScopes", 15);

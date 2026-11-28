@@ -1,7 +1,7 @@
 # Pyxis image: systemd + mkosi (lane C1)
 
 Replaces `scripts/create-rootfs.sh`, `scripts/package.sh` and the generated
-`geckoOS-boot`. Nothing here is wired into the Makefile yet, and the old path is
+`pyxis-boot`. Nothing here is wired into the Makefile yet, and the old path is
 untouched; a later lane switches the build over. Targets **mkosi v25** (uses
 `Snapshot=`, `mkosi.sync`, `mkosi.repart/`, `*.chroot` scripts), Debian 13
 "trixie", systemd 257 (trixie's; `Upholds=` and `DelegateSubgroup=` need 249/254).
@@ -49,9 +49,9 @@ with `mkosi --snapshot=YYYYMMDDTHHMMSSZ`.
 | `mkosi/dev/` | dev profile only: `/etc/pyxis/dev-image`, `allow-unsigned-packages` |
 | `mkosi/staging/` (generated) | binaries, vela, Bloom and apps, kernel and modules |
 
-## What geckoOS-boot did, in order, and where it went
+## What pyxis-boot did, in order, and where it went
 
-| # | geckoOS-boot / rcS step | Now |
+| # | pyxis-boot / rcS step | Now |
 |---|---|---|
 | 0 | rcS: mount `/dev/pts`, `/dev/shm`, `/run`, `/tmp` tmpfs, cgroup2 | systemd; `/tmp` options in `tmp.mount.d/10-pyxis.conf` |
 | 0 | rcS: apply `/etc/sysctl.d` by hand | `systemd-sysctl` reads `system/sysctl.d/90-pyxis-hardening.conf` (verbatim copy) |
@@ -146,10 +146,10 @@ comments name create-rootfs.sh. The serial harness (`scripts/serial-test.py`,
 | `stage_rootfs_dirs` | `tmpfiles.d/pyxis.conf`; the `wayland-sessions/pyxis.desktop` stub is **not ported** (nothing reads it) |
 | `stage_system_config`: hosts, hostname, locale, tz | mkosi (`Hostname=`, `Locale=`, `Timezone=`) |
 | `/etc/fstab` | not needed (systemd mounts; GPT auto-discovery) |
-| `/etc/environment` (`XDG_CONFIG_HOME=/etc/geckoOS`, ...) | not ported (only affected a console login); `session.env` for the units |
+| `/etc/environment` (`XDG_CONFIG_HOME=/etc/pyxis`, ...) | not ported (only affected a console login); `session.env` for the units |
 | passwd/group/shadow | `sysusers.d/pyxis.conf` |
-| sudoers, os-release, opkg.conf, pipewire conf | `system/etc`, `system/pipewire` (`os-release` is trimmed: no URLs until the domain, D4, exists; `/etc/geckoOS/config.toml`, `motd` **not ported**) |
-| `stage_busybox_init`, `stage_services` (inittab, rcS, udhcpc script, geckoOS-boot) | systemd (table above); BusyBox not shipped |
+| sudoers, os-release, opkg.conf, pipewire conf | `system/etc`, `system/pipewire` (`os-release` is trimmed: no URLs until the domain, D4, exists; `/etc/pyxis/config.toml`, `motd` **not ported**) |
+| `stage_busybox_init`, `stage_services` (inittab, rcS, udhcpc script, pyxis-boot) | systemd (table above); BusyBox not shipped |
 | sysctl, nftables | `system/sysctl.d`, `system/nftables` |
 | `stage_binaries` | `mkosi.sync` (same list; `pyxis-wlctx`, `echo-daemon`, `evo` required) |
 | `stage_gecko` | `mkosi.sync` (rsync -aL + strip) |
@@ -166,7 +166,7 @@ comments name create-rootfs.sh. The serial harness (`scripts/serial-test.py`,
 
 - **Never booted.** Highest risk: Evo under logind (`PAMName`, `LIBSEAT_BACKEND=logind`).
   Fallback if it fails: install `seatd`, add `Requires=seatd.service` and
-  `LIBSEAT_BACKEND=seatd` (the proven geckoOS-boot path) to a drop-in.
+  `LIBSEAT_BACKEND=seatd` (the proven pyxis-boot path) to a drop-in.
 - `user-runtime-dir@1000` and a lingering `user@1000` own `/run/user/1000` now; the
   `0711` chmod and the "echo starts after the mount" ordering are what keep
   Echo's directory and apps' access working. Check `ls -ld /run/user/1000`.
@@ -177,6 +177,6 @@ comments name create-rootfs.sh. The serial harness (`scripts/serial-test.py`,
   `mkosi` option spellings (`SplitArtifacts=uki,kernel`, `BuildSources=`), and the
   repart `CopyFiles=/boot:/` for a UKI layout are written from memory of the v25 docs.
 - A/B slots, `/var` partition, verity, Secure Boot, TPM: alpha 7 and 12.
-- Tests that read `create-rootfs.sh` (above); the CLAUDE.md component notes still describe geckoOS-boot.
+- Tests that read `create-rootfs.sh` (above); the CLAUDE.md component notes still describe pyxis-boot.
 - Release image console login (the old `PYXIS_DEV_IMAGE=0` getty path): mkosi default getty, root locked, no account until alpha 7's installer.
 - `shift-daemon` is started but still launches nothing; "Shift as policy layer over systemd" is for a later lane.

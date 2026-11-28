@@ -22,7 +22,7 @@ pgrep -a wireplumber | head -1
 #!must on PipeWire
 setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DIR=/run/user/1000 pactl info | grep -i "server name"
 
-echo "=== the boot sound (geckoOS-boot plays it through the sound service) ==="
+echo "=== the boot sound (pyxis-boot plays it through the sound service) ==="
 #!must "success": true
 cat /var/log/boot-sound.log
 #!must-not silent

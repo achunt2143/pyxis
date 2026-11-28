@@ -1,5 +1,5 @@
 #!/bin/bash
-# GeckoOS Initramfs Build
+# Pyxis Initramfs Build
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -98,7 +98,7 @@ NEWROOT="/newroot"
 
 echo ""
 echo "=============================="
-echo " GeckoOS initramfs starting"
+echo " Pyxis initramfs starting"
 echo "=============================="
 
 mkdir -p /proc /sys /dev /tmp /run /newroot

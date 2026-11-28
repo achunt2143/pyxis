@@ -4,8 +4,8 @@
 
 #[cfg(test)]
 mod tests {
-    use geckoOS_rockhopper::runtime::Runtime;
-    use geckoOS_rockhopper::compatibility::CompatibilityLayer;
+    use pyxis_rockhopper::runtime::Runtime;
+    use pyxis_rockhopper::compatibility::CompatibilityLayer;
     
     #[test]
     fn test_elf_loader_initialization() {

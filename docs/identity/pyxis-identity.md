@@ -437,7 +437,7 @@ Source: `depth.rs`.
 
 ## 9. Sound
 
-Pyxis has four system sounds, played through `org.geckoOS.sound`, which finds
+Pyxis has four system sounds, played through `org.pyxis.sound`, which finds
 files in `system-sounds/` at the repo root by name (`echo/src/services/sound.rs`).
 
 | Event | File |
@@ -448,7 +448,7 @@ files in `system-sounds/` at the repo root by name (`echo/src/services/sound.rs`
 | Shut down | `system-sounds/shutdown.mp3` |
 
 Volume is set from Quick settings, and the output and its level in Settings,
-Sound (`org.geckoOS.audio`, PipeWire through `wpctl`). Do Not Disturb silences
+Sound (`org.pyxis.audio`, PipeWire through `wpctl`). Do Not Disturb silences
 toasts.
 
 Honest state: sound is the least designed part of the identity. The files are

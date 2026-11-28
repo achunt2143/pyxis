@@ -4,7 +4,7 @@
 //! Two classes:
 //!
 //! - **Trusted**: connected to Evo's own socket. That is the shell's vela,
-//!   root-run tools (the serial harness's `grim`), and anything geckoOS-boot
+//!   root-run tools (the serial harness's `grim`), and anything pyxis-boot
 //!   starts. They are the system.
 //! - **App**: connected through a `wp_security_context_v1` listener socket.
 //!   Nova starts every app through `pyxis-wlctx`, which makes that socket

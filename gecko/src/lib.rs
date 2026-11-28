@@ -1,7 +1,7 @@
 // gecko/src/lib.rs
-//! GeckoOS Window Manager
+//! Pyxis Window Manager
 //!
-//! Core window management for GeckoOS - handles bidirectional communication
+//! Core window management for Pyxis - handles bidirectional communication
 //! between Gaia (JavaScript apps) and native Wayland applications.
 //!
 //! # Architecture

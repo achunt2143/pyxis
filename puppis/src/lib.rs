@@ -1,4 +1,4 @@
-//! Puppis: Gecko native-app lifecycle management for GeckoOS.
+//! Puppis: Gecko native-app lifecycle management for Pyxis.
 //!
 //! Extracted from the old `gaia` crate (2026-07-07, per the constellation
 //! rename pass alongside Vela/Shift/Rockhopper/Vroom) — `gaia` used to be a

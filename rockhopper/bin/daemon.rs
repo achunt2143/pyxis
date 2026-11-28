@@ -4,10 +4,10 @@
 
 use std::error::Error;
 use std::sync::Arc;
-use geckoOS_echo::EchoClient;
-use geckoOS_echo::{ArgumentDefinition, SignalDefinition, ServiceInterface, MethodDefinition};
-use geckoOS_rockhopper::CompatibilityLayer;
-use geckoOS_puppis::GeckoAppLauncher;
+use pyxis_echo::EchoClient;
+use pyxis_echo::{ArgumentDefinition, SignalDefinition, ServiceInterface, MethodDefinition};
+use pyxis_rockhopper::CompatibilityLayer;
+use pyxis_puppis::GeckoAppLauncher;
 use tokio::signal;
 use tracing::{info, error};
 
@@ -171,7 +171,7 @@ fn print_system_info() {
     println!("╠═════════════════════════════════════╣");
     println!("║ Version: 2.0.0                      ║");
     println!("║ Architecture: x86-64                ║");
-    println!("║ Kernel: GeckoOS 2.0                 ║");
+    println!("║ Kernel: Pyxis 2.0                   ║");
     println!("║ libc: Compatible                    ║");
     println!("╚═════════════════════════════════════╝");
     println!();

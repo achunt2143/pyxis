@@ -4,7 +4,7 @@
 #   scripts/serial-test.py --script scripts/serial-tests/alpha5-notifications.txt
 #
 # The raising app is hello-pyxis, the alpha 4 acceptance package, which
-# since alpha 5 calls window.geckoOS.notification.show once per launch. That
+# since alpha 5 calls window.pyxis.notification.show once per launch. That
 # makes this the real path: a third-party pyxis:// origin, the bridge's
 # capability check on `notifications`, the bridge stamping the caller's app
 # id, echo's store, and the NotificationShown signal Bloom's toast listens

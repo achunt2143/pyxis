@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use geckoOS_vroom::config::{Runtime, WebBuilder};
-use geckoOS_vroom::error::PyxisError;
+use pyxis_vroom::config::{Runtime, WebBuilder};
+use pyxis_vroom::error::PyxisError;
 
 #[derive(Parser)]
 #[command(name = "pyxis-sdk", about = "Pyxis SDK: build and package web applications", version)]
@@ -51,7 +51,7 @@ enum Command {
 }
 
 fn serve(project_dir: &PathBuf, port: u16) -> Result<(), PyxisError> {
-    let project = geckoOS_vroom::assert_runtime(project_dir, Runtime::Web)?;
+    let project = pyxis_vroom::assert_runtime(project_dir, Runtime::Web)?;
     let builder = project.config.sdk.as_ref().map(|s| s.builder);
     match builder {
         Some(WebBuilder::Static) => {
@@ -97,19 +97,19 @@ fn main() -> ExitCode {
                     "pyxis-sdk creates web projects only (got `{kind}`); use pyxis-pdk for native"
                 )))
             } else {
-                geckoOS_vroom::op_new(&dir, Runtime::Web, id, title, vendor)
+                pyxis_vroom::op_new(&dir, Runtime::Web, id, title, vendor)
             }
         }
-        Command::Build => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Web)
-            .and_then(|_| geckoOS_vroom::op_build(&cli.project)),
-        Command::Package => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Web)
-            .and_then(|_| geckoOS_vroom::op_package(&cli.project))
+        Command::Build => pyxis_vroom::assert_runtime(&cli.project, Runtime::Web)
+            .and_then(|_| pyxis_vroom::op_build(&cli.project)),
+        Command::Package => pyxis_vroom::assert_runtime(&cli.project, Runtime::Web)
+            .and_then(|_| pyxis_vroom::op_package(&cli.project))
             .map(|_| ()),
-        Command::Install { device } => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Web)
-            .and_then(|_| geckoOS_vroom::op_install(&cli.project, device.as_deref())),
+        Command::Install { device } => pyxis_vroom::assert_runtime(&cli.project, Runtime::Web)
+            .and_then(|_| pyxis_vroom::op_install(&cli.project, device.as_deref())),
         Command::Serve { port } => serve(&cli.project, port),
-        Command::Inspect => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Web)
-            .and_then(|_| geckoOS_vroom::op_inspect(&cli.project)),
+        Command::Inspect => pyxis_vroom::assert_runtime(&cli.project, Runtime::Web)
+            .and_then(|_| pyxis_vroom::op_inspect(&cli.project)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

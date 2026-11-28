@@ -1,8 +1,8 @@
 //! App Host Service
 //!
-//! The App Host owns the lifecycle of installed GeckoOS applications:
+//! The App Host owns the lifecycle of installed Pyxis applications:
 //!
-//!   - manifest discovery under `/usr/share/geckoOS/apps/<id>/manifest.json`
+//!   - manifest discovery under `/usr/share/pyxis/apps/<id>/manifest.json`
 //!   - launch / close / kill / restart with PID + session tracking
 //!   - lifecycle signal emission (`AppStarting`, `AppRunning`, `AppStopped`,
 //!     `AppCrashed`) on the `org.pyxis.appHost` interface
@@ -44,7 +44,7 @@ use uuid::Uuid;
 
 use crate::IPCBus;
 
-const APPS_ROOT: &str = "/usr/share/geckoOS/apps";
+const APPS_ROOT: &str = "/usr/share/pyxis/apps";
 /// User-installed (writable) app root, checked after `APPS_ROOT` for both
 /// manifest reads and directory scans, so apps Nova installs under
 /// `/var/lib/pyxis/apps/<id>/` (see `services::nova`) are launchable
@@ -259,7 +259,7 @@ impl AppHost {
         Ok(manifest)
     }
 
-    /// Scan both `/usr/share/geckoOS/apps/*/manifest.json` (system) and
+    /// Scan both `/usr/share/pyxis/apps/*/manifest.json` (system) and
     /// `/var/lib/pyxis/apps/*/manifest.json` (user-installed, e.g. by
     /// Nova) and return all valid manifests, user entries overriding system
     /// ones on id collision. Invalid/missing manifests are silently
@@ -330,9 +330,11 @@ impl AppHost {
                 cmd.env(k, v);
             }
         }
-        // `params` is forwarded as JSON in GECKOOS_LAUNCH_PARAMS so apps that
+        // `params` is forwarded as JSON in PYXIS_LAUNCH_PARAMS so apps that
         // care can read it; most placeholders ignore it.
         if let Some(p) = params.as_ref() {
+            cmd.env("PYXIS_LAUNCH_PARAMS", p.to_string());
+            // The old name, for apps written against it; dropped after beta 1.
             cmd.env("GECKOOS_LAUNCH_PARAMS", p.to_string());
         }
 
@@ -904,7 +906,7 @@ impl AppHost {
 
     // ---------- Compositor surface binding ----------
     //
-    // Evo (the GeckoOS Smithay compositor) holds the authoritative window
+    // Evo (the Pyxis Smithay compositor) holds the authoritative window
     // registry: every mapped XDG toplevel gets a numeric `window_id` and an
     // `app_id` lifted from the toplevel's `XdgToplevelSurfaceData`. We mirror
     // that mapping here so any consumer of `AppHost` (the shell, the dock,

@@ -9,7 +9,7 @@
 #   scripts/serial-test.py --memory 4096 \
 #     --push target/release/evo:/usr/bin/evo \
 #     --push target/release/echo-cli:/usr/bin/echo-cli \
-#     --push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot \
+#     --push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot \
 #     --push scripts/serial-tests/identity-icons/notes.png:/usr/share/pyxis-test/notes.png \
 #     --script scripts/serial-tests/alpha5-frost.txt
 #

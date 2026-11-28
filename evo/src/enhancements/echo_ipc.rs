@@ -1,4 +1,4 @@
-//! Echo IPC Client for GeckoOS - Evo Integration
+//! Echo IPC Client for Pyxis - Evo Integration
 //! 
 //! This module provides a synchronous API for Evo (calloop-based) to communicate with the Echo daemon,
 //! while maintaining an async broker in a background tokio runtime for efficient Unix socket I/O.
@@ -25,7 +25,7 @@ use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
-use geckoOS_echo::{ArgumentDefinition, MethodDefinition, ServiceInterface, SignalDefinition};
+use pyxis_echo::{ArgumentDefinition, MethodDefinition, ServiceInterface, SignalDefinition};
 
 // ============================================================================
 // TYPE DEFINITIONS
@@ -493,7 +493,7 @@ impl EchoMessage {
             },
             body: json!({
                 "version": "1.0.0",
-                "client": "geckoOS-evo-compositor"
+                "client": "pyxis-evo-compositor"
             }),
         }
     }
@@ -877,7 +877,7 @@ impl GeckoEchoService {
     /// Bind a mapped Wayland surface to its AppHost session, **over IPC**.
     ///
     /// This has to be a real method call to the daemon, not a call on
-    /// `geckoOS_echo::AppHost::global()`. `AppHost::global()` is a
+    /// `pyxis_echo::AppHost::global()`. `AppHost::global()` is a
     /// `OnceLock` *process*-global (services/apphost.rs), and Evo is a
     /// separate process from `echo-daemon` — so calling it here operated on a
     /// fresh, empty AppHost living inside the compositor, which no one else
@@ -2046,9 +2046,9 @@ impl GeckoEchoService {
 
     fn echo_socket_path() -> PathBuf {
         if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-            PathBuf::from(runtime_dir).join("geckoOS/echo.sock")
+            PathBuf::from(runtime_dir).join("pyxis/echo.sock")
         } else {
-            PathBuf::from("/tmp/geckoOS/echo.sock")
+            PathBuf::from("/tmp/pyxis/echo.sock")
         }
     }
 

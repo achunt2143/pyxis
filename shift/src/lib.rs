@@ -18,7 +18,7 @@ use std::sync::Arc;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 
-/// Shift: Process Manager for GeckoOS
+/// Shift: Process Manager for Pyxis
 /// Manages application lifecycle, resource accounting, and process hierarchy
 pub struct Shift {
     processes: Arc<DashMap<u32, Arc<Process>>>,

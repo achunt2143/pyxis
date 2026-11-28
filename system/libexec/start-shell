@@ -1,6 +1,6 @@
 #!/bin/bash
 # ExecStart= of pyxis-shell.service, as the session user. The vela command line
-# of geckoOS-boot's supervise_daemon vela. Environment (session.env + unit):
+# of pyxis-boot's supervise_daemon vela. Environment (session.env + unit):
 # PYXIS_SHELL_APP, PYXIS_SHELL_ENTRY, PYXIS_SHELL_DISPLAY, XDG_RUNTIME_DIR.
 set -eu
 app="${PYXIS_SHELL_APP:?}"
@@ -12,7 +12,7 @@ args=()
 # decoration (no title bar); see CLAUDE.md "Window decoration model".
 [ "${PYXIS_SHELL_DISPLAY:-}" = "fullscreen" ] && args+=(--kiosk)
 args+=(--profile "$profile" --pyxis-app "$app" --app-entry "${PYXIS_SHELL_ENTRY:-index.html}")
-if [ -f "/usr/share/geckoOS/apps/${app}/webroot/overlay.html" ]; then # rename: lane D
+if [ -f "/usr/share/pyxis/apps/${app}/webroot/overlay.html" ]; then
     args+=(--pyxis-overlay overlay.html)
 fi
 

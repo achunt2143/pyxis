@@ -8,13 +8,13 @@ so that test is reproducible: the flow needs a package that is genuinely
 Build it:
 
 ```bash
-cargo build --release -p geckoOS-vroom     # provides pyxis-sdk
+cargo build --release -p pyxis-vroom     # provides pyxis-sdk
 ./target/release/pyxis-sdk -p scripts/serial-tests/hello-pyxis package
 # -> scripts/serial-tests/hello-pyxis/dist/com.pyxis.hello_0.2.0_all.ipk
 ```
 
 The page is not just a placeholder. It writes a probe to `~/proof-<ms>.txt`
-through `window.geckoOS.filesystem`, one file per launch. `~` is the app's
+through `window.pyxis.filesystem`, one file per launch. `~` is the app's
 own storage, so on the device that is
 `/var/lib/pyxis/data/com.pyxis.hello/proof-<ms>.txt` (it was `/tmp` until
 filesystem calls were confined, on 2026-10-06). The file is how a headless
@@ -30,7 +30,7 @@ script ran, the bridge attached for a *third-party* origin, and Nova's
 privileged, so any opkg app is entitled to them.
 
 Since alpha 5 the page also raises one notification per launch through
-`window.geckoOS.notification.show`, and records `notify=ok <id>` (or the
+`window.pyxis.notification.show`, and records `notify=ok <id>` (or the
 error) in the proof file. That is the app side of the exit criterion "an
 app-raised notification appears as a toast and lands in the centre". In
 the store, the notification must carry `appId: "com.pyxis.hello"`. The page

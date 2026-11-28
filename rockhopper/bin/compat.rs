@@ -4,9 +4,9 @@
 
 use std::error::Error;
 use clap::Parser;
-use geckoOS_rockhopper::ElfLoader;
-use geckoOS_rockhopper::CompatibilityLayer;
-use geckoOS_rockhopper::Runtime;
+use pyxis_rockhopper::ElfLoader;
+use pyxis_rockhopper::CompatibilityLayer;
+use pyxis_rockhopper::Runtime;
 // use rockhopper::elf_loader::ElfLoader;
 // use rockhopper::compatibility::CompatibilityLayer;
 // use rockhopper::runtime::Runtime;

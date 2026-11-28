@@ -52,7 +52,7 @@ use crate::IPCBus;
 pub const NOVA_IFACE: &str = "org.pyxis.nova";
 
 /// System (read-only, shipped with the image) app root.
-const SYSTEM_APPS_ROOT: &str = "/usr/share/geckoOS/apps";
+const SYSTEM_APPS_ROOT: &str = "/usr/share/pyxis/apps";
 /// User-installed (writable data partition) app root.
 const USER_APPS_ROOT: &str = "/var/lib/pyxis/apps";
 /// opkg/ipk-installed app root (SDK/PDK packaging spec §5/§10:
@@ -82,7 +82,7 @@ const VELA_BIN: &str = "/usr/lib/pyxis-gecko/vela";
 /// Vela's start page, its homepage and new tab: a static page the browser
 /// app ships (`packages/apps/browser/public/start/`), opened as a file so the
 /// ordinary browser window gives it no bridge.
-const BROWSER_START_URL: &str = "file:///usr/share/geckoOS/apps/browser/webroot/start/index.html";
+const BROWSER_START_URL: &str = "file:///usr/share/pyxis/apps/browser/webroot/start/index.html";
 
 /// The browser window's own prefs, after the shared set: open on the start
 /// page (the shared set's `browser.startup.page` 0 is a blank window), and
@@ -146,8 +146,13 @@ const SHELL_RUNTIME_DIR: &str = "/run/user/1000";
 /// open it. Apps get it hidden from their mount namespace too.
 const HOST_SOCKET: &str = "/run/user/1000/wayland-0";
 /// What an app finds under its runtime dir as links into the shell's: the
-/// bridge (compiled into vela) reads `$XDG_RUNTIME_DIR/geckoOS/echo.sock`.
-const APP_RUNTIME_LINKS: &[(&str, &str)] = &[("geckoOS", "/run/user/1000/geckoOS")];
+/// bridge (compiled into vela) reads `$XDG_RUNTIME_DIR/pyxis/echo.sock`. The
+/// `geckoOS` link is for a vela built before the rename, which reads
+/// `$XDG_RUNTIME_DIR/geckoOS/echo.sock`; drop it after one release.
+const APP_RUNTIME_LINKS: &[(&str, &str)] = &[
+    ("pyxis", "/run/user/1000/pyxis"),
+    ("geckoOS", "/run/user/1000/pyxis"),
+];
 /// Where vela's PulseAudio client finds PipeWire's Pulse server: the second
 /// address it listens on (`10-pyxis-apps.conf`, which `create-rootfs.sh`
 /// writes), in a directory of its own. The default one, under the shell's
@@ -2245,7 +2250,7 @@ user_pref("browser.startup.page", 0);
 // Confirmed as the culprit by a `domwindowclosed` probe naming
 // `chrome://extensions/content/dummy.xhtml` directly.
 //
-// Safe here because the `window.geckoOS` bridge is a COMPILED-IN
+// Safe here because the `window.pyxis` bridge is a COMPILED-IN
 // JSWindowActor (registered in ActorManagerParent.sys.mjs as PyxisBridge),
 // not a WebExtension -- verified that no .xpi is staged into any app profile.
 // The old Synergy WebExtension bridge is dev-only and unused on-device.
@@ -2481,7 +2486,7 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
     /// Write a derived `manifest.json` where AppHost will find it.
     fn write_manifest_json(&self, entry: &RegistryEntry, native: Value) -> Result<()> {
         // For manifest.webapp apps it is written next to manifest.webapp —
-        // AppHost reads /usr/share/geckoOS/apps/<id>/manifest.json today
+        // AppHost reads /usr/share/pyxis/apps/<id>/manifest.json today
         // (see the apps_root() dual-root change alongside this), so writing
         // it into whichever root this app actually lives in (system or
         // user) keeps AppHost's existing lookup unchanged. For ipk apps the
@@ -2997,7 +3002,9 @@ mod tar_tests {
                 "--hide",
                 HOST_SOCKET,
                 "--link",
-                "geckoOS=/run/user/1000/geckoOS",
+                "pyxis=/run/user/1000/pyxis",
+                "--link",
+                "geckoOS=/run/user/1000/pyxis",
                 "--",
                 "/usr/bin/app",
                 "--flag",
@@ -3754,7 +3761,7 @@ mod tar_tests {
     fn info_json_leaves_relative_icons_alone() {
         // manifest.webapp apps already store relative paths.
         let e = entry_with_icon(
-            "/usr/share/geckoOS/apps/files",
+            "/usr/share/pyxis/apps/files",
             "icons/128.png",
             AppTier::System,
         );
@@ -3787,7 +3794,7 @@ mod tar_tests {
         let nova = make_nova(revoked_path.clone());
 
         let mut entry = entry_with_icon(
-            "/usr/share/geckoOS/apps/com.example.app",
+            "/usr/share/pyxis/apps/com.example.app",
             "icon.png",
             AppTier::System,
         );
@@ -3957,7 +3964,7 @@ mod tar_tests {
             ("browser", "Vela"),
         ] {
             let mut entry = entry_with_icon(
-                &format!("/usr/share/geckoOS/apps/{id}"),
+                &format!("/usr/share/pyxis/apps/{id}"),
                 "icon.png",
                 AppTier::System,
             );

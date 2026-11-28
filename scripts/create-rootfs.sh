@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/create-rootfs.sh - GeckoOS / Pyxis rootfs builder
+# scripts/create-rootfs.sh - Pyxis rootfs builder
 
 set -euo pipefail
 
@@ -8,7 +8,13 @@ BUILD_DIR="${PROJECT_ROOT}/target/build"
 ROOTFS_DIR="${BUILD_DIR}/rootfs"
 GECKO_BUILD_DIR="${BUILD_DIR}/gecko"
 BOOT_DIR="${PROJECT_ROOT}/target/boot"
-KERNEL_PREBUILT_PATH="${PROJECT_ROOT}/target/boot/vmlinuz-geckoOS"
+KERNEL_PREBUILT_PATH="${PROJECT_ROOT}/target/boot/vmlinuz-pyxis"
+
+# The one place the version lives is ./VERSION. os-release, the motd and
+# system.getInfo all come from what is written below.
+PYXIS_VERSION="$(tr -d '[:space:]' < "${PROJECT_ROOT}/VERSION")"
+PYXIS_CHANNEL="${PYXIS_CHANNEL:-dev}"
+PYXIS_BUILD_ID="${PYXIS_BUILD_ID:-$(date -u +%Y%m%d)-$(git -C "${PROJECT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo nogit)}"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-sid}"
 DEBIAN_ARCH="${DEBIAN_ARCH:-amd64}"
@@ -38,12 +44,12 @@ PYXIS_DEV_IMAGE=${PYXIS_DEV_IMAGE:-1}
 # Which staged pyxis:// app vela launches into at boot. Both "terminal" and
 # "bloom" are always staged (stage_terminal_app / stage_bloom_app run
 # unconditionally below) -- this only picks which one the boot script
-# actually execs, baked into the generated /usr/sbin/geckoOS-boot via the
+# actually execs, baked into the generated /usr/sbin/pyxis-boot via the
 # @@BOOT_APP@@ placeholder substitution in stage_services().
 #
 # Default is "bloom" (2026-07-08): "terminal" was a deliberate MVP
 # simplification (see stage_terminal_app's comment) while Bloom's own
-# window.geckoOS bridge calls were being debugged -- that's since been
+# window.pyxis bridge calls were being debugged -- that's since been
 # verified working end-to-end (real PTY, real Echo calls), so the real
 # desktop shell is now what a plain `make build-release` boots into.
 # Terminal/browser/files/notes/contacts/tasks/settings stay reachable the
@@ -336,13 +342,13 @@ update-locale LANG=en_US.UTF-8
 
 ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 echo "UTC" > /etc/timezone
-echo "geckoOS" > /etc/hostname
+echo "pyxis" > /etc/hostname
 
 # Pre-build the SYSTEM fontconfig cache (/var/cache/fontconfig) now, as root
 # in the chroot, so it's populated and world-readable at boot -- geckouser
 # then just READS it and never needs to write the un-writable root-owned
 # system cache. Complements the per-user ~/.cache/fontconfig fallback dir
-# geckoOS-boot creates. Best-effort: some minimal images lack fc-cache.
+# pyxis-boot creates. Best-effort: some minimal images lack fc-cache.
 if command -v fc-cache >/dev/null 2>&1; then
   fc-cache -f -s || true
 fi
@@ -483,12 +489,12 @@ CHROOT_EOF
 }
 
 stage_rootfs_dirs() {
-    log_section "Stage 4: GeckoOS directory layout"
+    log_section "Stage 4: Pyxis directory layout"
 
     sudo mkdir -p "${ROOTFS_DIR}/boot"
     sudo mkdir -p "${ROOTFS_DIR}/mnt"
     sudo mkdir -p "${ROOTFS_DIR}/opt"
-    sudo mkdir -p "${ROOTFS_DIR}/opt/geckoOS/bin"
+    sudo mkdir -p "${ROOTFS_DIR}/opt/pyxis/bin"
     sudo mkdir -p "${ROOTFS_DIR}/root"
     sudo mkdir -p "${ROOTFS_DIR}/srv"
     sudo mkdir -p "${ROOTFS_DIR}/tmp"
@@ -496,7 +502,7 @@ stage_rootfs_dirs() {
 
     sudo mkdir -p "${ROOTFS_DIR}/etc/init.d"
     sudo mkdir -p "${ROOTFS_DIR}/etc/systemd/system"
-    sudo mkdir -p "${ROOTFS_DIR}/etc/geckoOS"
+    sudo mkdir -p "${ROOTFS_DIR}/etc/pyxis"
     sudo mkdir -p "${ROOTFS_DIR}/etc/rc.d"
     sudo mkdir -p "${ROOTFS_DIR}/etc/ld.so.conf.d"
 
@@ -513,7 +519,11 @@ stage_rootfs_dirs() {
     sudo mkdir -p "${ROOTFS_DIR}/usr/sbin"
     sudo mkdir -p "${ROOTFS_DIR}/usr/local/bin"
     sudo mkdir -p "${ROOTFS_DIR}/usr/share/applications"
-    sudo mkdir -p "${ROOTFS_DIR}/usr/share/geckoOS"
+    sudo mkdir -p "${ROOTFS_DIR}/usr/share/pyxis"
+    # Compatibility for one release: /usr/share/geckoOS was the apps' and
+    # assets' root before the rename. Drop after alpha 7.
+    sudo rm -rf "${ROOTFS_DIR}/usr/share/geckoOS"
+    sudo ln -s pyxis "${ROOTFS_DIR}/usr/share/geckoOS"
     sudo mkdir -p "${ROOTFS_DIR}/usr/share/wayland-sessions"
 
     sudo mkdir -p "${ROOTFS_DIR}/var/cache"
@@ -530,8 +540,8 @@ stage_rootfs_dirs() {
 
     write_rootfs_file "${ROOTFS_DIR}/usr/share/wayland-sessions/pyxis.desktop" <<'EOF'
 [Desktop Entry]
-Name=Pyxis (GeckoOS)
-Comment=Wayland session for GeckoOS
+Name=Pyxis
+Comment=Wayland session for Pyxis
 Exec=/usr/bin/pyxis
 Type=Application
 EOF
@@ -545,7 +555,7 @@ stage_system_config() {
     write_rootfs_file "${ROOTFS_DIR}/etc/hosts" <<'EOF'
 127.0.0.1 localhost
 ::1 localhost
-127.0.1.1 geckoOS
+127.0.1.1 pyxis
 EOF
 
     write_rootfs_file "${ROOTFS_DIR}/etc/fstab" <<'EOF'
@@ -564,7 +574,7 @@ PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 LANG="en_US.UTF-8"
 WAYLAND_DISPLAY="wayland-0"
 XDG_RUNTIME_DIR="/run/user/1000"
-XDG_CONFIG_HOME="/etc/geckoOS"
+XDG_CONFIG_HOME="/etc/pyxis"
 XDG_SESSION_TYPE="wayland"
 GDK_BACKEND="wayland"
 QT_QPA_PLATFORM="wayland"
@@ -622,26 +632,28 @@ geckouser ALL=(ALL:ALL) ALL
 EOF
     sudo chmod 0440 "${ROOTFS_DIR}/etc/sudoers.d/pyxis"
 
-    write_rootfs_file "${ROOTFS_DIR}/etc/os-release" <<'EOF'
-NAME="GeckoOS"
-VERSION="0.1.0"
-ID=geckoos
+    # No URLs until the domain (D4) exists. BUILD_ID and the channel are
+    # Pyxis's own; os-release allows vendor-prefixed fields.
+    write_rootfs_file "${ROOTFS_DIR}/etc/os-release" <<EOF
+NAME="Pyxis"
+PRETTY_NAME="Pyxis ${PYXIS_VERSION}"
+ID=pyxis
 ID_LIKE=debian
-PRETTY_NAME="GeckoOS 0.1.0"
-VERSION_CODENAME=gecko
-HOME_URL="https://github.com/gecko-os/geckoos"
-SUPPORT_URL="https://github.com/gecko-os/geckoos/issues"
-BUG_REPORT_URL="https://github.com/gecko-os/geckoos/issues"
+VERSION="${PYXIS_VERSION}"
+VERSION_ID="${PYXIS_VERSION}"
+BUILD_ID="${PYXIS_BUILD_ID}"
+IMAGE_ID=pyxis
+IMAGE_VERSION="${PYXIS_VERSION}"
+PYXIS_CHANNEL="${PYXIS_CHANNEL}"
 EOF
 
-    write_rootfs_file "${ROOTFS_DIR}/etc/motd" <<'EOF'
-Welcome to GeckoOS 0.1.0
-Built with Gecko rendering engine and Pyxis
+    write_rootfs_file "${ROOTFS_DIR}/etc/motd" <<EOF
+Pyxis ${PYXIS_VERSION} (${PYXIS_CHANNEL})
 EOF
 
-    write_rootfs_file "${ROOTFS_DIR}/etc/geckoOS/config.toml" <<'EOF'
+    write_rootfs_file "${ROOTFS_DIR}/etc/pyxis/config.toml" <<'EOF'
 [system]
-hostname = "geckoOS"
+hostname = "pyxis"
 locale = "en_US.UTF-8"
 timezone = "UTC"
 
@@ -749,7 +761,7 @@ stage_services() {
 
     # BusyBox's init applet reads /etc/inittab. sysinit runs once at boot
     # (filesystem/device setup left over after the initramfs's switch_root);
-    # geckoOS-boot (::wait) starts the system daemons in dependency order and
+    # pyxis-boot (::wait) starts the system daemons in dependency order and
     # must return before init proceeds to the respawn entries below.
     local tty1_line ttyS0_line
     if [[ "$PYXIS_DEV_IMAGE" == "1" ]]; then
@@ -764,7 +776,7 @@ stage_services() {
     {
         cat <<'EOF'
 ::sysinit:/etc/init.d/rcS
-::wait:/usr/sbin/geckoOS-boot
+::wait:/usr/sbin/pyxis-boot
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/sync
 EOF
@@ -892,7 +904,7 @@ EOF
     # this fixed, compiled-in path (unless overridden via udhcpc's own -s)
     # with the negotiated lease passed in environment variables ($interface,
     # $ip, $subnet, $router, $dns, ...). Without this script present,
-    # geckoOS-boot's udhcpc call below would successfully negotiate a lease
+    # pyxis-boot's udhcpc call below would successfully negotiate a lease
     # and then do nothing with it: no address, no default route, no
     # resolv.conf. Written with `ip` (iproute2) rather than ifconfig/route
     # (net-tools), since only iproute2 is in this rootfs's package list.
@@ -953,11 +965,11 @@ EOF
     # expressed in boot/startup/systemd/services/*.service (shift -> echo ->
     # evo -> {gecko, rockhopper}) — those unit files aren't consumed
     # by BusyBox init, so this script is the authoritative boot order for now.
-    write_rootfs_file "${ROOTFS_DIR}/usr/sbin/geckoOS-boot" <<'EOF'
+    write_rootfs_file "${ROOTFS_DIR}/usr/sbin/pyxis-boot" <<'EOF'
 #!/bin/bash
 set -u
 
-echo "=== GeckoOS boot sequence starting ==="
+echo "=== Pyxis boot sequence starting ==="
 
 export XDG_RUNTIME_DIR=/run/user/1000
 export WAYLAND_DISPLAY=wayland-0
@@ -1170,17 +1182,17 @@ fi
 start_daemon shift /usr/bin/shift-daemon
 sleep 1
 
-supervise_daemon echo - "${XDG_RUNTIME_DIR}/geckoOS/echo.sock" /usr/bin/env PYXIS_SHELL_APPS=@@BOOT_APP@@ /usr/bin/echo-daemon
-if wait_for_socket "${XDG_RUNTIME_DIR}/geckoOS/echo.sock" 20; then
+supervise_daemon echo - "${XDG_RUNTIME_DIR}/pyxis/echo.sock" /usr/bin/env PYXIS_SHELL_APPS=@@BOOT_APP@@ /usr/bin/echo-daemon
+if wait_for_socket "${XDG_RUNTIME_DIR}/pyxis/echo.sock" 20; then
     echo "[boot] echo socket ready"
     # Echo runs as root (required by accounts, installer, and scoped
-    # filesystem drops) and creates ${XDG_RUNTIME_DIR}/geckoOS and echo.sock
+    # filesystem drops) and creates ${XDG_RUNTIME_DIR}/pyxis and echo.sock
     # root-owned. Hand both over to geckouser (and keep the dir 0755 so apps
     # can traverse it via their runtime link) immediately upon socket creation
     # rather than gating it behind Evo's WAYLAND_DISPLAY below.
-    chmod 755 "${XDG_RUNTIME_DIR}/geckoOS" 2>/dev/null || true
-    chown 1000:1000 "${XDG_RUNTIME_DIR}/geckoOS" 2>/dev/null || true
-    chown 1000:1000 "${XDG_RUNTIME_DIR}/geckoOS/echo.sock" 2>/dev/null || true
+    chmod 755 "${XDG_RUNTIME_DIR}/pyxis" 2>/dev/null || true
+    chown 1000:1000 "${XDG_RUNTIME_DIR}/pyxis" 2>/dev/null || true
+    chown 1000:1000 "${XDG_RUNTIME_DIR}/pyxis/echo.sock" 2>/dev/null || true
 else
     echo "[boot] WARN: echo socket not seen after 10s, continuing anyway"
 fi
@@ -1289,18 +1301,18 @@ fi
 
 # Bloom (pyxis-experience) is now a real, Nova-discoverable pyxis:// app
 # (manifest.webapp + webroot staged by stage_bloom_app to
-# /usr/share/geckoOS/apps/bloom/) -- launched below as the actual desktop
+# /usr/share/pyxis/apps/bloom/) -- launched below as the actual desktop
 # shell, replacing the earlier plain-HTTP interim measure (BusyBox httpd
 # serving static files with no real Echo bridge active on that origin,
 # which is why testapp -- not Bloom -- was the thing actually exercised
 # end-to-end up to this point). Bloom's own Terminal/Files/Settings apps
 # now talk to the real Echo services (Nova, AppHost, Power, Network,
-# Terminal) through the compiled-in window.geckoOS bridge exactly like
+# Terminal) through the compiled-in window.pyxis bridge exactly like
 # testapp already proved out.
 #
 # origins.map is no longer hand-written here for a single app: Nova is a
 # real service now (echo/src/services/nova.rs, registered inside
-# echo-daemon) and already scanned /usr/share/geckoOS/apps/* and wrote a
+# echo-daemon) and already scanned /usr/share/pyxis/apps/* and wrote a
 # correct /run/pyxis/nova/origins.map covering EVERY discovered
 # manifest.webapp (bloom, testapp) during echo-daemon's own startup
 # (register_nova_handlers's initial reload(), which runs well before this
@@ -1317,7 +1329,7 @@ VELA_BIN=/usr/lib/pyxis-gecko/vela
 # choice via `sed` right after the heredoc is written (see stage_services()),
 # baking the chosen boot target into this exact image rather than deciding it
 # at guest boot time.
-if [ -x "$VELA_BIN" ] && [ -d /usr/share/geckoOS/apps/@@BOOT_APP@@/webroot ]; then
+if [ -x "$VELA_BIN" ] && [ -d /usr/share/pyxis/apps/@@BOOT_APP@@/webroot ]; then
     # rm -rf before mkdir -p (real bug found via a real report, 2026-07-07):
     # the disk image is a plain QEMU `if=virtio` drive with no `-snapshot`
     # flag (scripts/emulate.sh), so writes -- including anything under
@@ -1328,7 +1340,7 @@ if [ -x "$VELA_BIN" ] && [ -d /usr/share/geckoOS/apps/@@BOOT_APP@@/webroot ]; th
     # created by an EARLIER boot of an older vela build (e.g.
     # before the PyxisBridge actor-registration fix) can leave a stale
     # cache behind that a later boot of a newer, fixed build then reuses --
-    # silently reintroducing the "window.geckoOS never appears" symptom
+    # silently reintroducing the "window.pyxis never appears" symptom
     # even though the fix is genuinely present in the binary. There is
     # nothing in this profile worth persisting for a single-purpose kiosk
     # app (no bookmarks/history/logins), so the simplest correct fix is to
@@ -1388,7 +1400,7 @@ user_pref("browser.startup.page", 0);
 // toplevel here, with no pyxisApp stamp, so it reaches Evo as vela's default
 // `vela-default` app id -- which AppHost then synthesizes a phantom session
 // for, and which can present as a GTK-decorated window over the real kiosk
-// one. Safe because the window.geckoOS bridge is a compiled-in JSWindowActor
+// one. Safe because the window.pyxis bridge is a compiled-in JSWindowActor
 // (PyxisBridge), not an extension. Kept in lockstep with nova.rs's
 // write_profile_prefs.
 user_pref("extensions.autoDisableScopes", 15);
@@ -1408,7 +1420,7 @@ PREFS
     # transparent <browser>; see the PYXIS block of browser-init.js. Only a
     # boot app that ships an overlay page gets either.
     OVERLAY_FLAG=""
-    if [ -f /usr/share/geckoOS/apps/@@BOOT_APP@@/webroot/overlay.html ]; then
+    if [ -f /usr/share/pyxis/apps/@@BOOT_APP@@/webroot/overlay.html ]; then
         OVERLAY_FLAG="--pyxis-overlay overlay.html"
         cat >> /var/lib/pyxis/profiles/@@BOOT_APP@@/user.js <<'PREFS'
 // Bloom's overlay window is transparent wherever its page draws nothing.
@@ -1437,7 +1449,7 @@ PREFS
     chown -R 1001:1001 /home/pyxisapp
     chmod 700 /home/pyxisapp
 
-    # geckoOS-boot runs as root (started by BusyBox init, itself root), but
+    # pyxis-boot runs as root (started by BusyBox init, itself root), but
     # Gecko REFUSES to run as root ("Running Nightly as root in a regular
     # user's session is not supported") -- found via a real boot. Drop to
     # geckouser (uid 1000, the owner of $XDG_RUNTIME_DIR=/run/user/1000
@@ -1588,14 +1600,14 @@ fi
 ( sleep 3; /usr/bin/echo-cli call org.pyxis.sound play --interface org.pyxis.sound \
       --args '{"name":"boot"}' > /var/log/boot-sound.log 2>&1 ) &
 
-echo "=== GeckoOS boot sequence complete ==="
+echo "=== Pyxis boot sequence complete ==="
 EOF
     # Bake this build's boot-target choice into the generated script (see the
     # @@BOOT_APP@@ placeholder comment above the vela launch block).
     sudo sed -i \
         "s|@@BOOT_APP_ENTRY@@|${BOOT_APP_ENTRY}|g; s|@@BOOT_DISPLAY_MODE@@|${BOOT_DISPLAY_MODE}|g; s|@@BOOT_APP@@|${BOOT_APP}|g" \
-        "${ROOTFS_DIR}/usr/sbin/geckoOS-boot"
-    sudo chmod 755 "${ROOTFS_DIR}/usr/sbin/geckoOS-boot"
+        "${ROOTFS_DIR}/usr/sbin/pyxis-boot"
+    sudo chmod 755 "${ROOTFS_DIR}/usr/sbin/pyxis-boot"
 
     log_success "Init and service scripts created (boot target: ${BOOT_APP})"
 }
@@ -1725,17 +1737,17 @@ stage_pyxis_smoketest_app() {
     # gecko/BUILD_RUNBOOK.md's dated entries) for validating the FULL stack
     # inside the real booted OS: kernel -> busybox init -> Evo -> vela
     # kiosk mode -> pyxis:// protocol handler -> (once Echo is up) the
-    # window.geckoOS bridge.
+    # window.pyxis bridge.
     #
     # Now staged as a REAL Nova-discoverable app (manifest.webapp +
-    # webroot/ under /usr/share/geckoOS/apps/testapp/), not the earlier
-    # ad-hoc /usr/share/geckoOS/pyxis-apps/testapp/webroot path with a
+    # webroot/ under /usr/share/pyxis/apps/testapp/), not the earlier
+    # ad-hoc /usr/share/pyxis/pyxis-apps/testapp/webroot path with a
     # hand-written /run/pyxis/nova/origins.map entry -- Nova is a real
     # service now (echo/src/services/nova.rs) and its own registry scan
     # would otherwise just overwrite that hand-written entry the moment it
     # (re)generates origins.map from whatever it actually discovered.
     local src="${PROJECT_ROOT}/target/pyxis-test-app/webroot"
-    local app_dir="${ROOTFS_DIR}/usr/share/geckoOS/apps/testapp"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/testapp"
 
     if [[ "${PYXIS_INCLUDE_TESTAPP}" != "1" ]]; then
         if sudo test -d "$app_dir"; then
@@ -1778,13 +1790,13 @@ stage_bloom_app() {
     # pyxis-experience/src/) built via `npm run build` in the sibling
     # pyxis-experience/ repo. Staged as a real Nova-discoverable app the
     # same way testapp is (manifest.webapp + webroot/ under
-    # /usr/share/geckoOS/apps/bloom/), and launched at boot below in place
+    # /usr/share/pyxis/apps/bloom/), and launched at boot below in place
     # of the earlier plain-HTTP interim measure -- Bloom's own
     # EchoClient.ts/useEcho.ts already call the real org.pyxis.* methods
     # (appHost, nova, power, network, terminal, ...) this session wired
     # up; this stage is what actually gets it running through the
-    # compiled-in window.geckoOS bridge instead of the
-    # window.geckoOS-absent mock fallback that plain-HTTP serving left it
+    # compiled-in window.pyxis bridge instead of the
+    # window.pyxis-absent mock fallback that plain-HTTP serving left it
     # stuck on.
     #
     # Broad permission set: Bloom genuinely is the shell managing
@@ -1807,7 +1819,7 @@ stage_bloom_app() {
     # settings:write, windows:manage and filesystem:apps are privileged:
     # Nova grants them only because `bloom` is on its PRIVILEGED_APP_IDS.
     local src="${PROJECT_ROOT}/../pyxis-experience/dist"
-    local app_dir="${ROOTFS_DIR}/usr/share/geckoOS/apps/bloom"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/bloom"
 
     if [[ ! -d "$src" ]]; then
         log_info "No Bloom build at ${src} -- run 'npm run build' in pyxis-experience/ first, skipping"
@@ -1850,7 +1862,7 @@ stage_terminal_app() {
     log_section "Stage 8d: standalone Terminal app"
 
     # Simplified MVP boot target (2026-07-06): the full Bloom shell's real
-    # window.geckoOS bridge now genuinely works end-to-end (verified: real
+    # window.pyxis bridge now genuinely works end-to-end (verified: real
     # PTY spawned, real TerminalOutput signal observed in a live boot), but
     # Bloom's desktop-shell chrome (dock, launcher, window manager, TWO
     # windows auto-opened on first mount via useWindows.ts's initial state)
@@ -1872,7 +1884,7 @@ stage_terminal_app() {
     # chrome itself gets debugged; this is a boot-target swap, not a
     # removal.
     local src="${PROJECT_ROOT}/../pyxis-experience/packages/apps/terminal/dist"
-    local app_dir="${ROOTFS_DIR}/usr/share/geckoOS/apps/terminal"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/terminal"
 
     if [[ ! -d "$src" ]]; then
         log_info "No terminal build at ${src} -- run 'npm run build' in pyxis-experience/packages/apps/terminal first, skipping"
@@ -1917,7 +1929,7 @@ _stage_pyxis_app() {
     local id="$1" name="$2" category="$3" permissions="$4" display="$5"
     local pkg="${PROJECT_ROOT}/../pyxis-experience/packages/apps/${id}"
     local src="${pkg}/dist"
-    local app_dir="${ROOTFS_DIR}/usr/share/geckoOS/apps/${id}"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/${id}"
 
     if [[ ! -d "$src" ]]; then
         log_info "No ${id} build at ${src} -- run 'npm run build' in pyxis-experience/packages/apps/${id} first, skipping"
@@ -2079,12 +2091,12 @@ stage_boot_assets() {
 stage_userspace_apps() {
     log_section "Stage 10: Userspace assets"
 
-    # The old gaia/static -> /usr/share/geckoOS/static/pyxis staging (served
+    # The old gaia/static -> /usr/share/pyxis/static/pyxis staging (served
     # over plain HTTP with no real Echo bridge active, see this file's
     # git history) is gone -- Bloom is now staged as a real pyxis:// app by
     # stage_bloom_app instead, which is what actually gets it a working
-    # window.geckoOS bridge.
-    sudo mkdir -p "${ROOTFS_DIR}/usr/share/geckoOS/apps"
+    # window.pyxis bridge.
+    sudo mkdir -p "${ROOTFS_DIR}/usr/share/pyxis/apps"
 
     # Only stage real pyxis:// apps -- an app dir is one carrying a
     # manifest.webapp (Nova's input; its webroot/ is served over pyxis://).
@@ -2104,10 +2116,10 @@ stage_userspace_apps() {
         for app_dir in "${PROJECT_ROOT}/apps"/*/; do
             [[ -f "${app_dir}manifest.webapp" ]] || continue
             sudo rsync -a "${app_dir}" \
-                "${ROOTFS_DIR}/usr/share/geckoOS/apps/$(basename "$app_dir")/"
+                "${ROOTFS_DIR}/usr/share/pyxis/apps/$(basename "$app_dir")/"
             staged=$((staged + 1))
         done
-        sudo find "${ROOTFS_DIR}/usr/share/geckoOS/apps" -name launch -type f \
+        sudo find "${ROOTFS_DIR}/usr/share/pyxis/apps" -name launch -type f \
             -exec chmod 0755 {} + 2>/dev/null || true
         if [[ ${staged} -gt 0 ]]; then
             log_success "Staged ${staged} pyxis:// app(s) from apps/ (manifest.webapp-bearing)"
@@ -2127,7 +2139,7 @@ stage_userspace_apps() {
     # manifest.webapp by their own stages, so any app dir lacking one is stale
     # and safe to remove.
     local pruned=0
-    for target_dir in "${ROOTFS_DIR}/usr/share/geckoOS/apps"/*/; do
+    for target_dir in "${ROOTFS_DIR}/usr/share/pyxis/apps"/*/; do
         [[ -d "$target_dir" ]] || continue
         if [[ ! -f "${target_dir}manifest.webapp" ]]; then
             sudo rm -rf "$target_dir"
@@ -2162,7 +2174,7 @@ stage_permissions() {
 }
 
 main() {
-    log_section "GeckoOS ROOT FILESYSTEM BUILDER"
+    log_section "Pyxis ROOT FILESYSTEM BUILDER"
     log_info "Project: ${PROJECT_ROOT}"
     log_info "Rootfs:  ${ROOTFS_DIR}"
 

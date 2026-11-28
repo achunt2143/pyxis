@@ -1,5 +1,5 @@
 [package]
-name = "geckoOS-shift"
+name = "pyxis-shift"
 version = "0.1.0"
 edition = "2021"
 
@@ -9,7 +9,7 @@ nix = { workspace = true, features = ["process", "signal"] }
 libc = { workspace = true }
 # Async runtime
 tokio = { workspace = true, features = ["full"] }
-geckoOS-echo = { path = "../echo" }
+pyxis-echo = { path = "../echo" }
 # Data structures
 dashmap = { workspace = true }
 parking_lot = { workspace = true }
@@ -36,7 +36,7 @@ num = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 
 [lib]
-name = "geckoOS_shift"
+name = "pyxis_shift"
 path = "src/lib.rs"
 
 [[bin]]

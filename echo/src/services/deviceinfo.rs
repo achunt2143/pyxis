@@ -9,19 +9,19 @@ use std::process::Command;
 pub struct DeviceInfoService;
 
 impl DeviceInfoService {
+    /// The OS facts, from `/etc/os-release` (the image's one source: NAME,
+    /// VERSION_ID, BUILD_ID and `PYXIS_CHANNEL` are written by the build from
+    /// `./VERSION`). `PYXIS_OS_RELEASE` points the read at another file, for
+    /// tests. With no file, `name` is `uname -s`, as it was before.
+    ///
+    /// `name`, `version` and `build` are the fields that were always here;
+    /// `id`, `pretty_name`, `channel` and `version_name` are new.
     pub fn get_os() -> Result<Value> {
-        let uname_output = Command::new("uname")
-            .arg("-s")
-            .output()
-            .map_err(|e| anyhow!("Failed to get OS: {}", e))?;
-        
-        let name = String::from_utf8_lossy(&uname_output.stdout).trim().to_string();
-
-        Ok(json!({
-            "name": name,
-            "version": get_os_version()?,
-            "build": get_build_info()?
-        }))
+        let path = std::env::var("PYXIS_OS_RELEASE").unwrap_or_else(|_| "/etc/os-release".to_string());
+        let release = std::fs::read_to_string(&path)
+            .map(|text| parse_os_release(&text))
+            .unwrap_or_default();
+        Ok(os_info(&release, uname_s()))
     }
 
     pub fn get_kernel() -> Result<Value> {
@@ -214,26 +214,58 @@ impl DeviceInfoService {
     }
 }
 
-fn get_os_version() -> Result<String> {
-    if let Ok(version) = std::fs::read_to_string("/etc/os-release") {
-        for line in version.lines() {
-            if line.starts_with("VERSION_ID=") {
-                return Ok(line.split('=').nth(1).unwrap_or("").trim_matches('"').to_string());
-            }
-        }
-    }
-    Ok("Unknown".to_string())
+/// `uname -s`, or "Linux" when there is no `uname`.
+fn uname_s() -> String {
+    Command::new("uname")
+        .arg("-s")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .ok()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Linux".to_string())
 }
 
-fn get_build_info() -> Result<String> {
-    if let Ok(build) = std::fs::read_to_string("/etc/os-release") {
-        for line in build.lines() {
-            if line.starts_with("BUILD_ID=") {
-                return Ok(line.split('=').nth(1).unwrap_or("").trim_matches('"').to_string());
-            }
+/// `KEY=value` lines of an os-release file: quotes stripped, comments and
+/// lines without `=` skipped.
+pub(crate) fn parse_os_release(text: &str) -> std::collections::BTreeMap<String, String> {
+    let mut out = std::collections::BTreeMap::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let v = v.trim();
+            let v = v
+                .strip_prefix('"')
+                .and_then(|x| x.strip_suffix('"'))
+                .or_else(|| v.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')))
+                .unwrap_or(v);
+            out.insert(k.trim().to_string(), v.to_string());
         }
     }
-    Ok("Unknown".to_string())
+    out
+}
+
+/// The `getOS` answer from parsed os-release fields.
+pub(crate) fn os_info(release: &std::collections::BTreeMap<String, String>, uname: String) -> Value {
+    let get = |k: &str| {
+        release
+            .get(k)
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    let unknown = || "Unknown".to_string();
+    json!({
+        "name": get("NAME").unwrap_or(uname),
+        "version": get("VERSION_ID").unwrap_or_else(unknown),
+        "build": get("BUILD_ID").unwrap_or_else(unknown),
+        "id": get("ID").unwrap_or_else(unknown),
+        "pretty_name": get("PRETTY_NAME").unwrap_or_else(unknown),
+        "version_name": get("VERSION").unwrap_or_else(unknown),
+        "channel": get("PYXIS_CHANNEL").unwrap_or_else(unknown),
+    })
 }
 
 fn get_hardware_revision() -> Result<String> {
@@ -257,4 +289,32 @@ fn parse_meminfo_line(line: &str) -> Option<u64> {
     line.split_whitespace()
         .nth(1)
         .and_then(|s| s.parse().ok())
+}
+
+
+#[cfg(test)]
+mod os_release_tests {
+    use super::*;
+
+    #[test]
+    fn os_info_reads_pyxis_os_release() {
+        let text = "NAME=\"Pyxis\"\nPRETTY_NAME=\"Pyxis 0.6.0-alpha6\"\nID=pyxis\nID_LIKE=debian\n\
+                    VERSION=\"0.6.0-alpha6\"\nVERSION_ID=\"0.6.0-alpha6\"\nBUILD_ID=\"20261127-abc1234\"\n\
+                    PYXIS_CHANNEL=\"dev\"\n# comment\n";
+        let info = os_info(&parse_os_release(text), "Linux".into());
+        assert_eq!(info["name"], "Pyxis");
+        assert_eq!(info["version"], "0.6.0-alpha6");
+        assert_eq!(info["build"], "20261127-abc1234");
+        assert_eq!(info["channel"], "dev");
+        assert_eq!(info["id"], "pyxis");
+        assert_eq!(info["pretty_name"], "Pyxis 0.6.0-alpha6");
+    }
+
+    #[test]
+    fn os_info_without_a_file_keeps_the_old_shape() {
+        let info = os_info(&Default::default(), "Linux".into());
+        assert_eq!(info["name"], "Linux");
+        assert_eq!(info["version"], "Unknown");
+        assert_eq!(info["build"], "Unknown");
+    }
 }

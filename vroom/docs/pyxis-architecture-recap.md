@@ -1,6 +1,6 @@
 # Pyxis OS — Architecture Recap
 
-**Public Name:** Pyxis (Internal/Development Name: GeckoOS)
+**Public Name:** Pyxis (Internal/Development Name: Pyxis)
 
 ---
 

@@ -3,11 +3,11 @@
 //! Provides user-facing commands to interact with the Shift daemon.
 
 use clap::{Parser, Subcommand};
-use geckoOS_shift::{Shift, ProcessLaunchConfig};
+use pyxis_shift::{Shift, ProcessLaunchConfig};
 use std::collections::HashMap;
 
 #[derive(Parser)]
-#[command(name = "shift", about = "GeckoOS Process Manager CLI", version)]
+#[command(name = "shift", about = "Pyxis Process Manager CLI", version)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -251,7 +251,7 @@ async fn show_process_tree(shift: &Shift) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn print_tree_node(node: &geckoOS_shift::ProcessNode, all_nodes: &[geckoOS_shift::ProcessNode], depth: usize) {
+fn print_tree_node(node: &pyxis_shift::ProcessNode, all_nodes: &[pyxis_shift::ProcessNode], depth: usize) {
     let indent = "  ".repeat(depth);
     println!("{}{} ({}) - PID: {}", indent, node.app_id, "Running", node.pid);
 

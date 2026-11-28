@@ -4,7 +4,7 @@ use std::sync::Arc;
 use parking_lot::RwLock;
 use dashmap::DashMap;
 
-/// D-Bus session manager for GeckoOS applications
+/// D-Bus session manager for Pyxis applications
 pub struct DBusSessionManager {
     enabled: bool,
     connected: Arc<RwLock<bool>>,
@@ -144,7 +144,7 @@ impl DBusSessionManager {
 
         self.register_service(
             &service_name,
-            &format!("/org/geckoOS/App/{}", app_id),
+            &format!("/org/pyxis/App/{}", app_id),
             vec![
                 "GetProperties".to_string(),
                 "SetProperty".to_string(),

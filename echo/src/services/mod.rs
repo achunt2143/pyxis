@@ -1,4 +1,4 @@
-//! GeckoOS Service Modules
+//! Pyxis Service Modules
 //! 
 //! Organized by service type, each module handles a specific domain of system functionality.
 //! All handlers follow the same pattern: accept Message, execute operation, return Message response.

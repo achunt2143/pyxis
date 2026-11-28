@@ -8,7 +8,7 @@
 # file (pyxis.json). Spec: docs/pyxis-sdk-pdk-spec.md, schemas: schemas/.
 
 [package]
-name = "geckoOS-vroom"
+name = "pyxis-vroom"
 version = "0.1.0"
 edition = "2021"
 
@@ -23,7 +23,7 @@ tar = { workspace = true }
 flate2 = { workspace = true }
 
 [lib]
-name = "geckoOS_vroom"
+name = "pyxis_vroom"
 path = "src/lib.rs"
 
 [[bin]]

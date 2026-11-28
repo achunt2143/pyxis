@@ -1,5 +1,5 @@
 [package]
-name = "geckoOS-echo"
+name = "pyxis-echo"
 version = "0.1.0"
 edition = "2021"
 
@@ -61,7 +61,7 @@ wayland-protocols-wlr = { workspace = true, features = ["client"] }
 wayland-protocols-misc = { workspace = true, features = ["client"] }
 
 [lib]
-name = "geckoOS_echo"
+name = "pyxis_echo"
 path = "src/lib.rs"
 
 [[bin]]

@@ -18,7 +18,7 @@
   <script>
     // Write the probe result to a file so a headless serial run can read it.
     // A mapped Wayland surface only proves a window exists; this proves the
-    // pyxis:// origin served the document, the script ran, window.geckoOS
+    // pyxis:// origin served the document, the script ran, window.pyxis
     // attached for a *third-party* origin, and Nova's appinfo->capability
     // mapping actually granted filesystem:write to an ordinary opkg app.
     // `~` is this app's own storage, the only place its filesystem calls
@@ -41,7 +41,7 @@
       'inner=' + window.innerWidth + 'x' + window.innerHeight,
     ].join(' ');
     const out = document.getElementById('out');
-    // probe() can run twice (geckoOSReady and the timeout fallback below),
+    // probe() can run twice (pyxisReady and the timeout fallback below),
     // so raise at most one notification per page load.
     let notified = false;
     let beeped = false;
@@ -108,7 +108,7 @@
     // `refused` when the call failed, ESCAPED when it worked.
     async function fsProbe(method, params) {
       try {
-        const res = await window.geckoOS.callService('filesystem', method, params);
+        const res = await window.pyxis.callService('filesystem', method, params);
         return 'ESCAPED ' + JSON.stringify(res).slice(0, 120);
       } catch (e) {
         return 'refused: ' + String((e && e.message) || e);
@@ -119,7 +119,7 @@
     // Echo (whether Echo then answered or failed).
     async function fenceProbe(service, method, params) {
       try {
-        await window.geckoOS.callService(service, method, params);
+        await window.pyxis.callService(service, method, params);
         return 'FORWARDED ok';
       } catch (e) {
         const msg = String((e && e.message) || e);
@@ -133,10 +133,10 @@
         'origin=' + location.origin,
         'href=' + location.href,
         'secureContext=' + window.isSecureContext,
-        'bridge=' + (window.geckoOS ? 'present' : 'ABSENT'),
+        'bridge=' + (window.pyxis ? 'present' : 'ABSENT'),
         'chrome: ' + CHROME,
       ];
-      if (window.geckoOS) {
+      if (window.pyxis) {
         // Signals are deny-by-default too (2026-09-28). NotificationShown
         // carries every app's notification, title and body included, so
         // only an app holding notifications:manage (the shell) may hear it,
@@ -146,16 +146,16 @@
         // toast shows that it fired.
         if (!listening) {
           listening = true;
-          window.geckoOS.addEventListener('notification', 'NotificationShown', (data) => {
+          window.pyxis.addEventListener('notification', 'NotificationShown', (data) => {
             const n = (data && data.notification) || {};
             heard.push(n.title + ': ' + n.body);
           });
           await new Promise((resolve) => setTimeout(resolve, 1000));
         }
-        lines.push('initialized=' + window.geckoOS.initialized);
-        lines.push('apis=' + Object.keys(window.geckoOS).sort().join(','));
+        lines.push('initialized=' + window.pyxis.initialized);
+        lines.push('apis=' + Object.keys(window.pyxis).sort().join(','));
         try {
-          const info = await window.geckoOS.getSystemInfo();
+          const info = await window.pyxis.getSystemInfo();
           lines.push('getSystemInfo=ok');
         } catch (e) {
           lines.push('getSystemInfo=FAILED ' + e);
@@ -165,10 +165,10 @@
         // real third-party origin. The bridge must stamp appId
         // com.pyxis.hello onto it, and the capability check must pass on
         // the `notifications` permission this package declares.
-        if (!notified && window.geckoOS.notification) {
+        if (!notified && window.pyxis.notification) {
           notified = true;
           try {
-            const res = await window.geckoOS.notification.show('Hello Pyxis', {
+            const res = await window.pyxis.notification.show('Hello Pyxis', {
               body: 'Raised by com.pyxis.hello over the bridge.',
               timeout: 15000,
             });
@@ -183,7 +183,7 @@
         if (!fenced) {
           fenced = true;
           try {
-            await window.geckoOS.callService('settings', 'get', { key: 'pyxis.theme' });
+            await window.pyxis.callService('settings', 'get', { key: 'pyxis.theme' });
             lines.push('allow settings.get=ok');
           } catch (e) {
             lines.push('allow settings.get=FAILED ' + e);
@@ -198,7 +198,7 @@
           // its parents, a file in it read back, and paths that come back
           // rooted at ~.
           try {
-            const fs = window.geckoOS.filesystem;
+            const fs = window.pyxis.filesystem;
             await fs.writeFile('~/nested/deep/a.txt', 'kept');
             const back = await fs.readFile('~/nested/deep/a.txt');
             const list = await fs.readDirectory('~');
@@ -210,7 +210,7 @@
           // Naming the user's scope gets this app its own storage, not the
           // home: the bridge writes the scope itself.
           try {
-            const res = await window.geckoOS.callService('filesystem', 'readDirectory', { path: '~', scope: 'user' });
+            const res = await window.pyxis.callService('filesystem', 'readDirectory', { path: '~', scope: 'user' });
             const names = res.entries.map((e) => e.name);
             lines.push('fs-ok scope-named=' + (names.includes('.mozilla') ? 'LEAKED the home: ' + names.join(',') : 'own storage'));
           } catch (e) {
@@ -219,7 +219,7 @@
           // getStorageInfo answers for the root filesystem, whatever path
           // the page names.
           try {
-            const res = await window.geckoOS.callService('deviceInfo', 'getStorageInfo', { mount: '/root' });
+            const res = await window.pyxis.callService('deviceInfo', 'getStorageInfo', { mount: '/root' });
             lines.push('fs storage mount=' + res.mount);
           } catch (e) {
             lines.push('fs storage=FAILED ' + e);
@@ -268,13 +268,13 @@
       }
       out.textContent = lines.join('\n');
 
-      if (window.geckoOS?.filesystem) {
+      if (window.pyxis?.filesystem) {
         try {
           // One file per launch, not appendFile — appendFile wrote nothing
           // at all on device (the file did not exist and was not created),
           // and the whole question is how launch 2 differs from launch 1,
           // so each launch needs its own record rather than overwriting.
-          await window.geckoOS.filesystem.writeFile(
+          await window.pyxis.filesystem.writeFile(
             PROOF.replace('.txt', '-' + Date.now() + '.txt'),
             lines.join('\n') + '\n'
           );
@@ -288,11 +288,11 @@
     // Wait for the bridge if it has not attached yet: the JSWindowActor's
     // cross-process creation can lag the page's own scripts (observed under
     // QEMU's gtk display), so a synchronous check alone reports a false
-    // ABSENT. See waitForGeckoOSReady in EchoClient.ts for the same bug.
-    if (window.geckoOS?.initialized) {
+    // ABSENT. See waitForPyxisReady in EchoClient.ts for the same bug.
+    if (window.pyxis?.initialized) {
       probe();
     } else {
-      window.addEventListener('geckoOSReady', probe, { once: true });
+      window.addEventListener('pyxisReady', probe, { once: true });
       setTimeout(probe, 4000);
     }
   </script>

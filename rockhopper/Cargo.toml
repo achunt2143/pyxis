@@ -1,5 +1,5 @@
 [package]
-name = "geckoOS-rockhopper"
+name = "pyxis-rockhopper"
 version = "0.1.0"
 edition = "2021"
 
@@ -7,8 +7,8 @@ edition = "2021"
 # Async runtime
 tokio = { workspace = true, features = ["full"] }
 # IPC Bus client
-geckoOS-echo = { path = "../echo" }
-geckoOS-puppis = { path = "../puppis" }
+pyxis-echo = { path = "../echo" }
+pyxis-puppis = { path = "../puppis" }
 # Process management
 libc = { workspace = true }
 nix = { workspace = true, features = ["process", "signal", "resource"] }
@@ -44,7 +44,7 @@ shellexpand = { workspace = true }
 goblin = { workspace = true }
 
 [lib]
-name = "geckoOS_rockhopper"
+name = "pyxis_rockhopper"
 path = "src/lib.rs"
 
 [[bin]]

@@ -27,7 +27,7 @@
 #     --push target/release/echo-daemon:/usr/bin/echo-daemon \
 #     --push target/release/echo-cli:/usr/bin/echo-cli \
 #     --push gecko/patches/pyxis/toolkit/actors/PyxisBridgeParent.sys.mjs:/usr/lib/pyxis-gecko/actors/PyxisBridgeParent.sys.mjs \
-#     --push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot \
+#     --push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot \
 #     --push /tmp/allow-unsigned-packages:/etc/pyxis/allow-unsigned-packages \
 #     --script scripts/serial-tests/alpha5-root-dialog.txt
 #

@@ -36,7 +36,7 @@
 #     service.
 #
 # NEEDS A ROOTFS REBUILD for the real thing: the user and group (stage 5),
-# /home/pyxisapp, and geckoOS-boot's `chmod 711 /run/user/1000` / host-socket
+# /home/pyxisapp, and pyxis-boot's `chmod 711 /run/user/1000` / host-socket
 # chown+chmod 0600 / the second Pulse address (/run/pyxis/pulse) / PYXIS_SHELL_APPS. `--push` can't carry the boot script (it
 # is applied by the old one), so on an old image the first step does by hand what
 # the boot script does, and says so: ROOTFS=stand-in. After a rebuild it must
@@ -59,8 +59,8 @@ app_procs() { n=0; for p in /proc/[0-9]*; do [ "$(awk '/^Uid:/ { print $2; exit 
 
 echo "=== the rootfs: the app user, and the shell's runtime dir ==="
 REBUILT=no; grep -q '^pyxisapp:x:1001:1001:' /etc/passwd && [ "$(stat -c %a /run/user/1000)" = 711 ] && [ "$(stat -c %U:%G:%a /run/user/1000/wayland-0)" = geckouser:geckouser:600 ] && [ -S /run/pyxis/pulse/native ] && [ -d /home/pyxisapp ] && REBUILT=yes
-# What create-rootfs.sh and geckoOS-boot do, by hand, on an image from before them (see the header).
-[ $REBUILT = yes ] || { grep -q '^pyxisapp:' /etc/passwd || echo 'pyxisapp:x:1001:1001:Pyxis app user:/home/pyxisapp:/usr/sbin/nologin' >> /etc/passwd; grep -q '^pyxisapp:' /etc/group || echo 'pyxisapp:x:1001:' >> /etc/group; grep -q '^pyxisapp:' /etc/shadow || echo 'pyxisapp:*:20000:0:99999:7:::' >> /etc/shadow; chmod 711 /run/user/1000; chown 1000:1000 /run/user/1000/wayland-0; chmod 600 /run/user/1000/wayland-0; chmod 755 /run/user/1000/geckoOS; mkdir -p /home/pyxisapp/.cache/fontconfig /home/pyxisapp/.config; chown -R 1001:1001 /home/pyxisapp; chmod 700 /home/pyxisapp; [ -S /run/pyxis/pulse/native ] || { mkdir -p /run/pyxis/pulse /etc/pipewire/pipewire-pulse.conf.d; chown 1000:1000 /run/pyxis/pulse; chmod 755 /run/pyxis/pulse; printf 'pulse.properties = {\n    server.address = [\n        "unix:native"\n        "unix:/run/pyxis/pulse/native"\n    ]\n}\n' > /etc/pipewire/pipewire-pulse.conf.d/10-pyxis-apps.conf; pkill -x pipewire-pulse; sleep 1; setsid setpriv --reuid=1000 --regid=1000 --groups audio env XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/geckouser /usr/bin/pipewire-pulse > /var/log/pipewire-pulse.log 2>&1 < /dev/null & sleep 3; }; }
+# What create-rootfs.sh and pyxis-boot do, by hand, on an image from before them (see the header).
+[ $REBUILT = yes ] || { grep -q '^pyxisapp:' /etc/passwd || echo 'pyxisapp:x:1001:1001:Pyxis app user:/home/pyxisapp:/usr/sbin/nologin' >> /etc/passwd; grep -q '^pyxisapp:' /etc/group || echo 'pyxisapp:x:1001:' >> /etc/group; grep -q '^pyxisapp:' /etc/shadow || echo 'pyxisapp:*:20000:0:99999:7:::' >> /etc/shadow; chmod 711 /run/user/1000; chown 1000:1000 /run/user/1000/wayland-0; chmod 600 /run/user/1000/wayland-0; chmod 755 /run/user/1000/pyxis; mkdir -p /home/pyxisapp/.cache/fontconfig /home/pyxisapp/.config; chown -R 1001:1001 /home/pyxisapp; chmod 700 /home/pyxisapp; [ -S /run/pyxis/pulse/native ] || { mkdir -p /run/pyxis/pulse /etc/pipewire/pipewire-pulse.conf.d; chown 1000:1000 /run/pyxis/pulse; chmod 755 /run/pyxis/pulse; printf 'pulse.properties = {\n    server.address = [\n        "unix:native"\n        "unix:/run/pyxis/pulse/native"\n    ]\n}\n' > /etc/pipewire/pipewire-pulse.conf.d/10-pyxis-apps.conf; pkill -x pipewire-pulse; sleep 1; setsid setpriv --reuid=1000 --regid=1000 --groups audio env XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/geckouser /usr/bin/pipewire-pulse > /var/log/pipewire-pulse.log 2>&1 < /dev/null & sleep 3; }; }
 #!must ROOTFS=
 [ $REBUILT = yes ] && echo ROOTFS=rebuilt || echo ROOTFS=stand-in
 #!must APP-USER-OK
@@ -87,7 +87,7 @@ as_app cat /proc/$BV/environ > /dev/null 2>&1; E=$?; as_app ls /var/lib/pyxis/pr
 #!must APP-CAN-PULSE
 setpriv --reuid=1001 --regid=1001 --clear-groups env HOME=/home/pyxisapp XDG_RUNTIME_DIR=/run/user/1001 PULSE_SERVER=unix:/run/pyxis/pulse/native pactl info 2>&1 | grep -q "Server Name" && echo APP-CAN-PULSE || echo APP-NO-PULSE
 #!must ECHO-REACHABLE
-as_app test -S /run/user/1000/geckoOS/echo.sock && echo ECHO-REACHABLE || echo ECHO-UNREACHABLE
+as_app test -S /run/user/1000/pyxis/echo.sock && echo ECHO-REACHABLE || echo ECHO-UNREACHABLE
 
 echo "=== through pyxis-wlctx: no host socket, no capabilities, only the given groups ==="
 # The command a real launch composes (nova.rs contained_launch), around a probe.
@@ -98,7 +98,7 @@ echo "=== through pyxis-wlctx: no host socket, no capabilities, only the given g
 #!must LINKED-ECHO
 #!must xdg_wm_base
 #!must-not zwlr_screencopy_manager_v1
-pyxis-wlctx --app-id probe.app --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 --hide /run/user/1000/wayland-0 --link geckoOS=/run/user/1000/geckoOS -- sh -c 'echo UID=$(id -u); echo CAPS=$(awk "/^CapEff/ { print \$2 }" /proc/self/status); echo GROUPS=$(id -G); [ -c /run/user/1000/wayland-0 ] && echo HOST-SOCKET-HIDDEN; [ -S /run/user/1001/geckoOS/echo.sock ] && echo LINKED-ECHO; pyxis-wlprobe globals'
+pyxis-wlctx --app-id probe.app --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 --hide /run/user/1000/wayland-0 --link pyxis=/run/user/1000/pyxis -- sh -c 'echo UID=$(id -u); echo CAPS=$(awk "/^CapEff/ { print \$2 }" /proc/self/status); echo GROUPS=$(id -G); [ -c /run/user/1000/wayland-0 ] && echo HOST-SOCKET-HIDDEN; [ -S /run/user/1001/pyxis/echo.sock ] && echo LINKED-ECHO; pyxis-wlprobe globals'
 # The hidden path is hidden from the app only: Evo's socket is still there for the shell.
 #!must HOST-SOCKET-INTACT
 [ -S /run/user/1000/wayland-0 ] && echo HOST-SOCKET-INTACT

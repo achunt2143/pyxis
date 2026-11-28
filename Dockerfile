@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for GeckoOS
+# Multi-stage Dockerfile for Pyxis
 # Build stage: compile everything
 # Runtime stage: minimal environment with compiled artifacts
 
@@ -97,25 +97,25 @@ RUN apt-get update && apt-get install -y \
 # Create non-root user for runtime
 RUN useradd -m -s /bin/bash geckouser
 
-WORKDIR /opt/geckoOS
+WORKDIR /opt/pyxis
 
 # Copy compiled artifacts from builder
-COPY --from=builder --chown=geckouser:geckouser /build/target/release /opt/geckoOS/bin
-COPY --from=builder --chown=geckouser:geckouser /build/dist /opt/geckoOS/static
-COPY --from=builder --chown=geckouser:geckouser /build/scripts /opt/geckoOS/scripts
+COPY --from=builder --chown=geckouser:geckouser /build/target/release /opt/pyxis/bin
+COPY --from=builder --chown=geckouser:geckouser /build/dist /opt/pyxis/static
+COPY --from=builder --chown=geckouser:geckouser /build/scripts /opt/pyxis/scripts
 
 # Make scripts executable
-RUN chmod +x /opt/geckoOS/scripts/*.sh
+RUN chmod +x /opt/pyxis/scripts/*.sh
 
 # Set up environment
-ENV PATH=/opt/geckoOS/bin:$PATH \
-    GECKOOS_HOME=/opt/geckoOS
+ENV PATH=/opt/pyxis/bin:$PATH \
+    PYXIS_HOME=/opt/pyxis
 
 USER geckouser
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD ls /opt/geckoOS/bin || exit 1
+    CMD ls /opt/pyxis/bin || exit 1
 
 # Default command
 CMD ["/bin/bash"]

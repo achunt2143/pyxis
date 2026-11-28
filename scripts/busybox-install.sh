@@ -1,5 +1,5 @@
 #!/bin/bash
-# GeckoOS BusyBox Automation Script
+# Pyxis BusyBox Automation Script
 
 set -euo pipefail
 
@@ -65,7 +65,7 @@ main() {
   make defconfig
 
   # -----------------------------------------------------------------------
-  # Required applets for GeckoOS initramfs
+  # Required applets for Pyxis initramfs
   # defconfig does NOT enable blkid or mdev; we force them here so the
   # initramfs can resolve root-by-UUID and populate /dev without udev.
   # -----------------------------------------------------------------------
@@ -83,7 +83,7 @@ main() {
   enable_config CONFIG_FEATURE_SYSFS     .config
 
   # httpd — minimal static file server, used to serve Bloom's built dist/
-  # (started as "pyxis-static-server" from geckoOS-boot in create-rootfs.sh)
+  # (started as "pyxis-static-server" from pyxis-boot in create-rootfs.sh)
   # until the real vela/Gecko kiosk build exists. defconfig usually
   # enables this already; force it so we don't silently lose it if upstream
   # defaults change.
@@ -140,7 +140,7 @@ main() {
   # copy -- this script no longer installs anything into $ROOTFS_DIR).
   # udhcpc (defconfig already enables it, unlike blkid/mdev/httpd above --
   # verified here rather than force-enabled, just to catch a future upstream
-  # default change) is what create-rootfs.sh's geckoOS-boot invokes to bring
+  # default change) is what create-rootfs.sh's pyxis-boot invokes to bring
   # up the guest NIC; see its default.script for the other half.
   for applet in blkid mdev httpd udhcpc; do
     if "$built_bin" --list 2>/dev/null | grep -q "^${applet}$"; then

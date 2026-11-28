@@ -1,10 +1,10 @@
 [package]
-name = "geckoOS-evo"
+name = "pyxis-evo"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-geckoOS-echo = { path = "../echo" }
+pyxis-echo = { path = "../echo" }
 smithay = { workspace = true }
 smithay-drm-extras = { workspace = true, optional = true }
 smithay-client-toolkit = { workspace = true }

@@ -4,7 +4,7 @@
 
 use std::error::Error;
 use clap::{Parser, Subcommand};
-use geckoOS_echo::{EchoClient, ServiceInterface, MethodDefinition, SignalDefinition, ArgumentDefinition};
+use pyxis_echo::{EchoClient, ServiceInterface, MethodDefinition, SignalDefinition, ArgumentDefinition};
 
 #[derive(Parser)]
 #[command(name = "echo-cli", about = "Echo IPC Message Bus CLI", version)]
@@ -434,7 +434,7 @@ async fn watch(
     seconds: u64,
     count: usize,
 ) -> Result<(), Box<dyn Error>> {
-    use geckoOS_echo::message::MessageType;
+    use pyxis_echo::message::MessageType;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(seconds);
     let mut seen = 0;
     loop {

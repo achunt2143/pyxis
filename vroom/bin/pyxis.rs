@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use geckoOS_vroom::config::Runtime;
+use pyxis_vroom::config::Runtime;
 
 #[derive(Parser)]
 #[command(name = "pyxis", about = "Pyxis application toolchain (SDK + PDK)", version)]
@@ -96,34 +96,34 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::New { runtime, dir, id, title, vendor } => {
-            geckoOS_vroom::op_new(&dir, runtime.into(), id, title, vendor)
+            pyxis_vroom::op_new(&dir, runtime.into(), id, title, vendor)
         }
-        Command::Build => geckoOS_vroom::op_build(&cli.project),
-        Command::Package => geckoOS_vroom::op_package(&cli.project).map(|_| ()),
-        Command::Install { device } => geckoOS_vroom::op_install(&cli.project, device.as_deref()),
-        Command::Run { device } => geckoOS_vroom::op_run(&cli.project, device.as_deref()),
-        Command::Doctor => geckoOS_vroom::op_doctor(&cli.project),
-        Command::Lint => geckoOS_vroom::op_lint(&cli.project),
+        Command::Build => pyxis_vroom::op_build(&cli.project),
+        Command::Package => pyxis_vroom::op_package(&cli.project).map(|_| ()),
+        Command::Install { device } => pyxis_vroom::op_install(&cli.project, device.as_deref()),
+        Command::Run { device } => pyxis_vroom::op_run(&cli.project, device.as_deref()),
+        Command::Doctor => pyxis_vroom::op_doctor(&cli.project),
+        Command::Lint => pyxis_vroom::op_lint(&cli.project),
         Command::Sign { file, key, key_id } => {
-            geckoOS_vroom::op_sign(&file, &key, key_id.as_deref()).map(|_| ())
+            pyxis_vroom::op_sign(&file, &key, key_id.as_deref()).map(|_| ())
         }
         Command::Keygen { id, out_dir } => {
-            geckoOS_vroom::op_keygen(&id, &out_dir).map(|_| ())
+            pyxis_vroom::op_keygen(&id, &out_dir).map(|_| ())
         }
         Command::Emulator => match std::env::var("PYXIS_EMULATOR_CMD") {
             Ok(cmd) => {
                 let status = std::process::Command::new("sh").args(["-c", &cmd]).status();
                 match status {
                     Ok(s) if s.success() => Ok(()),
-                    Ok(s) => Err(geckoOS_vroom::error::PyxisError::Device(format!(
+                    Ok(s) => Err(pyxis_vroom::error::PyxisError::Device(format!(
                         "emulator exited with {s}"
                     ))),
-                    Err(e) => Err(geckoOS_vroom::error::PyxisError::Device(format!(
+                    Err(e) => Err(pyxis_vroom::error::PyxisError::Device(format!(
                         "cannot run emulator: {e}"
                     ))),
                 }
             }
-            Err(_) => Err(geckoOS_vroom::error::PyxisError::Device(
+            Err(_) => Err(pyxis_vroom::error::PyxisError::Device(
                 "no emulator configured; set PYXIS_EMULATOR_CMD (e.g. to your scripts/emulate.sh invocation)"
                     .into(),
             )),

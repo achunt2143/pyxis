@@ -16,7 +16,7 @@
 // (env vars, working dir, profile dir), NOT an embedder. Per
 // pyxis-gecko-embedding-plan.md §8 ("Retire or repurpose gecko/src/gecko.rs's
 // libxul FFI... Confirm nothing else depends on that FFI shape before
-// removing it"): confirmed via `grep -rn "geckoOS_gecko_integration\|GeckoInstance\|GeckoRuntimeHandle"`
+// removing it"): confirmed via `grep -rn "pyxis_gecko_integration\|GeckoInstance\|GeckoRuntimeHandle"`
 // across the workspace (evo/, echo/, shift/, rockhopper/, puppis/) that
 // nothing outside this crate's own bin targets referenced the old
 // GeckoInstance/GeckoRuntimeHandle API — safe to remove outright rather than

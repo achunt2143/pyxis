@@ -16,15 +16,15 @@
 #     --push target/release/echo-daemon:/usr/bin/echo-daemon \
 #     --push target/release/echo-cli:/usr/bin/echo-cli \
 #     --push gecko/patches/pyxis/toolkit/actors/PyxisBridgeParent.sys.mjs:/usr/lib/pyxis-gecko/actors/PyxisBridgeParent.sys.mjs \
-#     --push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot \
-#     --push ../pyxis-experience/packages/apps/files/dist:/usr/share/geckoOS/apps/files/webroot \
-#     --push ../pyxis-experience/packages/apps/notes/dist:/usr/share/geckoOS/apps/notes/webroot \
-#     --push ../pyxis-experience/packages/apps/contacts/dist:/usr/share/geckoOS/apps/contacts/webroot \
-#     --push ../pyxis-experience/packages/apps/tasks/dist:/usr/share/geckoOS/apps/tasks/webroot \
-#     --push ../pyxis-experience/packages/apps/settings/dist:/usr/share/geckoOS/apps/settings/webroot \
-#     --push ../pyxis-experience/packages/apps/browser/dist:/usr/share/geckoOS/apps/browser/webroot \
-#     --push ../pyxis-experience/packages/apps/terminal/dist:/usr/share/geckoOS/apps/terminal/webroot \
-#     --push ../pyxis-experience/packages/apps/installer/dist:/usr/share/geckoOS/apps/installer/webroot \
+#     --push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot \
+#     --push ../pyxis-experience/packages/apps/files/dist:/usr/share/pyxis/apps/files/webroot \
+#     --push ../pyxis-experience/packages/apps/notes/dist:/usr/share/pyxis/apps/notes/webroot \
+#     --push ../pyxis-experience/packages/apps/contacts/dist:/usr/share/pyxis/apps/contacts/webroot \
+#     --push ../pyxis-experience/packages/apps/tasks/dist:/usr/share/pyxis/apps/tasks/webroot \
+#     --push ../pyxis-experience/packages/apps/settings/dist:/usr/share/pyxis/apps/settings/webroot \
+#     --push ../pyxis-experience/packages/apps/browser/dist:/usr/share/pyxis/apps/browser/webroot \
+#     --push ../pyxis-experience/packages/apps/terminal/dist:/usr/share/pyxis/apps/terminal/webroot \
+#     --push ../pyxis-experience/packages/apps/installer/dist:/usr/share/pyxis/apps/installer/webroot \
 #     --push /tmp/allow-unsigned-packages:/etc/pyxis/allow-unsigned-packages \
 #     --script scripts/serial-tests/tour-screenshots.txt
 #
@@ -254,7 +254,7 @@ sleep 1
 #!type uname -a
 #!key ret
 sleep 2
-#!type ls /usr/share/geckoOS/apps
+#!type ls /usr/share/pyxis/apps
 #!key ret
 sleep 2
 echo "STATE terminal floating, two commands run"

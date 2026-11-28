@@ -16,8 +16,8 @@ EnvironmentFile=/etc/pyxis/session.env
 # PYXIS_SHELL_APPS: ids whose profile/data stay the session user's (nova.rs).
 ExecStart=/usr/bin/env PYXIS_SHELL_APPS=${PYXIS_SHELL_APP} /usr/bin/echo-daemon
 # The socket is created root-owned on every bind: wait for it, then hand it and
-# its directory to the session user (what geckoOS-boot did after echo.sock appeared).
-ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/geckoOS/echo.sock 20 geckouser:geckouser 0755 --parent
+# its directory to the session user (what pyxis-boot did after echo.sock appeared).
+ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/pyxis/echo.sock 20 geckouser:geckouser 0755 --parent
 # AppHost's cgroups: systemd does not support Delegate= on a slice, so echo owns
 # a delegated subtree. DelegateSubgroup puts echo's own process in
 # <unit>/daemon, which leaves the unit's cgroup itself free for AppHost's

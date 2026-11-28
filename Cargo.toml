@@ -1,6 +1,6 @@
-# geckoos/Cargo.toml - Workspace Configuration
+# pyxis/Cargo.toml - Workspace Configuration
 #
-# Unified workspace for all GeckoOS components
+# Unified workspace for all Pyxis components
 # Run: cargo build --release --all
 
 [workspace]
@@ -19,7 +19,7 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["GeckoOS Contributors"]
+authors = ["Pyxis Contributors"]
 license = "MPL-2.0"
 
 [workspace.dependencies]

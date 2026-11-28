@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test overlay, from geckoOS-boot. Only scripts/serial-test.py uses it. The
+# Test overlay, from pyxis-boot. Only scripts/serial-test.py uses it. The
 # harness attaches a read-only virtio disk whose serial is "pyxisin", holding a
 # tar of files to lay over the rootfs (a freshly built evo, say). Applied before
 # any Pyxis daemon starts, so a test boots with those files already in place.

@@ -2,7 +2,7 @@
 //!
 //! Every component that makes a system sound goes through here: Bloom (via
 //! the SDK), the power service (the shutdown sound), the notification store
-//! (the notification sound), and geckoOS-boot (the boot sound). So there is
+//! (the notification sound), and pyxis-boot (the boot sound). So there is
 //! one place that knows where the files live and how they get played.
 //!
 //! A sound is a file `<name>.<ext>` in /usr/share/sounds/pyxis, staged from

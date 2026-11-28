@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ============================================================================
-# GeckoOS UEFI/EFI Disk Image Packaging Script (FIXED)
+# Pyxis UEFI/EFI Disk Image Packaging Script (FIXED)
 # Creates a bootable Linux disk image with GPT + GRUB UEFI bootloader
 # FIXED: Uses minimal, commonly available GRUB modules
 # ============================================================================
@@ -13,7 +13,7 @@ BUILD_DIR="${PROJECT_ROOT}/target/build"
 TEMP_DIR="${BUILD_DIR}/temp"
 ROOTFS_DIR="${BUILD_DIR}/rootfs"
 IMAGE_DIR="${BUILD_DIR}/images"
-IMAGE_FILE="${IMAGE_DIR}/geckoOS.img"
+IMAGE_FILE="${IMAGE_DIR}/pyxis.img"
 # Bumped from 2048 (2026-07-05): the Debian base + Wayland/Mesa packages
 # alone were already a meaningful fraction of 2GB, and stage_gecko in
 # create-rootfs.sh now installs a real vela runtime tree (libxul.so
@@ -24,9 +24,9 @@ IMAGE_SIZE="${IMAGE_SIZE:-6144}" # MB
 platform="$1"
 
 BOOT_FILES_DIR="${PROJECT_ROOT}/target/boot"
-KERNEL_FILE="${BOOT_FILES_DIR}/vmlinuz-geckoOS"
+KERNEL_FILE="${BOOT_FILES_DIR}/vmlinuz-pyxis"
 INITRAMFS_FILE="${BOOT_FILES_DIR}/init.cpio.gz"
-SYSTEM_MAP="${BOOT_FILES_DIR}/System.map-geckoOS"
+SYSTEM_MAP="${BOOT_FILES_DIR}/System.map-pyxis"
 KERNEL_MODULES="${PROJECT_ROOT}/target/kernel-modules"
 GRUB_BOOTSTRAP="${PROJECT_ROOT}/boot/grub/grub-bootstrap.cfg"
 GRUB_MODULES_DIR="/usr/lib/grub/x86_64-efi"
@@ -275,7 +275,7 @@ log_section "Formatting Partitions"
 
 # Format ESP as FAT32 (required for UEFI)
 log_info "Formatting EFI System Partition as FAT32 (${LOOP_DEV}p1)..."
-if ! sudo mkfs.vfat -F 32 -n GECKOOS-ESP "${LOOP_DEV}p1"; then
+if ! sudo mkfs.vfat -F 32 -n PYXIS-ESP "${LOOP_DEV}p1"; then
     log_error "Failed to format EFI partition"
     exit 1
 fi
@@ -283,7 +283,7 @@ log_success "EFI System Partition formatted"
 
 # Format root partition as ext4
 log_info "Formatting root partition as ext4 (${LOOP_DEV}p2)..."
-if ! sudo mkfs.ext4 -F -L geckoOS-root "${LOOP_DEV}p2"; then
+if ! sudo mkfs.ext4 -F -L pyxis-root "${LOOP_DEV}p2"; then
     log_error "Failed to format root partition"
     exit 1
 fi
@@ -669,8 +669,8 @@ echo "      -m 2048 -smp 4 -enable-kvm \\"
 echo "      -serial stdio"
 echo ""
 echo "  VirtualBox (enable UEFI in VM settings):"
-echo "    qemu-img convert -f raw -O vdi $IMAGE_FILE geckoos-efi.vdi"
-echo "    (Create VM with UEFI firmware and geckoos-efi.vdi as disk)"
+echo "    qemu-img convert -f raw -O vdi $IMAGE_FILE pyxis-efi.vdi"
+echo "    (Create VM with UEFI firmware and pyxis-efi.vdi as disk)"
 echo ""
 echo "  Direct Write to USB (WARNING - destructive, requires UEFI system):"
 echo "    sudo dd if=$IMAGE_FILE of=/dev/sdX bs=4M status=progress && sync"

@@ -100,7 +100,7 @@ impl EchoMessage {
             },
             body: json!({
                 "version": "1.0.0",
-                "client": "geckoOS-native-host"
+                "client": "pyxis-native-host"
             }),
         }
     }

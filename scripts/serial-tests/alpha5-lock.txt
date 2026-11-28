@@ -13,7 +13,7 @@
 #     --push target/release/evo:/usr/bin/evo \
 #     --push target/release/echo-daemon:/usr/bin/echo-daemon \
 #     --push target/release/echo-cli:/usr/bin/echo-cli \
-#     --push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot \
+#     --push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot \
 #     --script scripts/serial-tests/alpha5-lock.txt
 #
 # docs/internal/pyxis-glass-and-lock-plan.md, part 2. Evo owns what is secret:
@@ -200,7 +200,7 @@ test "$(lf overlay)" = false && echo NO-OVERLAY || echo "OVERLAY-STILL=$(lf over
 sleep 1
 #!must FILES-UNTOUCHED-IN-THE-DARK
 test "$(focused files)" = false && echo FILES-UNTOUCHED-IN-THE-DARK || echo "FILES-FOCUSED-IN-THE-DARK"
-# geckoOS-boot supervises the shell's vela (supervise_daemon), so a new
+# pyxis-boot supervises the shell's vela (supervise_daemon), so a new
 # overlay should come up. On the 11-09 image it did not within 50 s (a probe on
 # 2026-11-12 saw no window at all for a minute after the kill): that is the
 # shell's supervision, not the lock, so it is printed here, not asserted. What

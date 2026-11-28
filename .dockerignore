@@ -1,4 +1,4 @@
-# GeckoOS Docker Build Context Exclusions
+# Pyxis Docker Build Context Exclusions
 # These files/directories are excluded from the Docker build context
 # to speed up builds and reduce image size
 

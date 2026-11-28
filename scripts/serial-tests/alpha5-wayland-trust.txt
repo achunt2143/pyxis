@@ -17,7 +17,7 @@
 # root Terminal included).
 #
 # Now a client is trusted only if it connected on Evo's own socket (the
-# shell, root-run tools such as this harness's grim, geckoOS-boot's
+# shell, root-run tools such as this harness's grim, pyxis-boot's
 # children). Nova starts each app through pyxis-wlctx, which puts it on a
 # wp_security_context_v1 socket carrying its app id; those clients are apps,
 # whose identity is that app id and who are never offered the privileged

@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/clean.sh - GeckoOS/Pyxis build tree cleaner
+# scripts/clean.sh - Pyxis build tree cleaner
 #
 # Tiered because the artifacts under target/ are wildly different in cost to
 # regenerate: the rootfs is a ~5 minute debootstrap, the kernel is a large
@@ -66,7 +66,7 @@ fi
 # ---------------------------------------------------------------------------
 # Release artifacts are kept unless explicitly requested. target/build/images
 # holds hand-made release builds (pyxis-alpha1.img / .tar.xz) alongside the
-# regenerable geckoOS.img -- those are not reproducible by a rebuild, so a
+# regenerable pyxis.img -- those are not reproducible by a rebuild, so a
 # "clean" that silently ate them would be destroying the only copy.
 # ---------------------------------------------------------------------------
 RELEASE_GLOBS=("pyxis-*.img" "pyxis-*.tar.xz" "pyxis-*.tar.gz" "pyxis-*.zip")
@@ -138,7 +138,7 @@ nuke() {
 # ---------------------------------------------------------------------------
 PLAN=()
 [ "$DO_ROOTFS" = "1" ] && PLAN+=("rootfs        ${ROOTFS_DIR} (~5 min to rebuild: debootstrap + apt)")
-[ "$DO_IMAGES" = "1" ] && PLAN+=("disk image    ${IMAGE_DIR}/geckoOS.img + staging dirs (~2 min)")
+[ "$DO_IMAGES" = "1" ] && PLAN+=("disk image    ${IMAGE_DIR}/pyxis.img + staging dirs (~2 min)")
 [ "$DO_KERNEL" = "1" ] && PLAN+=("kernel        ${KERNEL_DIR} (LONG: re-download + full kernel compile)")
 [ "$DO_GECKO"  = "1" ] && PLAN+=("gecko         ${GECKO_BUILD_DIR} (VERY LONG: full Gecko rebuild, hours)")
 [ "$DO_CARGO"  = "1" ] && PLAN+=("cargo         cargo clean + dist/ + *.log")
@@ -167,7 +167,7 @@ if [ "$DO_ROOTFS" = "1" ]; then
 fi
 
 if [ "$DO_IMAGES" = "1" ]; then
-    nuke "${IMAGE_DIR}/geckoOS.img"
+    nuke "${IMAGE_DIR}/pyxis.img"
     nuke "${BUILD_DIR}/temp"
     nuke "${BUILD_DIR}/mnt-esp"
     nuke "${BUILD_DIR}/mnt-root"

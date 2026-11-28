@@ -1,7 +1,7 @@
 # Alpha 5: Evo's global shortcuts. Alt+Tab and Super+Q work whichever app has
 # the keyboard; the quit keys are gone.
 #
-#   cargo build --release -p geckoOS-evo
+#   cargo build --release -p pyxis-evo
 #   scripts/serial-test.py --memory 4096 --push target/release/evo:/usr/bin/evo --script scripts/serial-tests/alpha5-shortcuts.txt
 #
 # Anvil's keybindings quit the compositor on Super+Q and Ctrl+Alt+Backspace,

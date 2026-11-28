@@ -1,4 +1,4 @@
-// Rockhopper: Linux Application Support Layer for GeckoOS
+// Rockhopper: Linux Application Support Layer for Pyxis
 // File: rockhopper/src/lib.rs
 // Purpose: Main orchestrator for Linux compatibility
 
@@ -27,7 +27,7 @@ use tracing;
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 
-/// Rockhopper: Linux Application Support Layer for GeckoOS
+/// Rockhopper: Linux Application Support Layer for Pyxis
 /// Provides native binary execution, Wayland/X11 compatibility, and D-Bus access
 pub struct Rockhopper {
     native_executor: Arc<NativeExecutor>,

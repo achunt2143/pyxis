@@ -20,7 +20,7 @@ RUST_VERSION = 1.70
 LINUX_VERSION = 6.6
 
 # Docker configuration
-DOCKER_IMAGE_NAME := geckoOS
+DOCKER_IMAGE_NAME := pyxis
 DOCKER_IMAGE_TAG := latest
 DOCKER_COMPOSE := docker-compose
 
@@ -31,7 +31,7 @@ DOCKER_COMPOSE := docker-compose
 RUN_SCRIPT = bash
 
 help:
-	@echo "$(GREEN)GeckoOS Build System$(NC)"
+	@echo "$(GREEN)Pyxis Build System$(NC)"
 	@echo "$(YELLOW)Available targets:$(NC)"
 	@echo "  make build          - Build all components (debug)"
 	@echo "  make build-release  - Build all components (release optimized)"
@@ -345,7 +345,7 @@ install-hooks:
 # ============================================================================
 
 run:
-	@echo "$(YELLOW)Starting GeckoOS (debug mode)...$(NC)"
+	@echo "$(YELLOW)Starting Pyxis (debug mode)...$(NC)"
 	$(RUN_SCRIPT) scripts/emulate.sh
 
 # CLEAN=1 wipes the OS build tree (rootfs + images) before building, so the
@@ -362,11 +362,11 @@ ifeq ($(CLEAN),1)
 	$(RUN_SCRIPT) scripts/clean.sh --rootfs --images --yes
 endif
 	@$(MAKE) --no-print-directory build-release
-	@echo "$(YELLOW)Starting GeckoOS (release mode)...$(NC)"
+	@echo "$(YELLOW)Starting Pyxis (release mode)...$(NC)"
 	$(RUN_SCRIPT) scripts/emulate.sh --release
 
 run-debug: build-debug
-	@echo "$(YELLOW)Starting GeckoOS with debugging...$(NC)"
+	@echo "$(YELLOW)Starting Pyxis with debugging...$(NC)"
 	$(RUN_SCRIPT) scripts/emulate.sh --debug
 
 # ============================================================================
@@ -432,7 +432,7 @@ docs:
 
 all: stage1 install-deps build lint test
 	@echo "$(GREEN)════════════════════════════════════════$(NC)"
-	@echo "$(GREEN)✓ GeckoOS build pipeline complete!$(NC)"
+	@echo "$(GREEN)✓ Pyxis build pipeline complete!$(NC)"
 	@echo "$(GREEN)════════════════════════════════════════$(NC)"
 	@echo "$(YELLOW)Next steps:$(NC)"
 	@echo "  make run          - Start the system"

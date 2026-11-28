@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::UnixStream;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
-/// IPC Bus: Message passing framework for GeckoOS
+/// IPC Bus: Message passing framework for Pyxis
 /// Enables inter-process communication between system components
 pub struct IPCBus {
     registry: Arc<ServiceRegistry>,
@@ -160,7 +160,7 @@ impl IPCBus {
         Ok(service_id)
     }
 
-    /// Connections that spoke `org.geckoOS.*` (see [`legacy_names`]).
+    /// Connections that spoke `org.pyxis.*` (see [`legacy_names`]).
     pub fn legacy_names(&self) -> &legacy_names::LegacyNames {
         &self.legacy
     }
@@ -561,9 +561,9 @@ impl EchoClient {
     /// Get default socket path
     pub fn default_socket_path() -> PathBuf {
         if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-            PathBuf::from(runtime_dir).join("geckoOS").join("echo.sock")
+            PathBuf::from(runtime_dir).join("pyxis").join("echo.sock")
         } else {
-            PathBuf::from("/tmp/geckoOS/echo.sock")
+            PathBuf::from("/tmp/pyxis/echo.sock")
         }
     }
 
@@ -651,9 +651,9 @@ impl EchoClient {
 
 fn get_socket_path() -> PathBuf {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        PathBuf::from(runtime_dir).join("geckoOS/echo.sock")
+        PathBuf::from(runtime_dir).join("pyxis/echo.sock")
     } else {
-        PathBuf::from("/tmp/geckoOS/echo.sock")
+        PathBuf::from("/tmp/pyxis/echo.sock")
     }
 }
 

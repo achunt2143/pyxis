@@ -287,7 +287,7 @@ force_kconfig() {
 }
 
 main() {
-  log_section "GeckoOS Kernel Build"
+  log_section "Pyxis Kernel Build"
   log_info "Target kernel: ${KERNEL_VERSION}"
   log_info "Config file: ${KERNEL_CONFIG}"
 
@@ -328,10 +328,10 @@ main() {
   local kernel_image="arch/x86/boot/bzImage"
   [[ -f "$kernel_image" ]] || { log_error "Kernel image not found"; exit 1; }
 
-  cp "$kernel_image" "${BOOT_DIR}/vmlinuz-geckoOS"
-  [[ -f System.map ]] && cp System.map "${BOOT_DIR}/System.map-geckoOS"
+  cp "$kernel_image" "${BOOT_DIR}/vmlinuz-pyxis"
+  [[ -f System.map ]] && cp System.map "${BOOT_DIR}/System.map-pyxis"
 
-  log_success "Kernel built: ${BOOT_DIR}/vmlinuz-geckoOS"
+  log_success "Kernel built: ${BOOT_DIR}/vmlinuz-pyxis"
   log_success "Kernel modules installed under: ${MODULES_INSTALL_DIR}/lib/modules/$(make -s kernelrelease)"
   log_info "Kernel release: $(make -s kernelrelease)"
 }

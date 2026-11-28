@@ -1,12 +1,12 @@
 # Alpha 5: the shell above apps, and a work area so apps keep out of it.
 #
-#   cargo build --release -p geckoOS-evo -p geckoOS-echo
+#   cargo build --release -p pyxis-evo -p pyxis-echo
 #   (cd ../pyxis-experience && npm run build)
 #   scripts/serial-test.py --memory 4096 \
 #     --push target/release/evo:/usr/bin/evo \
 #     --push target/release/echo-daemon:/usr/bin/echo-daemon \
 #     --push target/release/pyxis-wlctx:/usr/bin/pyxis-wlctx \
-#     --push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot \
+#     --push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot \
 #     --script scripts/serial-tests/alpha5-shell-layering.txt
 #
 # (Without pyxis-wlctx no app launches on an image from before it existed.)

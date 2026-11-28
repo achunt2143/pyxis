@@ -137,7 +137,7 @@ sudo install -Dm644 "$IPK" "target/build/rootfs/var/lib/pyxis/incoming/$(basenam
 # `set -e`, so the run ended after the image was built and never reached the
 # test suites. Silently, because the image itself was fine.
 bash scripts/package.sh --x86_64-efi < /dev/null
-ok "target/build/images/geckoOS.img"
+ok "target/build/images/pyxis.img"
 
 if [ "$SKIP_TESTS" = "1" ]; then
     step "6/6  skipped (SKIP_TESTS=1)"

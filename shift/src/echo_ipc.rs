@@ -14,7 +14,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::{debug, info, warn};
 
-use geckoOS_echo::{
+use pyxis_echo::{
     ArgumentDefinition, EchoClient, MethodDefinition, ServiceInterface, SignalDefinition,
 };
 

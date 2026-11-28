@@ -10,15 +10,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: geckoOS:latest
-    container_name: geckoOS-build
+    image: pyxis:latest
+    container_name: pyxis-build
     volumes:
       # Source code mount (read-write for build)
       - .:/build:rw
       # Cargo cache (persistent across builds)
-      - geckoOS_cargo_cache:/home/builder/.cargo:rw
+      - pyxis_cargo_cache:/home/builder/.cargo:rw
       # NPM cache (persistent across builds)
-      - geckoOS_npm_cache:/home/builder/.npm:rw
+      - pyxis_npm_cache:/home/builder/.npm:rw
       # Build output
       - ./target:/build/target:rw
     environment:
@@ -34,7 +34,7 @@ services:
     command: ./scripts/build.sh all
     user: builder
     networks:
-      - geckoOS-network
+      - pyxis-network
     # Resource limits (optional)
     # deploy:
     #   resources:
@@ -54,15 +54,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: geckoOS:latest
-    container_name: geckoOS-dev
+    image: pyxis:latest
+    container_name: pyxis-dev
     volumes:
       # Source code mount (read-write for development)
       - .:/build:rw
       # Cargo cache (persistent across sessions)
-      - geckoOS_cargo_cache:/home/builder/.cargo:rw
+      - pyxis_cargo_cache:/home/builder/.cargo:rw
       # NPM cache (persistent across sessions)
-      - geckoOS_npm_cache:/home/builder/.npm:rw
+      - pyxis_npm_cache:/home/builder/.npm:rw
       # Build output
       - ./target:/build/target:rw
     environment:
@@ -80,7 +80,7 @@ services:
     stdin_open: true
     tty: true
     networks:
-      - geckoOS-network
+      - pyxis-network
     # Port mapping for development servers (if needed)
     # ports:
     #   - "3000:3000"  # Frontend dev server
@@ -99,13 +99,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: geckoOS:latest
-    container_name: geckoOS-emulate
+    image: pyxis:latest
+    container_name: pyxis-emulate
     volumes:
       # Disk image location
-      - ./target/images:/var/geckoOS/images:ro
+      - ./target/images:/var/pyxis/images:ro
       # Build scripts
-      - ./scripts:/opt/geckoOS/scripts:ro
+      - ./scripts:/opt/pyxis/scripts:ro
       # QEMU settings (optional)
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
     environment:
@@ -115,12 +115,12 @@ services:
       QEMU_NET: "user"
       # Display (if running graphically)
       DISPLAY: ${DISPLAY:-}
-    working_dir: /opt/geckoOS
+    working_dir: /opt/pyxis
     command: ./scripts/emulate.sh
     # Privileged mode required for KVM acceleration
     privileged: true
     networks:
-      - geckoOS-network
+      - pyxis-network
     # Only needed for graphical output
     # environment:
     #   DISPLAY: host.docker.internal:0
@@ -132,7 +132,7 @@ services:
 volumes:
   # Cargo registry cache (~500MB)
   # Persists downloaded Rust dependencies
-  geckoOS_cargo_cache:
+  pyxis_cargo_cache:
     driver: local
     driver_opts:
       type: tmpfs
@@ -140,7 +140,7 @@ volumes:
 
   # NPM package cache (~200MB)
   # Persists downloaded npm packages
-  geckoOS_npm_cache:
+  pyxis_npm_cache:
     driver: local
     driver_opts:
       type: tmpfs
@@ -150,7 +150,7 @@ volumes:
 # NETWORKS: Custom network for service communication
 # ============================================================================
 networks:
-  geckoOS-network:
+  pyxis-network:
     driver: bridge
     ipam:
       config:

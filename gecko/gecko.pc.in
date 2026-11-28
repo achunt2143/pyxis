@@ -3,9 +3,9 @@ exec_prefix=${prefix}
 libdir=${exec_prefix}/lib
 includedir=${prefix}/include
 
-Name: GeckoOS Gecko Integration
-Description: Firefox/Gecko engine integration layer for GeckoOS desktop
+Name: Pyxis Gecko Integration
+Description: Firefox/Gecko engine integration layer for Pyxis desktop
 Version: @PROJECT_VERSION@
 Requires: dbus-1 libwebsockets
 Libs: -L${libdir} -lgecko
-Cflags: -I${includedir}/geckoOS/gecko
+Cflags: -I${includedir}/pyxis/gecko

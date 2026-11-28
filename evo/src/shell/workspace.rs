@@ -1,4 +1,4 @@
-//! Complete workspace management for GeckoOS compositor
+//! Complete workspace management for Pyxis compositor
 //! 
 //! This module provides full workspace functionality including:
 //! - Window-to-workspace binding

@@ -19,7 +19,7 @@ It encodes the gotchas that each cost real time to find:
 
   * Boot-script output never reaches serial. The kernel cmdline ends
     `console=ttyS0,115200 console=tty0`, and the LAST `console=` owns
-    /dev/console — so geckoOS-boot, rcS and the initramfs all log to tty0.
+    /dev/console — so pyxis-boot, rcS and the initramfs all log to tty0.
     Silence on serial is not evidence that nothing ran; read /var/log/*.log.
   * The shell echoes each command before running it, so a plain marker matches
     its own echo and every result lands one section late. Markers are sent
@@ -77,9 +77,9 @@ faster, and nothing the tty or a stray kernel message does can corrupt them:
 
   * `--push LOCAL:REMOTE` files (a directory is its files, under REMOTE, so a
     built Bloom goes in with
-    `--push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot`)
+    `--push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot`)
     are packed into a tar on a read-only disk
-    (serial `pyxisin`). geckoOS-boot extracts it over the rootfs before it
+    (serial `pyxisin`). pyxis-boot extracts it over the rootfs before it
     starts a single daemon, so a pushed binary (`target/release/evo:/usr/bin/evo`)
     is what the whole boot runs. There is no sudo rootfs rebuild per
     iteration. An image built before that hook existed gets the files after
@@ -120,11 +120,11 @@ except ImportError:
     sys.exit("pexpect is required: pip install pexpect")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-IMAGE = PROJECT_ROOT / "target/build/images/geckoOS.img"
+IMAGE = PROJECT_ROOT / "target/build/images/pyxis.img"
 SHOT_DIR = PROJECT_ROOT / "target/serial-shots"
 
 # virtio-blk serials of the two transfer disks, which the guest finds under
-# /sys/block/vd*/serial. geckoOS-boot applies XFER_IN before starting any
+# /sys/block/vd*/serial. pyxis-boot applies XFER_IN before starting any
 # daemon (see create-rootfs.sh), and XFER_OUT is scratch for pulls.
 XFER_IN_SERIAL = "pyxisin"
 XFER_OUT_SERIAL = "pyxisout"
@@ -493,7 +493,7 @@ class Guest:
     def verify_pushes(self) -> list[str]:
         """Check the --push files landed, and return any failures.
 
-        geckoOS-boot normally applied them before any daemon started. An
+        pyxis-boot normally applied them before any daemon started. An
         image built before that hook existed did not, so apply them now, and
         say what that costs.
         """
@@ -827,7 +827,7 @@ def main() -> int:
             sys.exit(f"--push wants LOCAL_FILE_OR_DIR:/ABSOLUTE/REMOTE, got {spec!r}")
         if source.is_dir():
             # A directory is its files, laid out under REMOTE (a built web
-            # app, say: ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot).
+            # app, say: ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot).
             # Source maps are only for a debugger and are the bulk of a build.
             for path in sorted(p for p in source.rglob("*") if p.is_file() and p.suffix != ".map"):
                 pushes.append((path, remote.rstrip("/") + "/" + path.relative_to(source).as_posix()))
@@ -843,8 +843,8 @@ def main() -> int:
         # Any shell answers the probe, including the initramfs's rescue
         # shell after "could not resolve root device". Make sure this is the
         # Pyxis root before a suite runs in the wrong system and "fails".
-        if "PYX-OS" not in guest.run("test -x /usr/sbin/geckoOS-boot && echo PYX-OS"):
-            sys.exit("[fail] booted, but not into the Pyxis root: no /usr/sbin/geckoOS-boot "
+        if "PYX-OS" not in guest.run("test -x /usr/sbin/pyxis-boot && echo PYX-OS"):
+            sys.exit("[fail] booted, but not into the Pyxis root: no /usr/sbin/pyxis-boot "
                      "(an initramfs rescue shell? see --transcript)")
         guest.run(GUEST_ENV)
         if args.settle:

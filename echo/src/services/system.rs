@@ -1,7 +1,7 @@
 //! System Service (`org.pyxis.system`)
 //!
 //! Backs the two bridge methods that sit at the top level of the
-//! `window.geckoOS` API surface every pyxis:// app sees:
+//! `window.pyxis` API surface every pyxis:// app sees:
 //! `getSystemInfo()` -> `system.getInfo`, and `listServices()` ->
 //! `system.listServices` (see
 //! `gecko/patches/pyxis/toolkit/actors/PyxisBridgeChild.sys.mjs` and its
@@ -200,7 +200,7 @@ impl ServiceEntry {
 
         json!({
             // The short name is what an app passes to
-            // `window.geckoOS.callService(<name>, ...)`, so lead with it.
+            // `window.pyxis.callService(<name>, ...)`, so lead with it.
             "name": destination
                 .strip_prefix(DESTINATION_PREFIX)
                 .unwrap_or(destination),

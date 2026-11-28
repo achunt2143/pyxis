@@ -1,5 +1,5 @@
 [package]
-name = "geckoOS-gecko-integration"
+name = "pyxis-gecko-integration"
 version = "0.1.0"
 edition = "2021"
 
@@ -10,7 +10,7 @@ edition = "2021"
 # Wayland client
 wayland-client = { workspace = true }
 wayland-protocols = { workspace = true, features = ["client"] }
-geckoOS-echo = { path = "../echo" }
+pyxis-echo = { path = "../echo" }
 # Async runtime
 tokio = { workspace = true, features = ["full"] }
 # IPC & communication
@@ -40,7 +40,7 @@ chrono = { workspace = true }
 dashmap = { workspace = true }
 
 [lib]
-name = "geckoOS_gecko_integration"
+name = "pyxis_gecko_integration"
 path = "src/lib.rs"
 
 [[bin]]
@@ -48,5 +48,5 @@ name = "gecko-shell"
 path = "bin/gecko-shell.rs"
 
 [[bin]]
-name = "geckoOS-native-host"
-path = "bridge/native/geckoOS-native-host.rs"
+name = "pyxis-native-host"
+path = "bridge/native/pyxis-native-host.rs"

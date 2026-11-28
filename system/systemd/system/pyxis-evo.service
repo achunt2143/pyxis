@@ -15,7 +15,7 @@ StartLimitBurst=10
 Type=simple
 Slice=pyxis.slice
 EnvironmentFile=/etc/pyxis/session.env
-# Runs as root (as it did under geckoOS-boot) but inside a logind session on
+# Runs as root (as it did under pyxis-boot) but inside a logind session on
 # seat0, so libseat's logind backend can take the VT and DRM/input devices.
 # PAMName makes pam_systemd set XDG_RUNTIME_DIR=/run/user/0, hence the env
 # wrapper: Evo's sockets belong in the session user's runtime dir (session-user).

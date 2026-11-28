@@ -1,4 +1,4 @@
-// echo/src/dbus.rs - D-Bus Compatibility Layer for GeckoOS Echo IPC
+// echo/src/dbus.rs - D-Bus Compatibility Layer for Pyxis Echo IPC
 //! Complete D-Bus compatibility implementation
 //!
 //! Provides:
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::{Message, MessageType};
 use std::collections::HashMap;
 
-/// D-Bus compatibility layer for GeckoOS IPC Bus
+/// D-Bus compatibility layer for Pyxis IPC Bus
 pub struct DBusCompatLayer {
     supported_versions: Vec<String>,
     type_mappings: HashMap<String, String>,
@@ -52,7 +52,7 @@ impl DBusCompatLayer {
     // MESSAGE CONVERSION
     // ============================================================================
 
-    /// Convert GeckoOS message to D-Bus format
+    /// Convert Pyxis message to D-Bus format
     /// 
     /// D-Bus messages have specific structure:
     /// - GUID (16 bytes)
@@ -62,7 +62,7 @@ impl DBusCompatLayer {
     /// - Array of header fields
     /// - Message body (padding-aligned)
     pub fn to_dbus_format(&self, message: &Message) -> Result<Vec<u8>> {
-        debug!("Converting GeckoOS message to D-Bus format");
+        debug!("Converting Pyxis message to D-Bus format");
 
         let mut buffer = Vec::new();
 
@@ -109,11 +109,11 @@ impl DBusCompatLayer {
         Ok(buffer)
     }
 
-    /// Convert D-Bus format to GeckoOS message
+    /// Convert D-Bus format to Pyxis message
     /// 
     /// Parses D-Bus wire format and converts to internal message structure
     pub fn from_dbus_format(&self, data: &[u8]) -> Result<Message> {
-        debug!("Converting D-Bus format to GeckoOS message");
+        debug!("Converting D-Bus format to Pyxis message");
 
         if data.len() < 16 {
             return Err(anyhow!("Invalid D-Bus message: too short"));
@@ -156,7 +156,7 @@ impl DBusCompatLayer {
             _ => MessageType::Error,
         };
 
-        info!("D-Bus message converted to GeckoOS format");
+        info!("D-Bus message converted to Pyxis format");
         Ok(message)
     }
 
@@ -172,7 +172,7 @@ impl DBusCompatLayer {
 
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
-<node name="/org/geckoOS/{}" xmlns:tp="http://telepathy.freedesktop.org/wiki/DbusProperties">
+<node name="/org/pyxis/{}" xmlns:tp="http://telepathy.freedesktop.org/wiki/DbusProperties">
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">
       <arg name="data" type="s" direction="out"/>
@@ -221,7 +221,7 @@ impl DBusCompatLayer {
   
   <interface name="org.pyxis.{}">
     <tp:docstring>
-      GeckoOS service interface.
+      Pyxis service interface.
     </tp:docstring>
   </interface>
 </node>"#,
@@ -239,7 +239,7 @@ impl DBusCompatLayer {
 
         let mut xml = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
-<node name="/org/geckoOS/{}" xmlns:tp="http://telepathy.freedesktop.org/wiki/DbusProperties">
+<node name="/org/pyxis/{}" xmlns:tp="http://telepathy.freedesktop.org/wiki/DbusProperties">
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">
       <arg name="data" type="s" direction="out"/>
@@ -303,7 +303,7 @@ impl DBusCompatLayer {
 
     /// Convert D-Bus type signature to internal type
     /// 
-    /// Maps D-Bus type signatures to GeckoOS internal type names:
+    /// Maps D-Bus type signatures to Pyxis internal type names:
     /// - b: boolean
     /// - i,u,x,t,n,q: integers (signed/unsigned, various sizes)
     /// - d: double (float)
@@ -460,7 +460,7 @@ impl DBusCompatLayer {
         Ok(values)
     }
 
-    /// Convert GeckoOS value to D-Bus value
+    /// Convert Pyxis value to D-Bus value
     pub fn to_dbus_value(&self, value: &Value) -> Result<String> {
         debug!("Converting value to D-Bus format");
 
@@ -482,7 +482,7 @@ impl DBusCompatLayer {
         Ok(dbus_value.to_string())
     }
 
-    /// Convert D-Bus value to GeckoOS value
+    /// Convert D-Bus value to Pyxis value
     pub fn from_dbus_value(&self, dbus_type: &str, data: &[u8]) -> Result<Value> {
         debug!("Converting D-Bus value (type={}) from {} bytes", dbus_type, data.len());
 

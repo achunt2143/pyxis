@@ -16,7 +16,7 @@ static GLOBAL: profiling::tracy_client::ProfiledAllocator<std::alloc::System> =
     profiling::tracy_client::ProfiledAllocator::new(std::alloc::System, 10);
 
 fn main() {
-    geckoOS_evo::install_crash_handler();
+    pyxis_evo::install_crash_handler();
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::DEBUG)
         .init();
@@ -30,7 +30,7 @@ fn main() {
     //     tracing_subscriber::fmt().compact().init();
     // }
 
-    // Print GeckoOS banner
+    // Print Pyxis banner
     print_gecko_banner();
 
     let wayland_display = std::env::var("WAYLAND_DISPLAY")
@@ -69,20 +69,20 @@ info!("Wayland socket: {}", wayland_display);
     match arg.as_ref().map(|s| &s[..]) {
         #[cfg(feature = "winit")]
         Some("--winit") => {
-            info!("Starting GeckoOS Ouranos with winit backend");
-            geckoOS_evo::winit::run_winit();
+            info!("Starting Pyxis Evo with winit backend");
+            pyxis_evo::winit::run_winit();
         }
 
         #[cfg(feature = "udev")]
         Some("--tty-udev") => {
-            info!("Starting GeckoOS Ouranos on a tty using udev");
-            geckoOS_evo::udev::run_udev();
+            info!("Starting Pyxis Evo on a tty using udev");
+            pyxis_evo::udev::run_udev();
         }
 
         #[cfg(feature = "x11")]
         Some("--x11") => {
-            info!("Starting GeckoOS Ouranos with x11 backend");
-            geckoOS_evo::x11::run_x11();
+            info!("Starting Pyxis Evo with x11 backend");
+            pyxis_evo::x11::run_x11();
         }
 
         Some(other) => {
@@ -98,7 +98,7 @@ info!("Wayland socket: {}", wayland_display);
 
 fn print_gecko_banner() {
     println!("╔═══════════════════════════════════════════════════════╗");
-    println!("║         GeckoOS Evo - Wayland Compositor              ║");
+    println!("║          Pyxis Evo - Wayland Compositor               ║");
     println!("║                 Built on Smithay                      ║");
     println!("╚═══════════════════════════════════════════════════════╝");
     println!();
@@ -106,7 +106,7 @@ fn print_gecko_banner() {
 
 fn print_usage() {
     println!();
-    println!("USAGE: geckoOS_ouranos --backend");
+    println!("USAGE: evo --backend");
     println!();
     println!("Possible backends are:");
     for backend in POSSIBLE_BACKENDS {

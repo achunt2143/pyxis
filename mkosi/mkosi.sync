@@ -10,12 +10,36 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 out="$here/staging"
 exp="${PYXIS_EXPERIENCE:-$root/../pyxis-experience}"   # sibling repo
-apps_dir=usr/share/geckoOS/apps                        # rename: lane D
+apps_dir=usr/share/pyxis/apps
 
 rm -rf "$out"
-mkdir -p "$out/usr/bin" "$out/$apps_dir"
+mkdir -p "$out/usr/bin" "$out/$apps_dir" "$out/etc"
 
 log() { echo "[mkosi.sync] $*"; }
+
+# --- identity: os-release, motd, the old share path ------------------------
+# The version is ./VERSION (also mkosi.version, a link to it); the build id is
+# the date and the commit. Laid over the static system/etc/os-release, since
+# staging goes in last.
+version="$(tr -d '[:space:]' < "$root/VERSION")"
+channel="${PYXIS_CHANNEL:-dev}"
+build_id="${PYXIS_BUILD_ID:-$(date -u +%Y%m%d)-$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo nogit)}"
+cat > "$out/etc/os-release" <<EOF
+NAME="Pyxis"
+PRETTY_NAME="Pyxis $version"
+ID=pyxis
+ID_LIKE=debian
+VERSION="$version"
+VERSION_ID="$version"
+BUILD_ID="$build_id"
+IMAGE_ID=pyxis
+IMAGE_VERSION="$version"
+PYXIS_CHANNEL="$channel"
+EOF
+echo "Pyxis $version ($channel)" > "$out/etc/motd"
+# Compatibility for one release: /usr/share/geckoOS -> pyxis.
+mkdir -p "$out/usr/share"
+ln -sfn pyxis "$out/usr/share/geckoOS"
 
 # --- binaries (stage_binaries; keep in step with its list) -----------------
 bins=(echo-daemon echo-cli shift shift-daemon evo gecko-shell
@@ -149,7 +173,7 @@ fi
 # --- the custom kernel (build-kernel.sh) -------------------------------------
 # Laid out as a distribution kernel (/usr/lib/modules/<release>/vmlinuz) so
 # mkosi's initrd and UKI machinery find it.
-kimg="$root/target/boot/vmlinuz-geckoOS"                 # rename: lane D
+kimg="$root/target/boot/vmlinuz-pyxis"
 kbuild="$(ls -d "$root"/target/kernel/linux-* 2>/dev/null | head -n1 || true)"
 if [ -f "$kimg" ] && [ -n "$kbuild" ]; then
     krel="$(make -s -C "$kbuild" kernelrelease)"

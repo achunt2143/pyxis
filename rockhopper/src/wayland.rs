@@ -3,7 +3,7 @@ use tracing;
 use std::sync::Arc;
 use parking_lot::RwLock;
 
-/// Wayland client adapter for GeckoOS
+/// Wayland client adapter for Pyxis
 pub struct WaylandClientAdapter {
     enabled: bool,
     connected: Arc<RwLock<bool>>,

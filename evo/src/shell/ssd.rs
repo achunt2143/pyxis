@@ -1,7 +1,7 @@
-//! Server-Side Decoration (SSD) rendering for GeckoOS
+//! Server-Side Decoration (SSD) rendering for Pyxis
 //! 
 //! This module handles the actual rendering of window decorations using Smithay's
-//! solid color buffers, integrated with the GeckoOS decoration system for theming
+//! solid color buffers, integrated with the Pyxis decoration system for theming
 //! and sophisticated hit testing.
 
 use smithay::{
@@ -606,7 +606,7 @@ impl<R: Renderer> std::fmt::Debug for DecorationRenderElement<R> {
     }
 }
 
-// Import GeckoOS decorations when feature is enabled
+// Import Pyxis decorations when feature is enabled
 #[cfg(feature = "decorations")]
 use crate::enhancements::decorations::{
     ControlButton, Theme, WindowDecoration, WindowGeometry,
@@ -616,7 +616,7 @@ use crate::enhancements::decorations::{
 pub struct SSDState {
     pub header_bar: HeaderBar,
     
-    // GeckoOS decoration metadata (themes, hit testing, etc.)
+    // Pyxis decoration metadata (themes, hit testing, etc.)
     #[cfg(feature = "decorations")]
     pub decoration: Option<WindowDecoration>,
 }
@@ -854,7 +854,7 @@ impl HeaderBar {
         None
     }
     
-    /// Handle click with GeckoOS decoration hit testing
+    /// Handle click with Pyxis decoration hit testing
     #[cfg(feature = "decorations")]
     pub fn clicked_with_decoration<B: Backend>(
         &mut self,
@@ -865,7 +865,7 @@ impl HeaderBar {
         decoration: &WindowDecoration,
     ) {
         if let Some(loc) = self.pointer_loc.as_ref() {
-            // Use GeckoOS decoration hit testing (more sophisticated)
+            // Use Pyxis decoration hit testing (more sophisticated)
             let simple_geom = WindowGeometry {
                 x: 0,
                 y: 0,
@@ -880,15 +880,15 @@ impl HeaderBar {
             ) {
                 match button {
                     ControlButton::Close => {
-                        debug!("Close button clicked (GeckoOS decoration)");
+                        debug!("Close button clicked (Pyxis decoration)");
                         self.handle_close(window);
                     }
                     ControlButton::Maximize => {
-                        debug!("Maximize button clicked (GeckoOS decoration)");
+                        debug!("Maximize button clicked (Pyxis decoration)");
                         self.handle_maximize(state, window);
                     }
                     ControlButton::Minimize => {
-                        debug!("Minimize button clicked (GeckoOS decoration)");
+                        debug!("Minimize button clicked (Pyxis decoration)");
                         self.handle_minimize(state, window);
                     }
                 }
@@ -1531,7 +1531,7 @@ impl WindowElement {
         }
     }
     
-    /// Set decoration theme (GeckoOS enhancement)
+    /// Set decoration theme (Pyxis enhancement)
     #[cfg(feature = "decorations")]
     pub fn set_decoration_theme(&self, theme: Theme) {
         let mut state = self.decoration_state();
@@ -1542,12 +1542,12 @@ impl WindowElement {
         }
     }
     
-    /// Initialize GeckoOS decoration metadata
+    /// Initialize Pyxis decoration metadata
     #[cfg(feature = "decorations")]
     pub fn init_decoration(&self, window_id: u32, title: String, app_id: String) {
         let mut state = self.decoration_state();
         state.decoration = Some(WindowDecoration::new(window_id, title, app_id));
-        debug!("Initialized GeckoOS decoration for window {}", window_id);
+        debug!("Initialized Pyxis decoration for window {}", window_id);
     }
 }
 

@@ -1,5 +1,5 @@
 [package]
-name = "geckoOS-puppis"
+name = "pyxis-puppis"
 version = "0.1.0"
 edition = "2021"
 
@@ -11,5 +11,5 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 
 [lib]
-name = "geckoOS_puppis"
+name = "pyxis_puppis"
 path = "src/lib.rs"

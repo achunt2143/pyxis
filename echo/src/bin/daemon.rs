@@ -6,7 +6,7 @@
 //! - Message routing with proper responses
 
 use dashmap::DashMap;
-use geckoOS_echo::{
+use pyxis_echo::{
     handler, services, ForwardRequest, IPCBus, Message, MessageType, UnixSocketTransport,
 };
 use serde_json::json;
@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Register internal Echo service handlers
     register_internal_handlers(&bus).await?;
 
-    // Register all GeckoOS service handlers
+    // Register all Pyxis service handlers
     register_all_services(&bus).await?;
 
     // Start connection handler
@@ -79,15 +79,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
 }
 
 fn get_socket_path() -> PathBuf {
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        let path = PathBuf::from(runtime_dir).join("geckoOS");
-        std::fs::create_dir_all(&path).ok();
-        path.join("echo.sock")
-    } else {
-        let path = PathBuf::from("/tmp/geckoOS");
-        std::fs::create_dir_all(&path).ok();
-        path.join("echo.sock")
+    let base = match std::env::var("XDG_RUNTIME_DIR") {
+        Ok(runtime_dir) => PathBuf::from(runtime_dir),
+        Err(_) => PathBuf::from("/tmp"),
+    };
+    let path = base.join("pyxis");
+    std::fs::create_dir_all(&path).ok();
+    // Compatibility for one release: a vela built before the rename reads
+    // `<runtime>/geckoOS/echo.sock`. Best effort, and never replaces a real
+    // directory or a link that is already there.
+    let legacy = base.join("geckoOS");
+    if std::fs::symlink_metadata(&legacy).is_err() {
+        let _ = std::os::unix::fs::symlink("pyxis", &legacy);
     }
+    path.join("echo.sock")
 }
 
 async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Error>> {
@@ -111,7 +116,7 @@ async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Err
                         .and_then(|v| v.as_str())
                         .ok_or_else(|| anyhow::anyhow!("Missing service name"))?;
 
-                    let interface: geckoOS_echo::ServiceInterface = serde_json::from_value(
+                    let interface: pyxis_echo::ServiceInterface = serde_json::from_value(
                         msg.body
                             .get("interface")
                             .unwrap_or(&serde_json::json!({}))
@@ -375,9 +380,9 @@ async fn handle_connection(
 
                 message.header.sender = Some(connection_id.clone());
 
-                // Old (`org.geckoOS.*`) names become new ones here, before any
+                // Old (`org.pyxis.*`) names become new ones here, before any
                 // routing or tier check sees the frame.
-                for old in geckoOS_echo::legacy_names::rewrite_message(&mut message) {
+                for old in pyxis_echo::legacy_names::rewrite_message(&mut message) {
                     let peer = bus.connection_peer(&connection_id);
                     bus.legacy_names().observe(
                         &connection_id,
@@ -389,7 +394,7 @@ async fn handle_connection(
                             } else {
                                 services::AppHost::global().app_id_for_pid(p.pid)
                             }
-                            .or_else(|| (p.tier == geckoOS_echo::security::Tier::Shell).then(|| "bloom".to_string()))
+                            .or_else(|| (p.tier == pyxis_echo::security::Tier::Shell).then(|| "bloom".to_string()))
                         },
                         &old,
                     );
@@ -427,7 +432,7 @@ async fn handle_connection(
                         // IPCBus::emit_signal instead).
                         let daemon_uid = rustix::process::geteuid().as_raw();
                         let allowed = match bus.connection_peer(&connection_id) {
-                            Some(p) => geckoOS_echo::signal_policy::may_emit(
+                            Some(p) => pyxis_echo::signal_policy::may_emit(
                                 p.uid,
                                 daemon_uid,
                                 &message.header.interface,
@@ -469,11 +474,11 @@ async fn handle_connection(
                                     services::Nova::global()
                                         .declared_permissions(services::Nova::normalize_app_id(id))
                                 });
-                                let ctx = geckoOS_echo::security::AppCallContext {
+                                let ctx = pyxis_echo::security::AppCallContext {
                                     app_id: app_id.as_deref(),
                                     granted_capabilities: caps.as_deref(),
                                 };
-                                geckoOS_echo::security::check_method_call_with_context(
+                                pyxis_echo::security::check_method_call_with_context(
                                     &peer_id,
                                     &dest,
                                     &message.header.method,
@@ -613,11 +618,11 @@ async fn handle_connection(
                 // Prune already-timed-out/cancelled callers before checking capacity.
                 pending_replies.retain(|_, tx| !tx.is_closed());
                 let msg_id = req.message.header.message_id.clone();
-                if pending_replies.len() >= geckoOS_echo::MAX_PENDING_REPLIES {
+                if pending_replies.len() >= pyxis_echo::MAX_PENDING_REPLIES {
                     warn!(
                         "Connection {} pending_replies limit ({}) reached; rejecting {}",
                         connection_id,
-                        geckoOS_echo::MAX_PENDING_REPLIES,
+                        pyxis_echo::MAX_PENDING_REPLIES,
                         msg_id
                     );
                     let _ = req.response_tx.send(Err(anyhow::anyhow!(
@@ -680,23 +685,23 @@ enum Hold {
     /// Dispatch inline.
     None,
     /// Hold until the user answers, as this app id.
-    Ask(String, geckoOS_echo::actions::ActionRequest),
+    Ask(String, pyxis_echo::actions::ActionRequest),
     /// Refuse at once (an app we cannot name can't be shown in the dialog).
     Refuse,
 }
 
 fn hold_decision(
-    tier: geckoOS_echo::security::Tier,
+    tier: pyxis_echo::security::Tier,
     resolved_app_id: Option<&str>,
     dest: &str,
     method: &str,
     body: &serde_json::Value,
 ) -> Hold {
-    use geckoOS_echo::security::Tier;
+    use pyxis_echo::security::Tier;
     if tier == Tier::Root {
         return Hold::None;
     }
-    let Some(req) = geckoOS_echo::actions::action_for(dest, method, body) else {
+    let Some(req) = pyxis_echo::actions::action_for(dest, method, body) else {
         return Hold::None;
     };
     match tier {
@@ -794,7 +799,7 @@ async fn cleanup(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Error>> {
 }
 
 async fn register_all_services(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::error::Error>> {
-    info!("Registering all GeckoOS services");
+    info!("Registering all Pyxis services");
 
     // ==================== FILESYSTEM SERVICE ====================
     register_filesystem_handlers(bus).await?;
@@ -2391,7 +2396,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 //
 // `org.pyxis.system` is the destination the compiled-in Gecko bridge has
 // always pointed its two top-level methods at --
-// `window.geckoOS.getSystemInfo()` and `.listServices()`, see
+// `window.pyxis.getSystemInfo()` and `.listServices()`, see
 // gecko/patches/pyxis/toolkit/actors/PyxisBridgeChild.sys.mjs -- with
 // nothing registered here to answer them, so both failed with
 // "Service not registered: org.pyxis.system" while every other namespace
@@ -3184,7 +3189,7 @@ fn print_startup_info() {
     println!("╔════════════════════════════════════════╗");
     println!("║ Echo IPC Bus - Running                 ║");
     println!("╠════════════════════════════════════════╣");
-    println!("║ Socket: $XDG_RUNTIME_DIR/geckoOS/      ║");
+    println!("║ Socket: $XDG_RUNTIME_DIR/pyxis/        ║");
     println!("║         echo.sock                      ║");
     println!("╠════════════════════════════════════════╣");
     println!("║ Status: READY                          ║");
@@ -3195,7 +3200,7 @@ fn print_startup_info() {
 #[cfg(test)]
 mod hold_tests {
     use super::*;
-    use geckoOS_echo::security::Tier;
+    use pyxis_echo::security::Tier;
 
     #[test]
     fn root_never_holds() {

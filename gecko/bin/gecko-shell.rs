@@ -27,7 +27,7 @@
 // the env var is set).
 
 use anyhow::{Context, Result};
-use geckoOS_gecko_integration::{compose_launch, DisplayMode, LaunchEnvironment, WebAppLaunchSpec};
+use pyxis_gecko_integration::{compose_launch, DisplayMode, LaunchEnvironment, WebAppLaunchSpec};
 use tracing::info;
 
 struct Args {

@@ -1,6 +1,6 @@
 //! Audio output: volume, mute, and which output plays.
 //!
-//! The sound server is PipeWire, run by geckoOS-boot as the session user,
+//! The sound server is PipeWire, run by pyxis-boot as the session user,
 //! with WirePlumber as its session manager. That stack was chosen because
 //! vela plays through PulseAudio only (its build defines MOZ_PULSEAUDIO, not
 //! MOZ_ALSA), and PipeWire's Pulse server is how it gets heard. This service

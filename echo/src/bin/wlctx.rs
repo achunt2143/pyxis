@@ -610,13 +610,13 @@ mod tests {
     fn parses_a_root_launch() {
         let a = parse(&[
             "--app-id", "files", "--uid", "1001", "--gid", "1001", "--groups", "video,render",
-            "--runtime-dir", "/run/user/1001", "--link", "geckoOS=/run/user/1000/geckoOS",
+            "--runtime-dir", "/run/user/1001", "--link", "pyxis=/run/user/1000/pyxis",
             "--hide", "/run/user/1000/wayland-0", "--", "vela", "--profile", "/p",
         ])
         .unwrap();
         assert_eq!(a.uid, Some(1001));
         assert_eq!(a.groups, ["video", "render"]);
-        assert_eq!(a.links, [("geckoOS".to_string(), PathBuf::from("/run/user/1000/geckoOS"))]);
+        assert_eq!(a.links, [("pyxis".to_string(), PathBuf::from("/run/user/1000/pyxis"))]);
         assert_eq!(a.hide, [PathBuf::from("/run/user/1000/wayland-0")]);
         assert_eq!(a.command, ["vela", "--profile", "/p"].map(OsString::from));
     }
@@ -656,15 +656,15 @@ mod tests {
         ensure_links(
             tmp.path(),
             &[
-                ("geckoOS".to_string(), PathBuf::from("/run/user/1000/geckoOS")),
+                ("pyxis".to_string(), PathBuf::from("/run/user/1000/pyxis")),
                 ("planted".to_string(), PathBuf::from("/run/user/1000/other")),
             ],
         )
         .unwrap();
-        assert_eq!(fs::read_link(tmp.path().join("geckoOS")).unwrap(), Path::new("/run/user/1000/geckoOS"));
+        assert_eq!(fs::read_link(tmp.path().join("pyxis")).unwrap(), Path::new("/run/user/1000/pyxis"));
         assert_eq!(fs::read_link(&planted).unwrap(), Path::new("/etc"), "an existing entry is left alone");
         // And a second run changes nothing.
-        ensure_links(tmp.path(), &[("geckoOS".to_string(), PathBuf::from("/run/user/1000/geckoOS"))]).unwrap();
+        ensure_links(tmp.path(), &[("pyxis".to_string(), PathBuf::from("/run/user/1000/pyxis"))]).unwrap();
     }
 
     #[test]

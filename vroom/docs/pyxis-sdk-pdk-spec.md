@@ -956,7 +956,7 @@ implies*, and is reported as `tier` in `nova.List`/`nova.GetInfo`.
 
 | Tier | Root | Installed by | Manifest |
 | --- | --- | --- | --- |
-| `system` | `/usr/share/geckoOS/apps` | the image build | `manifest.webapp` |
+| `system` | `/usr/share/pyxis/apps` | the image build | `manifest.webapp` |
 | `opkg` | `/usr/pyxis/applications` | `opkg install` (root) | `appinfo.json` |
 | `user` | `/var/lib/pyxis/apps` | `nova.Install` (tarball) | `manifest.webapp` |
 

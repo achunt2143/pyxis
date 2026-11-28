@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use geckoOS_vroom::builder::locate_native_binary;
-use geckoOS_vroom::config::Runtime;
-use geckoOS_vroom::error::PyxisError;
+use pyxis_vroom::builder::locate_native_binary;
+use pyxis_vroom::config::Runtime;
+use pyxis_vroom::error::PyxisError;
 
 #[derive(Parser)]
 #[command(name = "pyxis-pdk", about = "Pyxis PDK: build and package native applications", version)]
@@ -53,7 +53,7 @@ enum Command {
 }
 
 fn gdb(project_dir: &PathBuf, args: &[String]) -> Result<(), PyxisError> {
-    let project = geckoOS_vroom::assert_runtime(project_dir, Runtime::Native)?;
+    let project = pyxis_vroom::assert_runtime(project_dir, Runtime::Native)?;
     let binary = locate_native_binary(&project)?;
     let mut cmd = std::process::Command::new("gdb");
     cmd.arg("--args").arg(&binary).args(args);
@@ -67,7 +67,7 @@ fn gdb(project_dir: &PathBuf, args: &[String]) -> Result<(), PyxisError> {
 }
 
 fn symbols(project_dir: &PathBuf) -> Result<(), PyxisError> {
-    let project = geckoOS_vroom::assert_runtime(project_dir, Runtime::Native)?;
+    let project = pyxis_vroom::assert_runtime(project_dir, Runtime::Native)?;
     let binary = locate_native_binary(&project)?;
     let status = std::process::Command::new("nm")
         .args(["-C", "--defined-only"])
@@ -89,16 +89,16 @@ fn main() -> ExitCode {
                     "pyxis-pdk creates native projects only (got `{kind}`); use pyxis-sdk for web"
                 )))
             } else {
-                geckoOS_vroom::op_new(&dir, Runtime::Native, id, title, vendor)
+                pyxis_vroom::op_new(&dir, Runtime::Native, id, title, vendor)
             }
         }
-        Command::Build => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Native)
-            .and_then(|_| geckoOS_vroom::op_build(&cli.project)),
-        Command::Package => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Native)
-            .and_then(|_| geckoOS_vroom::op_package(&cli.project))
+        Command::Build => pyxis_vroom::assert_runtime(&cli.project, Runtime::Native)
+            .and_then(|_| pyxis_vroom::op_build(&cli.project)),
+        Command::Package => pyxis_vroom::assert_runtime(&cli.project, Runtime::Native)
+            .and_then(|_| pyxis_vroom::op_package(&cli.project))
             .map(|_| ()),
-        Command::Install { device } => geckoOS_vroom::assert_runtime(&cli.project, Runtime::Native)
-            .and_then(|_| geckoOS_vroom::op_install(&cli.project, device.as_deref())),
+        Command::Install { device } => pyxis_vroom::assert_runtime(&cli.project, Runtime::Native)
+            .and_then(|_| pyxis_vroom::op_install(&cli.project, device.as_deref())),
         Command::Gdb { args } => gdb(&cli.project, &args),
         Command::Symbols => symbols(&cli.project),
     };

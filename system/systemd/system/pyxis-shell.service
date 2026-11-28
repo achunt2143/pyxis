@@ -20,7 +20,7 @@ User=geckouser
 Environment=PYXIS_SHELL_OWNER=1000:1000
 Environment=HOME=/home/geckouser
 WorkingDirectory=/home/geckouser
-# video,render open /dev/dri for the GPU (geckoOS-boot passed --groups video,render).
+# video,render open /dev/dri for the GPU (pyxis-boot passed --groups video,render).
 SupplementaryGroups=video render audio
 # Root-run steps ("+"): a fresh profile, then wait for PipeWire's Pulse socket.
 ExecStartPre=+/usr/libexec/pyxis/prepare-shell-profile

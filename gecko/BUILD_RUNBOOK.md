@@ -307,14 +307,14 @@ rebuild and test commands.
 ## Echo transport implemented as of 2026-07-05
 
 `PyxisBridgeParent.sys.mjs`'s `_echoRequest` — the last stub blocking real
-`window.geckoOS.callService(...)` calls from reaching Echo — is now a real
+`window.pyxis.callService(...)` calls from reaching Echo — is now a real
 implementation, not a placeholder. Both the file-level "two real options"
 comment and the "What's NOT done" bullet below describing it as a stub are
 now stale in that one respect; this section is the update.
 
 **Decision: option (a) — a privileged JS Unix-domain-socket client**, using
 `nsISocketTransportService.createUnixDomainTransport()`, NOT option (b) (a
-Rust/XPCOM wrapper crate around `geckoOS-echo`'s existing client). Both
+Rust/XPCOM wrapper crate around `pyxis-echo`'s existing client). Both
 options turned out to be real and buildable in this exact tree, but (a) wins
 decisively once actually checked against the real code, for the opposite
 reason the old comment guessed:
@@ -350,10 +350,10 @@ JSON encoding Echo's `Message{header,body}` shape verbatim, with
 `message_type` values in `SCREAMING_SNAKE_CASE` (`"METHOD_CALL"`,
 `"METHOD_RETURN"`, `"ERROR"`, `"HANDSHAKE"`, `"SIGNAL"` — from
 `message.rs`'s `#[serde(rename_all = "SCREAMING_SNAKE_CASE")]`), and
-`destination`/`interface` both set to `"org.geckoOS.<service>"` (matching
-`geckoOS-native-host.rs`'s existing `call_echo_service`, the closest real
+`destination`/`interface` both set to `"org.pyxis.<service>"` (matching
+`pyxis-native-host.rs`'s existing `call_echo_service`, the closest real
 Rust-client precedent for this same call shape). Socket path is
-`$XDG_RUNTIME_DIR/geckoOS/echo.sock`, falling back to `/tmp/geckoOS/echo.sock`
+`$XDG_RUNTIME_DIR/pyxis/echo.sock`, falling back to `/tmp/pyxis/echo.sock`
 — same convention as `echo/src/lib.rs`'s `get_socket_path`.
 
 **One real bug caught and fixed during implementation, not by inspection
@@ -377,7 +377,7 @@ this tree, so the write path did not need a similar fix.
 `gecko/patches/pyxis/toolkit/actors/PyxisBridgeParent.sys.mjs`). A single
 process-wide `EchoConnection` class owns the socket, multiplexes concurrent
 method calls by `message_id`/`reply_to` correlation (same correlation model
-`daemon.rs`'s `handle_connection` and `geckoOS-native-host.rs`'s
+`daemon.rs`'s `handle_connection` and `pyxis-native-host.rs`'s
 `echo_broker_loop` already use), and resolves/rejects a `_sendAndAwait`
 promise per call with a 25s timeout. `_handleCallService` (the existing
 capability-gate method) now calls through to `_echoRequest`, which just
@@ -577,7 +577,7 @@ it compiles; the C++ has never actually been through a compiler yet.
   REAL interfaces read directly from the pinned tree (not guessed) — see
   "Key findings" below for what changed versus the plan docs' generic
   sketches.
-- **`window.geckoOS` bridge scaffold**: `gecko/patches/pyxis/toolkit/actors/`
+- **`window.pyxis` bridge scaffold**: `gecko/patches/pyxis/toolkit/actors/`
   — `PyxisBridgeChild.sys.mjs`, `PyxisBridgeParent.sys.mjs`. Written as
   plain-JS `JSWindowActor` subclasses (the REAL mechanism, confirmed by
   reading `toolkit/actors/RemotePageChild.sys.mjs` and
@@ -593,7 +593,7 @@ it compiles; the C++ has never actually been through a compiler yet.
   `gecko/bin/gecko-shell.rs` is now a working dev CLI
   (`gecko-shell compose --app-id <id> [--entry <path>] [--exec-only]`).
   **This part is real and verified**: `cargo check --workspace` and
-  `cargo test -p geckoOS-gecko-integration --lib` both pass (6/6 tests,
+  `cargo test -p pyxis-gecko-integration --lib` both pass (6/6 tests,
   including 3 new ones); the CLI was run end-to-end and produces a correct
   composed command.
 
@@ -766,7 +766,7 @@ fits right now" below for what this does), then run it:
 
 ```
 cd /home/andrew/geckos/geckos
-cargo run -p geckoOS-gecko-integration --bin gecko-shell -- \
+cargo run -p pyxis-gecko-integration --bin gecko-shell -- \
     compose --app-id testapp --entry index.html --exec-only
 ```
 
@@ -790,7 +790,7 @@ variant.
 
 ## Where the dev-CLI fits right now
 
-`cargo run -p geckoOS-gecko-integration --bin gecko-shell -- compose --app-id <id> --entry <file> [--exec-only]`
+`cargo run -p pyxis-gecko-integration --bin gecko-shell -- compose --app-id <id> --entry <file> [--exec-only]`
 composes and prints the exact env+argv a real Nova would eventually hand to
 `appHost.LaunchApp`. Useful today for sanity-checking the launch contract
 independent of whether `vela` exists yet — point
@@ -802,7 +802,7 @@ command to run it by hand under Evo.
 
 Once the Gecko build itself worked, the next ask was "wire it into the
 actual OS build so we can run a full test" — i.e. make `vela`
-part of `scripts/create-rootfs.sh`'s image and have `geckoOS-boot` launch
+part of `scripts/create-rootfs.sh`'s image and have `pyxis-boot` launch
 it for real, rather than testing only on the host desktop. Three real bugs
 surfaced doing this, none catchable without an actual boot:
 
@@ -817,7 +817,7 @@ surfaced doing this, none catchable without an actual boot:
    unstripped). Added a new `stage_pyxis_smoketest_app` stage installing
    the already-host-validated test app
    (`target/pyxis-test-app/webroot/index.html`), and rewired
-   `geckoOS-boot`'s `gecko` service entry (previously a no-op bare
+   `pyxis-boot`'s `gecko` service entry (previously a no-op bare
    `gecko-shell`, which only PRINTS a composed command and never spawns
    anything) to actually write a stand-in `/run/pyxis/nova/origins.map`
    and launch `vela` with the real `compose_launch` env-var
@@ -887,12 +887,12 @@ surfaced doing this, none catchable without an actual boot:
    `scripts/create-rootfs.sh`'s boot invocation, and `apps/browser/launch`'s
    forward-looking comment. `--app-entry` (a separate flag) does not
    collide and was left unchanged. Re-ran `cargo test -p
-   geckoOS-gecko-integration --lib` after the rename — all 6 tests pass.
+   pyxis-gecko-integration --lib` after the rename — all 6 tests pass.
 
-4. **`geckoOS-boot` launched `vela` as root, and Gecko refuses to
+4. **`pyxis-boot` launched `vela` as root, and Gecko refuses to
    run as root.** After the `--pyxis-app` rename, the next real boot
    failed with `Running Nightly as root in a regular user's session is
-   not supported` — `geckoOS-boot` itself runs as root (started by
+   not supported` — `pyxis-boot` itself runs as root (started by
    BusyBox init), so everything it `start_daemon`s, including
    `vela`, inherited that. `$XDG_RUNTIME_DIR=/run/user/1000` is
    (correctly) owned by `geckouser`, not root, which is exactly what
@@ -914,7 +914,7 @@ surfaced doing this, none catchable without an actual boot:
    display '/run/user/1000/wayland-0' ... No such file or directory`.
    Evo (`evo/src/main.rs`) does correctly read `$WAYLAND_DISPLAY` and
    default to `wayland-0` — confirmed by reading the source, ruling out a
-   naming mismatch — so this was pure timing: `geckoOS-boot` only put a
+   naming mismatch — so this was pure timing: `pyxis-boot` only put a
    fixed `sleep 1` after `start_daemon evo`, unlike the `wait_for_socket`
    check it already uses for echo's socket a few lines above. Evo's own
    init (DRM/GPU probing, seat enumeration) can take longer than a flat
@@ -952,7 +952,7 @@ surfaced doing this, none catchable without an actual boot:
    (`GL Renderer: virgl`), DRM output configured at 640x480, XWayland
    spawned. Everything worked. The one line that mattered:
    `Created new socket name=Some("wayland-1")`. Evo binds **wayland-1**,
-   but `geckoOS-boot` tells `vela` to connect to **wayland-0**.
+   but `pyxis-boot` tells `vela` to connect to **wayland-0**.
    Root cause is a real Evo bug: `evo/src/main.rs` reads
    `WAYLAND_DISPLAY` (defaulting to `wayland-0`), logs "Wayland socket:
    wayland-0", and sets it in its own env — but `evo/src/state.rs`'s
@@ -971,7 +971,7 @@ surfaced doing this, none catchable without an actual boot:
    which main.rs already set), with a fallback to `new_auto()` +
    re-syncing `WAYLAND_DISPLAY` to the actually-bound name if the desired
    name is somehow taken. This is a real source change to Evo (not the
-   boot script), so it required `cargo build --release -p geckoOS-evo`
+   boot script), so it required `cargo build --release -p pyxis-evo`
    (done, compiles clean) and a re-run of `stage_binaries` in
    create-rootfs.sh to pick up the new `target/release/evo`.
 
@@ -984,9 +984,9 @@ surfaced doing this, none catchable without an actual boot:
    umask). `vela` runs as **geckouser** (uid 1000) because Gecko
    refuses to run as root (fix #4) — and connecting to a Unix socket
    requires *write* permission on the socket file, which "other" doesn't
-   get from 0755. Fixed in `geckoOS-boot` by `chown 1000:1000` on the
+   get from 0755. Fixed in `pyxis-boot` by `chown 1000:1000` on the
    Wayland socket right after `wait_for_socket` confirms it exists (plus
-   Echo's socket + dir, so the `window.geckoOS` bridge can reach Echo on
+   Echo's socket + dir, so the `window.pyxis` bridge can reach Echo on
    the first `callService` without hitting the identical problem), and by
    setting `HOME=/home/geckouser` in vela's env (setpriv doesn't
    change HOME, so it would otherwise inherit root's `/root` and every
@@ -1140,14 +1140,14 @@ image file itself is untouched by killing QEMU; ext4 tolerates the abrupt
 stop fine for read-mostly log files).
 
 One console-visibility gotcha, not a bug: booting headlessly showed kernel
-dmesg over serial fine, but NONE of `geckoOS-boot`'s own `echo`/`[boot] ...`
+dmesg over serial fine, but NONE of `pyxis-boot`'s own `echo`/`[boot] ...`
 lines ever appeared, and a root shell prompt appeared almost immediately
 after the rootfs mounted. This is because `/etc/inittab`'s `::sysinit`,
 `::wait`, `::ctrlaltdel`, `::shutdown` entries have empty `id` fields, so
 BusyBox init binds their stdio to `/dev/console` (which resolves to the
 framebuffer console, tty0 -- invisible over serial/headless), while only
 the explicit `tty1`/`ttyS0` `respawn` entries are bound to those literal
-devices. The actual useful diagnostics were never in `geckoOS-boot`'s own
+devices. The actual useful diagnostics were never in `pyxis-boot`'s own
 echo output anyway -- they're in `/var/log/{evo,vela,...}.log`,
 written by each `start_daemon`'s own redirect, unaffected by this.
 
@@ -1163,7 +1163,7 @@ entirely.
 
 `nsXREDirProvider::GetUserDataDirectory` (toolkit/xre/nsXREDirProvider.cpp)
 resolves `$HOME` (works fine, `HOME=/home/geckouser` is set explicitly in
-`geckoOS-boot`), then calls `EnsureDirectoryExists()`, which does
+`pyxis-boot`), then calls `EnsureDirectoryExists()`, which does
 `aDirectory->Create(nsIFile::DIRECTORY_TYPE, 0700)` to create
 `$HOME/.mozilla`. `virt-ls -a <img> -m /dev/sda2 -l /home` showed
 `/home/geckouser` owned `0:0` (root) inside the *packaged disk image* --
@@ -1198,7 +1198,7 @@ called: appId=testapp entry=index.html`.
 **A second, related permission bug found the same way.** With the profile
 fixed, `vela.log` still showed `libEGL warning: failed to open
 /dev/dri/renderD128: Permission denied` followed by a Vulkan/ZINK failure
-and fallback to software rendering. `geckoOS-boot`'s `setpriv` invocation
+and fallback to software rendering. `pyxis-boot`'s `setpriv` invocation
 used `--clear-groups`, which (correctly, to avoid leaking root's original
 supplementary groups into the unprivileged process) drops ALL supplementary
 groups -- but that includes `video`/`render`, the groups that actually own

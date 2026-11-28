@@ -4,10 +4,10 @@ After=pyxis-shell.service
 
 [Service]
 Type=oneshot
-# rename: lane D (org.geckoOS.sound). Through echo's sound service, the one path every system sound takes. Never
+# Through echo's sound service, the one path every system sound takes. Never
 # fatal and never in the way of the boot.
 ExecStartPre=/usr/bin/sleep 3
-ExecStart=-/usr/bin/echo-cli call org.geckoOS.sound play --interface org.geckoOS.sound --args '{"name":"boot"}'
+ExecStart=-/usr/bin/echo-cli call org.pyxis.sound play --interface org.pyxis.sound --args '{"name":"boot"}'
 StandardOutput=append:/var/log/boot-sound.log
 StandardError=inherit
 
