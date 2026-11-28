@@ -1,0 +1,12 @@
+# Paths (globs, one per line) the brand lint skips. '*' also matches '/'.
+# Paths are relative to the linted repo root.
+docs/history/**
+docs/releases/**
+gecko/patches/**
+ALPHA_ROADMAP.md
+RELEASE*
+CHANGELOG*
+ROADMAP.md
+CLAUDE.md
+scripts/brand-lint.sh
+scripts/brand-lint.allow
