@@ -91,7 +91,7 @@ echo-cli call org.pyxis.evo RestoreWindow --interface org.pyxis.evo --args "{\"w
 sleep 2
 
 echo "=== a closed window is gone from the answer ==="
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'success|Error'
 sleep 5
 #!must CLOSED-GONE
 thumbs '{}' | awk '{ print $1 }' | sort > /tmp/t5.txt; wins | awk '{ print $1 }' | sort > /tmp/w5.txt; test "$(comm -23 /tmp/t5.txt /tmp/w5.txt | wc -l)" = 0 && echo CLOSED-GONE || echo "STALE-THUMBNAIL-FOR-GONE-WINDOW"

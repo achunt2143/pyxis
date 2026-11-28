@@ -80,9 +80,9 @@ else
 fi
 
 # --- Bloom and the apps (stage_bloom_app, _stage_pyxis_app) ----------------
-stage_app() {  # id name category display permissions-json-list [pkgdir] [dist]
-    local id="$1" name="$2" cat="$3" display="$4" perms="$5"
-    local pkg="${6:-$exp/packages/apps/$id}" src="${7:-${6:-$exp/packages/apps/$id}/dist}"
+stage_app() {  # id short name category display permissions-json-list
+    local id="$1" short="$2" name="$3" cat="$4" display="$5" perms="$6"
+    local pkg="$exp/packages/apps/$short" src="$exp/packages/apps/$short/dist"
     local dest="$out/$apps_dir/$id"
     if [ ! -d "$src" ]; then
         log "no $id build at $src (npm run build), skipping"
@@ -112,11 +112,11 @@ EOF
 # Bloom has no package manifest: its manifest is written here (verbatim from
 # create-rootfs.sh stage_bloom_app).
 if [ -d "$exp/dist" ]; then
-    mkdir -p "$out/$apps_dir/bloom/webroot"
-    rsync -a "$exp/dist/" "$out/$apps_dir/bloom/webroot/"
-    cat > "$out/$apps_dir/bloom/manifest.webapp" <<'EOF'
+    mkdir -p "$out/$apps_dir/org.pyxis.bloom/webroot"
+    rsync -a "$exp/dist/" "$out/$apps_dir/org.pyxis.bloom/webroot/"
+    cat > "$out/$apps_dir/org.pyxis.bloom/manifest.webapp" <<'EOF'
 {
-  "id": "bloom",
+  "id": "org.pyxis.bloom",
   "name": "Bloom",
   "version": "0.1.0",
   "type": "web",
@@ -144,14 +144,14 @@ EOF
 else
     log "no Bloom build at $exp/dist (npm run build in pyxis-experience)"
 fi
-stage_app terminal  Terminal         utilities maximized '"terminal"'
-stage_app browser   Vela             system    windowed  '"browser","network"'
-stage_app files     "File Manager"   system    windowed  '"filesystem:read","filesystem:write","filesystem:user","filesystem:system"'
-stage_app notes     Notes            pim       windowed  '"filesystem:read","filesystem:write"'
-stage_app contacts  Contacts         pim       windowed  '"filesystem:read","filesystem:write"'
-stage_app tasks     Tasks            pim       windowed  '"filesystem:read","filesystem:write"'
-stage_app settings  Settings         system    windowed  '"power","audio","network","settings:write"'
-stage_app installer "App Installer"  system    windowed  '"appManager:install","appManager:manage"'
+stage_app org.pyxis.terminal  terminal  Terminal        utilities maximized '"terminal"'
+stage_app org.pyxis.browser   browser   Vela            system    windowed  '"browser","network"'
+stage_app org.pyxis.files     files     Files           system    windowed  '"filesystem:read","filesystem:write","filesystem:user","filesystem:system"'
+stage_app org.pyxis.notes     notes     Notes           pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app org.pyxis.contacts  contacts  Contacts        pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app org.pyxis.tasks     tasks     Tasks           pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app org.pyxis.settings  settings  Settings        system    windowed  '"power","audio","network","settings:write"'
+stage_app org.pyxis.installer installer "App Installer" system    windowed  '"appManager:install","appManager:manage"'
 
 # --- system sounds (stage_system_sounds): opt-in -----------------------------
 # The files are webOS samples with unconfirmed licensing (CLAUDE.md): they are

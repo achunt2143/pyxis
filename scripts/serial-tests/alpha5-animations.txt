@@ -82,9 +82,9 @@ read SO0 CO0 SC0 CC0 A0 MODE0 <<< "$(st)"; echo "baseline: open $SO0/$CO0 close 
 test "$MODE0" = full && echo BASELINE-MODE-FULL || echo "BASELINE-MODE-$MODE0"
 
 echo "=== open: one animation for a launched app, none for the pre-window ==="
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 read SO1 CO1 SC1 CC1 A1 _ <<< "$(st)"; echo "after launch: open $SO1/$CO1 close $SC1/$CC1 active=$A1"
@@ -116,14 +116,14 @@ test "$A2" = 0 && echo IDLE-AFTER-CLOSE || echo "ACTIVE-$A2"
 #!must WINDOW-GONE
 test -z "$(wid files)" && echo WINDOW-GONE || echo WINDOW-STILL-LISTED
 # Make sure the app has really exited before the next launch.
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== off: the counters do not move ==="
 #!must OFF-OK
 echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"off"}' | grep -q '"mode": "off"' && echo OFF-OK || echo OFF-FAILED
 read SO3 CO3 SC3 CC3 A3 MODE3 <<< "$(st)"; echo "off: open $SO3/$CO3 close $SC3/$CC3 mode=$MODE3"
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 FID=$(wid files); echo "files window $FID"
 #!must FILES-MAPPED-OFF
@@ -133,24 +133,24 @@ sleep 4
 read SO4 CO4 SC4 CC4 A4 _ <<< "$(st)"; echo "after an off launch and close: open $SO4/$CO4 close $SC4/$CC4 active=$A4"
 #!must OFF-COUNTERS-STILL
 test "$SO4 $CO4 $SC4 $CC4 $A4" = "$SO3 $CO3 $SC3 $CC3 $A3" && echo OFF-COUNTERS-STILL || echo "OFF-COUNTERS-MOVED"
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== reduced: opacity only, still counted ==="
 #!must REDUCED-OK
 echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"reduced","scale":1}' | grep -q '"mode": "reduced"' && echo REDUCED-OK || echo REDUCED-FAILED
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 read SO5 CO5 _ _ A5 _ <<< "$(st)"; echo "reduced launch: open $SO5/$CO5 active=$A5"
 #!must REDUCED-OPEN-COUNTED
 test $((SO5 - SO4)) = 1 -a "$SO5" = "$CO5" -a "$A5" = 0 && echo REDUCED-OPEN-COUNTED || echo "REDUCED-OPEN-WRONG"
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== slow motion: look at a window part-way through opening and closing ==="
 echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"full","scale":60}' | grep -c '"scale": 60'
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 # The window maps about 15 s after the launch; the open then runs 15.6 s. The
 # shot goes right after the first sight of it: expo-out is most of the way
 # there within the first few percent of its time.
@@ -171,7 +171,7 @@ wait_active 20 && echo CLOSE-IN-FLIGHT || echo CLOSE-NEVER-STARTED
 sleep 6
 #!shot anim-close-late
 wait_idle 40
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 
 echo "=== geometry: maximize, unmaximize, a work-area change ==="
 # Bloom reports the work area through the bridge; on an older vela say it for
@@ -179,8 +179,8 @@ echo "=== geometry: maximize, unmaximize, a work-area change ==="
 read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || setwa 44 76
 read WT WB <<< "$(wa)"; MAXH=$((800 - WT - WB)); echo "work area: top=$WT bottom=$WB maximized height=$MAXH"
 setanim '{"mode":"full","scale":1}'
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 FID=$(wid files); echo "files window $FID"
@@ -188,7 +188,7 @@ FID=$(wid files); echo "files window $FID"
 winact UnmaximizeWindow $FID | grep -q 1
 sleep 3
 wait_idle 10
-read FX FY FW FH FID2 <<< "$(geom files)"; echo "floating: $FX,$FY ${FW}x$FH"
+read FX FY FW FH FID2 <<< "$(geom org.pyxis.files)"; echo "floating: $FX,$FY ${FW}x$FH"
 
 # --- maximize: exactly one transition, and it lands on the work area.
 read GS0 GC0 GA0 <<< "$(gst)"
@@ -201,7 +201,7 @@ read GS1 GC1 GA1 <<< "$(gst)"; echo "maximize: geometry $GS0/$GC0 -> $GS1/$GC1 a
 test $((GS1 - GS0)) = 1 && echo GEO-MAX-ONE || echo "GEO-MAX-COUNT-$((GS1 - GS0))"
 #!must GEO-MAX-BALANCED
 test "$GS1" = "$GC1" -a "$GA1" = 0 && echo GEO-MAX-BALANCED || echo "GEO-MAX-UNBALANCED $GS1/$GC1 active=$GA1"
-read AX AY AW AH _ <<< "$(geom files)"; echo "maximized: $AX,$AY ${AW}x$AH"
+read AX AY AW AH _ <<< "$(geom org.pyxis.files)"; echo "maximized: $AX,$AY ${AW}x$AH"
 #!must GEO-MAX-FRAME
 test "$AX,$AY ${AW}x$AH" = "0,$WT 1280x$MAXH" && echo GEO-MAX-FRAME || echo "GEO-WRONG-FRAME $AX,$AY ${AW}x$AH (want 0,$WT 1280x$MAXH)"
 #!shot geo-maximized
@@ -214,7 +214,7 @@ wait_idle 10
 read GS2 GC2 GA2 <<< "$(gst)"; echo "unmaximize: geometry $GS1/$GC1 -> $GS2/$GC2 active=$GA2"
 #!must GEO-UNMAX-ONE
 test $((GS2 - GS1)) = 1 -a "$GS2" = "$GC2" -a "$GA2" = 0 && echo GEO-UNMAX-ONE || echo "GEO-UNMAX-WRONG $GS2/$GC2 active=$GA2"
-read UX UY UW UH _ <<< "$(geom files)"; echo "unmaximized: $UX,$UY ${UW}x$UH"
+read UX UY UW UH _ <<< "$(geom org.pyxis.files)"; echo "unmaximized: $UX,$UY ${UW}x$UH"
 #!must GEO-UNMAX-FRAME
 test "$UX,$UY ${UW}x$UH" = "$FX,$FY ${FW}x$FH" && echo GEO-UNMAX-FRAME || echo "GEO-NOT-RESTORED $UX,$UY ${UW}x$UH (was $FX,$FY ${FW}x$FH)"
 
@@ -222,7 +222,7 @@ test "$UX,$UY ${UW}x$UH" = "$FX,$FY ${FW}x$FH" && echo GEO-UNMAX-FRAME || echo "
 SX=$((UX + UW / 2)); SY=$((UY + 12)); EX=$((SX - 30)); EY=$SY
 #!pointer drag $SX $SY $EX $EY
 sleep 2
-read DX DY _ _ _ <<< "$(geom files)"
+read DX DY _ _ _ <<< "$(geom org.pyxis.files)"
 read GS3 GC3 GA3 <<< "$(gst)"
 #!must DRAG-NO-TRANSITION
 test "$DX" = $((UX - 30)) -a "$GS3" = "$GS2" && echo DRAG-NO-TRANSITION || echo "DRAG-ANIMATED-OR-FAILED x=$DX started=$GS3 (was $GS2)"
@@ -232,7 +232,7 @@ wait_idle 10
 winact UnmaximizeWindow $FID | grep -q 1
 sleep 3
 wait_idle 10
-read FX FY FW FH _ <<< "$(geom files)"; echo "floating again: $FX,$FY ${FW}x$FH"
+read FX FY FW FH _ <<< "$(geom org.pyxis.files)"; echo "floating again: $FX,$FY ${FW}x$FH"
 
 # --- a work-area change refits the maximized window with a transition.
 winact MaximizeWindow $FID | grep -q 1
@@ -244,7 +244,7 @@ setwa $NT $WB | grep -q 1
 sleep 3
 wait_idle 10
 read GS5 GC5 GA5 <<< "$(gst)"
-read RX RY RW RH _ <<< "$(geom files)"; echo "after the bar grew: $RX,$RY ${RW}x$RH geometry $GS4 -> $GS5"
+read RX RY RW RH _ <<< "$(geom org.pyxis.files)"; echo "after the bar grew: $RX,$RY ${RW}x$RH geometry $GS4 -> $GS5"
 #!must GEO-REFIT
 test $((GS5 - GS4)) -ge 1 -a "$GS5" = "$GC5" -a "$GA5" = 0 && echo GEO-REFIT || echo "GEO-REFIT-WRONG $GS4 -> $GS5 completed=$GC5 active=$GA5"
 #!must GEO-REFIT-FRAME
@@ -252,7 +252,7 @@ test "$RX,$RY ${RW}x$RH" = "0,$NT 1280x$((800 - NT - WB))" && echo GEO-REFIT-FRA
 setwa $WT $WB | grep -q 1
 sleep 3
 wait_idle 10
-read RX RY RW RH _ <<< "$(geom files)"
+read RX RY RW RH _ <<< "$(geom org.pyxis.files)"
 #!must GEO-REFIT-BACK
 test "$RX,$RY ${RW}x$RH" = "0,$WT 1280x$MAXH" && echo GEO-REFIT-BACK || echo "GEO-REFIT-NOT-BACK $RX,$RY ${RW}x$RH"
 winact UnmaximizeWindow $FID | grep -q 1
@@ -280,7 +280,7 @@ sleep 3
 read GO1 GOC1 GOA1 <<< "$(gst)"
 #!must GEO-OFF-INSTANT
 test "$GO1 $GOC1 $GOA1" = "$GO0 $GOC0 0" && echo GEO-OFF-INSTANT || echo "GEO-OFF-ANIMATED $GO0/$GOC0 -> $GO1/$GOC1 active=$GOA1"
-read OX OY OW OH _ <<< "$(geom files)"
+read OX OY OW OH _ <<< "$(geom org.pyxis.files)"
 #!must GEO-OFF-FRAME
 test "$OX,$OY ${OW}x$OH" = "$FX,$FY ${FW}x$FH" && echo GEO-OFF-FRAME || echo "GEO-OFF-WRONG-FRAME $OX,$OY ${OW}x$OH"
 
@@ -308,7 +308,7 @@ wait_idle 60
 read GMS GMC GMA <<< "$(gst)"
 #!must GEO-INTERRUPT-BALANCED
 test "$GMS" = "$GMC" -a "$GMA" = 0 && echo GEO-INTERRUPT-BALANCED || echo "GEO-INTERRUPT-UNBALANCED $GMS/$GMC active=$GMA"
-read IX IY IW IH _ <<< "$(geom files)"; echo "after the interrupt: $IX,$IY ${IW}x$IH"
+read IX IY IW IH _ <<< "$(geom org.pyxis.files)"; echo "after the interrupt: $IX,$IY ${IW}x$IH"
 #!must GEO-INTERRUPT-FRAME
 test "$IX,$IY ${IW}x$IH" = "$FX,$FY ${FW}x$FH" && echo GEO-INTERRUPT-FRAME || echo "GEO-INTERRUPT-WRONG-FRAME $IX,$IY ${IW}x$IH (want $FX,$FY ${FW}x$FH)"
 # One uninterrupted look at the end: maximize, caught late.
@@ -317,7 +317,7 @@ wait_geo 20
 sleep 14
 #!shot geo-max-late
 wait_idle 60
-read LX LY LW LH _ <<< "$(geom files)"
+read LX LY LW LH _ <<< "$(geom org.pyxis.files)"
 #!must GEO-MAX-LATE-FRAME
 test "$LX,$LY ${LW}x$LH" = "0,$WT 1280x$MAXH" && echo GEO-MAX-LATE-FRAME || echo "GEO-MAX-LATE-WRONG $LX,$LY ${LW}x$LH"
 # Frame rate while a transition is on screen.
@@ -339,7 +339,7 @@ sleep 3
 read GF1 GFC1 GFA1 <<< "$(gst)"; echo "after F11: geometry $GF0 -> $GF1 active=$GFA1"
 #!shot geo-fullscreen-mid
 wait_idle 60
-read FSX FSY FSW FSH _ <<< "$(geom files)"; echo "fullscreen frame: $FSX,$FSY ${FSW}x$FSH"
+read FSX FSY FSW FSH _ <<< "$(geom org.pyxis.files)"; echo "fullscreen frame: $FSX,$FSY ${FSW}x$FSH"
 #!must GEO-FULLSCREEN-FRAME
 test "$FSX,$FSY ${FSW}x$FSH" = "0,0 1280x800" && echo GEO-FULLSCREEN-FRAME || echo "GEO-FULLSCREEN-UNAVAILABLE-OR-WRONG $FSX,$FSY ${FSW}x$FSH"
 #!shot geo-fullscreen-late
@@ -350,7 +350,7 @@ wait_idle 60
 read GF2 GFC2 GFA2 <<< "$(gst)"
 #!must GEO-FULLSCREEN-BALANCED
 test $((GF2 - GF0)) = 2 -a "$GF2" = "$GFC2" -a "$GFA2" = 0 && echo GEO-FULLSCREEN-BALANCED || echo "GEO-FULLSCREEN-WRONG $GF0 -> $GF2 completed=$GFC2 active=$GFA2"
-read EXX EXY EXW EXH _ <<< "$(geom files)"
+read EXX EXY EXW EXH _ <<< "$(geom org.pyxis.files)"
 #!must GEO-FULLSCREEN-RESTORED
 test "$EXX,$EXY ${EXW}x$EXH" = "$FX,$FY ${FW}x$FH" && echo GEO-FULLSCREEN-RESTORED || echo "GEO-FULLSCREEN-NOT-RESTORED $EXX,$EXY ${EXW}x$EXH (want $FX,$FY ${FW}x$FH)"
 
@@ -377,7 +377,7 @@ wait_lp() { i=0; while [ $i -lt $3 ]; do if [ "$(lfr $1)" -gt "$2" ] && awk -v p
 setlumen_g() { echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
 setanim '{"mode":"full","scale":1}' | grep -q 1
 setlumen_g true | grep -q 1
-read GX GY GW GH _ <<< "$(geom files)"; echo "files at $GX,$GY ${GW}x$GH"
+read GX GY GW GH _ <<< "$(geom org.pyxis.files)"; echo "files at $GX,$GY ${GW}x$GH"
 G0=$(lfr glint)
 winact MaximizeWindow $FID | grep -q 1
 sleep 3
@@ -424,10 +424,10 @@ setlumen_g true | grep -q 1
 test "$(lfr glint)" = "$G4" && echo GLINT-NONE-REDUCED-OR-OFF || echo "GLINT-DRAWN-WHEN-IT-SHOULD-NOT $G4 -> $(lfr glint)"
 #!must GLINT-OFF-STILL-TRANSITIONS
 test $((GL1 - GL0)) = 2 -a "$GL1" = "$GLC1" -a "$GLA1" = 0 && echo GLINT-OFF-STILL-TRANSITIONS || echo "GLINT-OFF-GEOMETRY-WRONG $GL0 -> $GL1/$GLC1 active=$GLA1"
-read GX2 GY2 GW2 GH2 _ <<< "$(geom files)"
+read GX2 GY2 GW2 GH2 _ <<< "$(geom org.pyxis.files)"
 #!must GLINT-FRAME-UNCHANGED
 test "$GX2,$GY2 ${GW2}x$GH2" = "$GX,$GY ${GW}x$GH" && echo GLINT-FRAME-UNCHANGED || echo "GLINT-FRAME-MOVED $GX2,$GY2 ${GW2}x$GH2"
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 # How long Gecko took to paint each size Evo asked for: the time the old
 # picture is held before the spring starts.
@@ -444,10 +444,10 @@ wait_midle() { i=0; while [ $i -lt $1 ]; do read _ _ _ _ A <<< "$(mst)"; [ "$A" 
 echo "=== minimize and restore: a window springs into its dock icon and back ==="
 setanim '{"mode":"full","scale":1}' | grep -q 1
 #!must TARGETS-SET
-settargets '{"targets":[{"app_id":"files","x":600,"y":740,"w":48,"h":48},{"app_id":"notes","x":660,"y":740,"w":48,"h":48},{"app_id":"tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1 && echo TARGETS-SET || echo TARGETS-REFUSED
+settargets '{"targets":[{"app_id":"org.pyxis.files","x":600,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.notes","x":660,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1 && echo TARGETS-SET || echo TARGETS-REFUSED
 #!must BAD-TARGETS-REFUSED
 echo-cli call org.pyxis.evo SetMinimizeTargets --interface org.pyxis.evo --args '{"targets":"no"}' 2>&1 | grep -qi 'targets must be' && echo BAD-TARGETS-REFUSED || echo BAD-TARGETS-ACCEPTED
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 FID=$(wid files); echo "files window $FID"
@@ -575,13 +575,13 @@ winact RestoreWindow $FID | grep -q 1
 sleep 1
 setanim '{"mode":"full","scale":1}' | grep -q 1
 wait_midle 90
-settargets '{"targets":[{"app_id":"files","x":600,"y":740,"w":48,"h":48},{"app_id":"notes","x":660,"y":740,"w":48,"h":48},{"app_id":"tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1
+settargets '{"targets":[{"app_id":"org.pyxis.files","x":600,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.notes","x":660,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1
 
 echo "=== close mid-open: the snapshot starts from the pose the window had ==="
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 4
 setanim '{"mode":"full","scale":60}' | grep -q 1
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 #!must CLOSEMID-OPENING
 wait_active 80 && echo CLOSEMID-OPENING || echo CLOSEMID-NEVER-OPENED
 sleep 2
@@ -599,7 +599,7 @@ wait_idle 90
 read SO9 CO9 SC9 CC9 A9 _ <<< "$(st)"
 #!must CLOSEMID-BALANCED
 test "$SO9" = "$CO9" -a "$SC9" = "$CC9" -a "$A9" = 0 && echo CLOSEMID-BALANCED || echo "CLOSEMID-UNBALANCED open $SO9/$CO9 close $SC9/$CC9 active=$A9"
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== show desktop: Super+D, three apps, front-most first ==="
@@ -818,10 +818,10 @@ setanim '{"mode":"full","scale":1}' | grep -q 1
 setdepth true | grep -q 1 && echo DEPTH-ON || echo DEPTH-REFUSED
 read WT WB <<< "$(wa)"; [ "$WT" != 0 ] || setwa 44 76
 # One line per app: four launches and their waits outrun the harness's 60 s per command.
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/tasks/xulstore.json /var/lib/pyxis/profiles/tasks/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/settings/xulstore.json /var/lib/pyxis/profiles/settings/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profiles/org.pyxis.notes/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/org.pyxis.tasks/xulstore.json /var/lib/pyxis/profiles/org.pyxis.tasks/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/org.pyxis.settings/xulstore.json /var/lib/pyxis/profiles/org.pyxis.settings/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'; sleep 15
 sleep 3
 wait_idle 20
 for A in files notes tasks settings; do winact UnmaximizeWindow $(wid $A) | grep -q 1; done
@@ -836,16 +836,16 @@ NID=$(wid notes)
 winact FocusWindow $NID | grep -q 1
 sleep 3
 wait_idle 20
-read NX NY NW NH NID <<< "$(geom notes)"; echo "notes: $NX,$NY ${NW}x$NH"
+read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; echo "notes: $NX,$NY ${NW}x$NH"
 SX=$((NX + NW + 3)); SY=$((NY + NH + 3)); EX=$((SX - 420)); EY=$((SY - 280))
 #!pointer drag $SX $SY $EX $EY
 sleep 2
-read NX NY NW NH NID <<< "$(geom notes)"; echo "notes shrunk: $NX,$NY ${NW}x$NH"
+read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; echo "notes shrunk: $NX,$NY ${NW}x$NH"
 FOX=$((NX + 200)); FOY=$((NY + 120))
 TX=$((NX + NW / 2)); TY=$((NY + 12)); TX2=$((TX + 200)); TY2=$((TY + 120))
 #!pointer drag $TX $TY $TX2 $TY2
 sleep 2
-read NX NY NW NH NID <<< "$(geom notes)"; echo "notes moved: $NX,$NY ${NW}x$NH"
+read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; echo "notes moved: $NX,$NY ${NW}x$NH"
 FID=$(wid files)
 winact FocusWindow $NID | grep -q 1
 sleep 2
@@ -870,7 +870,7 @@ LX=$((NX + NW / 2)); LY=$((NY + 12))
 LX2=$((LX - 40)); LY2=$LY
 #!pointer move $LX2 $LY2
 sleep 1
-read MX MY MW MH _ <<< "$(geom notes)"; echo "held: $MX,$MY ${MW}x$MH (was $NX,$NY)"
+read MX MY MW MH _ <<< "$(geom org.pyxis.notes)"; echo "held: $MX,$MY ${MW}x$MH (was $NX,$NY)"
 #!shot depth-lift
 #!pointer up
 sleep 2
@@ -889,7 +889,7 @@ sleep 5
 setanim '{"mode":"full","scale":1}' | grep -q 1
 wait_idle 90
 sleep 2
-read BX BY BW BH _ <<< "$(geom notes)"; echo "maximized: $BX,$BY ${BW}x$BH"
+read BX BY BW BH _ <<< "$(geom org.pyxis.notes)"; echo "maximized: $BX,$BY ${BW}x$BH"
 #!shot depth-maximized
 #!shot depth-max-corner -g "$BX,$BY 130x130" -s 4
 setanim '{"mode":"full","scale":60}' | grep -q 1
@@ -904,7 +904,7 @@ sleep 2
 
 # --- the cost: frame rate and compositor CPU through an open animation with
 # four windows already up, depth on and off.
-cost() { setanim '{"mode":"full","scale":10}' | grep -q 1; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'sessionId|Error'; wait_active 120 || echo "COST-NEVER-OPENED"; C0=$(cpu); sleep 2.2; C1=$(cpu); F=$(fps); echo "COST $1: fps=$F evo cpu ticks over ~2.2 s of open animation: $((C1 - C0))"; wait_idle 40; echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'success|Error'; sleep 4; setanim '{"mode":"full","scale":1}' | grep -q 1; }
+cost() { setanim '{"mode":"full","scale":10}' | grep -q 1; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.contacts"}' | grep -E 'sessionId|Error'; wait_active 120 || echo "COST-NEVER-OPENED"; C0=$(cpu); sleep 2.2; C1=$(cpu); F=$(fps); echo "COST $1: fps=$F evo cpu ticks over ~2.2 s of open animation: $((C1 - C0))"; wait_idle 40; echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.contacts"}' | grep -E 'success|Error'; sleep 4; setanim '{"mode":"full","scale":1}' | grep -q 1; }
 cost depth-on
 setdepth false | grep -q 1
 sleep 1
@@ -989,14 +989,14 @@ settargets_d() { echo-cli call org.pyxis.evo SetMinimizeTargets --interface org.
 echo-cli watch --help >/dev/null 2>&1 && echo ECHO-CLI-WATCH || echo "ECHO-CLI-OLD (push target/release/echo-cli:/usr/bin/echo-cli)"
 setanim '{"mode":"full","scale":1}' | grep -q 1
 dl_setlumen true | grep -q 1
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_midle_d 20
 DFID=$(wid files); echo "files window $DFID"
 winact UnmaximizeWindow $DFID | grep -q 1
 sleep 3
-read DX DY DW DH _ <<< "$(geom files)"; echo "window: $DX,$DY ${DW}x$DH"
+read DX DY DW DH _ <<< "$(geom org.pyxis.files)"; echo "window: $DX,$DY ${DW}x$DH"
 DBX=$((DX + DW / 2 - 24))
 settargets_d "{\"targets\":[{\"app_id\":\"files\",\"x\":$DBX,\"y\":740,\"w\":48,\"h\":48,\"accent\":\"#2e9e6b\"}]}" | grep -q 1
 
@@ -1011,7 +1011,7 @@ sleep 3
 wait_midle_d 20
 cat /tmp/landed.txt
 #!must LANDED-LAND-SEEN
-grep -q "\"phase\":\"land\"" /tmp/landed.txt && grep -q "\"window_id\":$DFID" /tmp/landed.txt && grep -q '"app_id":"files"' /tmp/landed.txt && echo LANDED-LAND-SEEN || echo LANDED-LAND-MISSING
+grep -q "\"phase\":\"land\"" /tmp/landed.txt && grep -q "\"window_id\":$DFID" /tmp/landed.txt && grep -q '"app_id":"org.pyxis.files"' /tmp/landed.txt && echo LANDED-LAND-SEEN || echo LANDED-LAND-MISSING
 #!must LANDED-RISE-SEEN
 grep -q "\"phase\":\"rise\"" /tmp/landed.txt && echo LANDED-RISE-SEEN || echo LANDED-RISE-MISSING
 #!must LANDED-COUNTED
@@ -1052,7 +1052,7 @@ wait_dp 0.25 down 200
 wait_midle_d 60
 
 # --- an icon left of the window.
-settargets_d '{"targets":[{"app_id":"files","x":8,"y":740,"w":48,"h":48,"accent":"#2e9e6b"}]}' | grep -q 1
+settargets_d '{"targets":[{"app_id":"org.pyxis.files","x":8,"y":740,"w":48,"h":48,"accent":"#2e9e6b"}]}' | grep -q 1
 F0=$(dframes)
 winact MinimizeWindow $DFID | grep -q 1
 wait_dframes $F0 40
@@ -1116,14 +1116,14 @@ wait_midle_d 60
 # --- z-order: two windows minimizing at once keep their stack order. Notes
 # (in front) leaves first, Files (behind it) a moment later: Notes' orb must
 # stay above Files'.
-rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+rm -f /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profiles/org.pyxis.notes/sessionstore.jsonlz4
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_midle_d 20
 DNID=$(wid notes)
 winact UnmaximizeWindow $DNID | grep -q 1
 sleep 3
-settargets_d '{"targets":[{"app_id":"files","x":8,"y":740,"w":48,"h":48,"accent":"#2e9e6b"},{"app_id":"notes","x":1224,"y":740,"w":48,"h":48,"accent":"#e0a020"}]}' | grep -q 1
+settargets_d '{"targets":[{"app_id":"org.pyxis.files","x":8,"y":740,"w":48,"h":48,"accent":"#2e9e6b"},{"app_id":"org.pyxis.notes","x":1224,"y":740,"w":48,"h":48,"accent":"#e0a020"}]}' | grep -q 1
 winact FocusWindow $DNID | grep -q 1
 sleep 2
 winact MinimizeWindow $DNID | grep -q 1
@@ -1178,7 +1178,7 @@ test "$DMS3" = "$DMC3" -a "$DRS3" = "$DRC3" -a "$DMA3" = 0 && echo DROPLET-FINAL
 for A in tasks settings; do rm -f /var/lib/pyxis/profiles/$A/xulstore.json /var/lib/pyxis/profiles/$A/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 15; done
 sleep 3
 wait_midle_d 20
-settargets_d '{"targets":[{"app_id":"files","x":560,"y":740,"w":48,"h":48},{"app_id":"notes","x":620,"y":740,"w":48,"h":48},{"app_id":"tasks","x":680,"y":740,"w":48,"h":48},{"app_id":"settings","x":740,"y":740,"w":48,"h":48}]}' | grep -q 1
+settargets_d '{"targets":[{"app_id":"org.pyxis.files","x":560,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.notes","x":620,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.tasks","x":680,"y":740,"w":48,"h":48},{"app_id":"org.pyxis.settings","x":740,"y":740,"w":48,"h":48}]}' | grep -q 1
 setanim '{"mode":"full","scale":10}' | grep -q 1
 min_all_d() { for A in files notes tasks settings; do winact MinimizeWindow $(wid $A) | grep -q 1; done; }
 restore_all_d() { for A in files notes tasks settings; do winact RestoreWindow $(wid $A) | grep -q 1; done; }
@@ -1267,13 +1267,13 @@ wait_idle 60
 read SO1 CO1 SC1 CC1 A1 _ <<< "$(st)"; echo "after: close $SC1/$CC1 active=$A1"
 #!must EVAP-ONE-CLOSE-BALANCED
 test $((SC1 - SC0)) = 1 -a "$SC1" = "$CC1" -a "$A1" = 0 && echo EVAP-ONE-CLOSE-BALANCED || echo "EVAP-COUNTS close +$((SC1 - SC0)) $SC1/$CC1 active=$A1"
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- a close mid-open evaporates from the pose the open had.
 setanim '{"mode":"full","scale":60}' | grep -q 1
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 #!must EVAP-MIDOPEN-OPENING
 wait_active 80 && echo EVAP-MIDOPEN-OPENING || echo EVAP-MIDOPEN-NEVER-OPENED
 sleep 2
@@ -1286,7 +1286,7 @@ wait_ep 0.3 400
 #!shot evap-midopen
 setanim '{"mode":"full","scale":1}' | grep -q 1
 wait_idle 90
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- Lumen off: the plain close, no frame through Evaporate.
@@ -1304,7 +1304,7 @@ wait_idle 60
 #!must LUMEN-OFF-NOT-EVAPORATED
 test "$(eframes)" = "$E0" && echo LUMEN-OFF-NOT-EVAPORATED || echo "LUMEN-OFF-EVAPORATED $E0 -> $(eframes)"
 setlumen true | grep -q 1
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- reduced (a plain fade) and off (nothing) never evaporate.
@@ -1313,7 +1313,7 @@ E0=$(eframes)
 setanim '{"mode":"reduced","scale":1}' | grep -q 1
 evap_close files
 sleep 2
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 evap_open files
 setanim '{"mode":"off"}' | grep -q 1
@@ -1322,7 +1322,7 @@ sleep 2
 #!must REDUCED-OFF-NOT-EVAPORATED
 test "$(eframes)" = "$E0" && echo REDUCED-OFF-NOT-EVAPORATED || echo "REDUCED-OR-OFF-EVAPORATED $E0 -> $(eframes)"
 setanim '{"mode":"full","scale":1}' | grep -q 1
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- the cost: frame rate while three windows evaporate at once (scale 10:
@@ -1422,7 +1422,7 @@ F0=$(bframes)
 blaunch files
 #!must BLOOM-SLOW-DRAWN
 wait_bf $F0 150 && echo BLOOM-SLOW-DRAWN || echo BLOOM-SLOW-NOT-DRAWN
-echo "window: $(geom files)"
+echo "window: $(geom org.pyxis.files)"
 wait_bp 0.08 1200
 #!shot bloom-08
 echo "progress $(bprog)"
@@ -1438,7 +1438,7 @@ echo "progress $(bprog)"
 wait_idle 40
 # Close at full speed, so no slow evaporating ghost sits behind the next shot.
 setanim '{"mode":"full","scale":1}' | grep -q 1
-bclose files
+bclose org.pyxis.files
 wait_idle 10
 setanim '{"mode":"full","scale":60}' | grep -q 1
 # The blur off: the cheaper look.
@@ -1453,7 +1453,7 @@ wait_idle 40
 test "$(bblurred)" = "$B0" -a "$(bframes)" -gt "$F0" && echo BLOOM-NOBLUR-SHARP || echo "BLOOM-NOBLUR-WRONG blurred $B0 -> $(bblurred) frames $F0 -> $(bframes)"
 setbloom '{"enabled":true,"bloom_blur":true}'
 setanim '{"mode":"full","scale":1}' | grep -q 1
-bclose files
+bclose org.pyxis.files
 wait_idle 10
 
 # --- reduced, off and Lumen off draw no Bloom; the open is still counted
@@ -1465,14 +1465,14 @@ wait_idle 10
 read SO1 CO1 _ _ A1 _ <<< "$(st)"
 #!must BLOOM-NONE-REDUCED
 test "$(bframes)" = "$F0" -a $((SO1 - SO0)) = 1 -a "$SO1" = "$CO1" && echo BLOOM-NONE-REDUCED || echo "BLOOM-REDUCED-WRONG frames $F0 -> $(bframes) open $SO0->$SO1/$CO1"
-bclose files
+bclose org.pyxis.files
 sleep 3
 setanim '{"mode":"off"}' | grep -q 1
 F0=$(bframes)
 bstart files
 #!must BLOOM-NONE-OFF
 test "$(bframes)" = "$F0" && echo BLOOM-NONE-OFF || echo "BLOOM-OFF-DRAWN $F0 -> $(bframes)"
-bclose files
+bclose org.pyxis.files
 sleep 3
 setanim '{"mode":"full","scale":1}' | grep -q 1
 setbloom '{"enabled":false}'
@@ -1483,7 +1483,7 @@ read SO1 CO1 _ _ A1 _ <<< "$(st)"
 #!must BLOOM-NONE-LUMEN-OFF
 test "$(bframes)" = "$F0" -a $((SO1 - SO0)) = 1 -a "$SO1" = "$CO1" -a "$A1" = 0 && echo BLOOM-NONE-LUMEN-OFF || echo "BLOOM-LUMEN-OFF-WRONG frames $F0 -> $(bframes) open $SO0->$SO1/$CO1 active=$A1 window=$(wid files) lumen=$(blstate | grep -o '"enabled":[a-z]*')"
 setbloom '{"enabled":true,"bloom_blur":true}'
-bclose files
+bclose org.pyxis.files
 sleep 3
 
 # --- the cost: three apps opening back to back at scale 5 (2.1 s each), fps

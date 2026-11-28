@@ -76,15 +76,15 @@ WRONG1='definitely-not-it-1'
 echo "=== a password, and Files open ==="
 #!must "ok": true
 echo-cli call org.pyxis.accounts setPassword --interface org.pyxis.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 20
 #!must FILES-UP
-test -n "$(geom files)" && echo FILES-UP || echo FILES-NOT-UP
-read FX FY FW FH FID <<< "$(geom files)"; echo "files $FID $FX,$FY ${FW}x$FH"
+test -n "$(geom org.pyxis.files)" && echo FILES-UP || echo FILES-NOT-UP
+read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; echo "files $FID $FX,$FY ${FW}x$FH"
 evo UnmaximizeWindow "{\"window_id\":$FID}" | grep -c success; sleep 3
-read FX FY FW FH FID <<< "$(geom files)"; echo "files $FID $FX,$FY ${FW}x$FH"
+read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; echo "files $FID $FX,$FY ${FW}x$FH"
 FCX=$((FX + FW / 2)); FCY=$((FY + FH / 2)); echo "files centre $FCX,$FCY"
 evo FocusWindow "{\"window_id\":$FID}" | grep -c success; sleep 1
 #!must STATE-SHAPE
@@ -150,7 +150,7 @@ evo GetSwitcherState | tr -d ' \n' | grep -q '"active":false' && echo NO-SWITCHE
 #!key meta_l q
 sleep 1
 #!must FILES-SURVIVED-THE-SHORTCUTS
-test -n "$(geom files)" && test "$(lf locked)" = true && echo FILES-SURVIVED-THE-SHORTCUTS || echo "SHORTCUT-EFFECT $(lst)"
+test -n "$(geom org.pyxis.files)" && test "$(lf locked)" = true && echo FILES-SURVIVED-THE-SHORTCUTS || echo "SHORTCUT-EFFECT $(lst)"
 # A VT switch key: Evo must still be here and still locked afterwards.
 #!key ctrl alt f2
 sleep 2
@@ -244,7 +244,7 @@ test "$(lf clear)" = false && echo CLEAR-DONE || echo "CLEAR-STILL=$(lst)"
 A=$(evo GetAnimationState | tr -d ' \n'); echo "$A" | grep -q '"active":0' && echo COUNTERS-BALANCED || echo "ACTIVE=$A"
 echo "veil: $(astat veil) clear: $(astat clear)"
 #!must FILES-BACK
-test -n "$(geom files)" && echo FILES-BACK || echo FILES-GONE
+test -n "$(geom org.pyxis.files)" && echo FILES-BACK || echo FILES-GONE
 #!must KEYBOARD-HANDED-BACK
 test "$(focused files)" = true && echo KEYBOARD-HANDED-BACK || echo "FOCUS: files=$(focused files)"
 #!must THUMBNAILS-BACK

@@ -1819,7 +1819,7 @@ stage_bloom_app() {
     # settings:write, windows:manage and filesystem:apps are privileged:
     # Nova grants them only because `bloom` is on its PRIVILEGED_APP_IDS.
     local src="${PROJECT_ROOT}/../pyxis-experience/dist"
-    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/bloom"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/org.pyxis.bloom"
 
     if [[ ! -d "$src" ]]; then
         log_info "No Bloom build at ${src} -- run 'npm run build' in pyxis-experience/ first, skipping"
@@ -1830,7 +1830,7 @@ stage_bloom_app() {
     sudo rsync -a --delete "${src}/" "${app_dir}/webroot/"
     write_rootfs_file "${app_dir}/manifest.webapp" <<'EOF'
 {
-  "id": "bloom",
+  "id": "org.pyxis.bloom",
   "name": "Bloom",
   "version": "0.1.0",
   "type": "web",
@@ -1884,7 +1884,7 @@ stage_terminal_app() {
     # chrome itself gets debugged; this is a boot-target swap, not a
     # removal.
     local src="${PROJECT_ROOT}/../pyxis-experience/packages/apps/terminal/dist"
-    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/terminal"
+    local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/org.pyxis.terminal"
 
     if [[ ! -d "$src" ]]; then
         log_info "No terminal build at ${src} -- run 'npm run build' in pyxis-experience/packages/apps/terminal first, skipping"
@@ -1903,7 +1903,7 @@ stage_terminal_app() {
     else
         write_rootfs_file "${app_dir}/manifest.webapp" <<'EOF'
 {
-  "id": "terminal",
+  "id": "org.pyxis.terminal",
   "name": "Terminal",
   "version": "0.1.0",
   "type": "web",
@@ -1915,24 +1915,24 @@ stage_terminal_app() {
 }
 EOF
     fi
-    log_success "Standalone Terminal app (app-id 'terminal') installed at ${app_dir}"
+    log_success "Standalone Terminal app (app-id 'org.pyxis.terminal') installed at ${app_dir}"
 }
 
 # Shared body for the six remaining pyxis-experience apps (browser, files,
 # notes, contacts, tasks, settings) -- each is its own independent
-# npm-workspace package (pyxis-experience/packages/apps/<id>/) that builds a
+# npm-workspace package (pyxis-experience/packages/apps/<short>/) that builds a
 # plain index.html + dist/, same shape stage_terminal_app already stages.
-# One tiny wrapper per app (below) just supplies id/name/category/
+# One tiny wrapper per app (below) just supplies id/short/name/category/
 # permissions/display and calls this with them, rather than repeating the
 # rsync/manifest boilerplate six times.
 _stage_pyxis_app() {
-    local id="$1" name="$2" category="$3" permissions="$4" display="$5"
-    local pkg="${PROJECT_ROOT}/../pyxis-experience/packages/apps/${id}"
+    local id="$1" short="$2" name="$3" category="$4" permissions="$5" display="$6"
+    local pkg="${PROJECT_ROOT}/../pyxis-experience/packages/apps/${short}"
     local src="${pkg}/dist"
     local app_dir="${ROOTFS_DIR}/usr/share/pyxis/apps/${id}"
 
     if [[ ! -d "$src" ]]; then
-        log_info "No ${id} build at ${src} -- run 'npm run build' in pyxis-experience/packages/apps/${id} first, skipping"
+        log_info "No ${short} build at ${src} -- run 'npm run build' in pyxis-experience/packages/apps/${short} first, skipping"
         return
     fi
 
@@ -1968,7 +1968,7 @@ stage_browser_app() {
     log_section "Stage 8e: standalone Browser app"
     # Reads the connection state (network) and opens pages in a separate
     # vela window through nova.OpenExternalBrowser (browser).
-    _stage_pyxis_app "browser" "Vela" "system" '"browser","network"' "windowed"
+    _stage_pyxis_app "org.pyxis.browser" "browser" "Vela" "system" '"browser","network"' "windowed"
 }
 
 stage_files_app() {
@@ -1977,8 +1977,8 @@ stage_files_app() {
     # plus new folder, rename and delete, which need filesystem:write. Its
     # calls reach the user's home (filesystem:user) and, read-only, the rest
     # of the root filesystem (filesystem:system), not just its own data; both
-    # are privileged, and `files` is on Nova's PRIVILEGED_APP_IDS.
-    _stage_pyxis_app "files" "File Manager" "system" \
+    # are privileged, and `org.pyxis.files` is on Nova's PRIVILEGED_APP_IDS.
+    _stage_pyxis_app "org.pyxis.files" "files" "Files" "system" \
         '"filesystem:read","filesystem:write","filesystem:user","filesystem:system"' "windowed"
 }
 
@@ -1986,29 +1986,29 @@ stage_notes_app() {
     log_section "Stage 8g: standalone Notes app"
     # Persists JSON docs through org.pyxis.filesystem (see
     # @pyxis/app-sdk's appStorage.ts).
-    _stage_pyxis_app "notes" "Notes" "pim" \
+    _stage_pyxis_app "org.pyxis.notes" "notes" "Notes" "pim" \
         '"filesystem:read","filesystem:write"' "windowed"
 }
 
 stage_contacts_app() {
     log_section "Stage 8h: standalone Contacts app"
-    _stage_pyxis_app "contacts" "Contacts" "pim" \
+    _stage_pyxis_app "org.pyxis.contacts" "contacts" "Contacts" "pim" \
         '"filesystem:read","filesystem:write"' "windowed"
 }
 
 stage_tasks_app() {
     log_section "Stage 8i: standalone Tasks app"
-    _stage_pyxis_app "tasks" "Tasks" "pim" \
+    _stage_pyxis_app "org.pyxis.tasks" "tasks" "Tasks" "pim" \
         '"filesystem:read","filesystem:write"' "windowed"
 }
 
 stage_settings_app() {
     log_section "Stage 8j: standalone Settings app"
     # Writes theme/wallpaper through org.pyxis.settings (settings:write,
-    # privileged: `settings` is on Nova's PRIVILEGED_APP_IDS), and has the
+    # privileged: `org.pyxis.settings` is on Nova's PRIVILEGED_APP_IDS), and has the
     # Sound page (audio), the network status (network) and sleep/reboot/
     # shutdown (power).
-    _stage_pyxis_app "settings" "Settings" "system" \
+    _stage_pyxis_app "org.pyxis.settings" "settings" "Settings" "system" \
         '"power","audio","network","settings:write"' "windowed"
 }
 
@@ -2017,7 +2017,7 @@ stage_installer_app() {
     # Drives org.pyxis.installer (opkg .ipk install/remove), which then
     # refreshes Nova's registry. appManager:* are the two KNOWN_CAPABILITIES
     # entries covering install/manage rights.
-    _stage_pyxis_app "installer" "App Installer" "system" \
+    _stage_pyxis_app "org.pyxis.installer" "installer" "App Installer" "system" \
         '"appManager:install","appManager:manage"' "windowed"
 
     # Drop directory the installer scans first (see installer.rs's

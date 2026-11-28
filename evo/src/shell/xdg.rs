@@ -47,12 +47,12 @@ use super::{
 /// output size + chromeless, but composited under app windows) instead of the
 /// exclusive single-surface scanout an ordinary fullscreen app gets, and in
 /// `ack_configure` to *initiate* that fullscreen from the compositor side.
-pub(crate) const SHELL_APP_ID: &str = "bloom";
+pub(crate) const SHELL_APP_ID: &str = "org.pyxis.bloom";
 
 /// app_id of Bloom's overlay window, the transparent second shell window
 /// that holds what must be seen over apps (see `super::overlay`). vela stamps
 /// it `<shell app id>-overlay`.
-pub(crate) const OVERLAY_APP_ID: &str = "bloom-overlay";
+pub(crate) const OVERLAY_APP_ID: &str = "org.pyxis.bloom-overlay";
 
 /// Marker stored in a shell window's `user_data` once Evo has issued its
 /// one compositor-initiated fullscreen for it (see `ack_configure`), so the

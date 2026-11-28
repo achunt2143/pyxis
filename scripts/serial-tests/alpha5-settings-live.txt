@@ -40,12 +40,12 @@ waitset() { i=0; while [ $i -lt $(($3 * 2)) ]; do test "$(sget $1)" = "$2" && { 
 
 echo "=== Settings opens (first run: maximized) ==="
 sleep 15
-rm -f /var/lib/pyxis/profiles/settings/xulstore.json /var/lib/pyxis/profiles/settings/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.settings/xulstore.json /var/lib/pyxis/profiles/org.pyxis.settings/sessionstore.jsonlz4; echo first-run
 sset pyxis.wallpaper '"daylight"'; sset pyxis.theme '"light"'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'
 sleep 20
-read SX SY SW SH SID <<< "$(geom settings)"; CX=$SX; CY=$((SY + 32)); echo "settings: $SX,$SY ${SW}x$SH id=$SID content at $CX,$CY"
+read SX SY SW SH SID <<< "$(geom org.pyxis.settings)"; CX=$SX; CY=$((SY + 32)); echo "settings: $SX,$SY ${SW}x$SH id=$SID content at $CX,$CY"
 #!must SETTINGS-UP
 test -n "$SID" -a "$SW" = 1280 && echo SETTINGS-UP || echo "SETTINGS-NOT-MAXIMIZED $SX,$SY ${SW}x$SH"
 AX=$((CX + 131)); AY=$((CY + 147)); echo "appearance $AX,$AY"

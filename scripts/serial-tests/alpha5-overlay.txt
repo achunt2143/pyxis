@@ -36,7 +36,7 @@ echo "=== the overlay is up, and it is not a window anyone manages ==="
 #!must pyxis-overlay
 pgrep -a vela | grep -o -- '--pyxis-overlay [^ ]*' | head -1
 #!must bloom-overlay
-grep -a -o 'app_id=Some("bloom-overlay")' /var/log/evo.log | head -1
+grep -a -o 'app_id=Some("org.pyxis.bloom-overlay")' /var/log/evo.log | head -1
 #!must-not bloom-overlay
 echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep app_id
 #!must-not uniform
@@ -45,11 +45,11 @@ echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | 
 echo "=== an app, maximized, under a toast ==="
 # Only a first-run window opens maximized; an image used by hand remembers
 # the window Files was left at (see alpha5-resize.txt).
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
-read FX FY FW FH FID FFOC <<< "$(geom files)"; echo "files: $FX $FY ${FW}x$FH id=$FID"
+read FX FY FW FH FID FFOC <<< "$(geom org.pyxis.files)"; echo "files: $FX $FY ${FW}x$FH id=$FID"
 read WT WB <<< "$(wa)"
 #!must FITS
 test "$FW" = 1280 -a "$FH" = $((800 - WT - WB)) && echo FITS || echo "WRONG-SIZE ${FW}x${FH}"
@@ -63,14 +63,14 @@ toast_rects
 #!shot overlay-over-app
 
 echo "=== beside the toast, the click is the app's ==="
-read BX BY BW BH BID BFOC <<< "$(geom bloom)"; echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$BID}" | grep -c success
+read BX BY BW BH BID BFOC <<< "$(geom org.pyxis.bloom)"; echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$BID}" | grep -c success
 sleep 1
 #!must files-unfocused
-read FX FY FW FH FID FFOC <<< "$(geom files)"; [ "$FFOC" = false ] && echo files-unfocused || echo "files focused=$FFOC"
+read FX FY FW FH FID FFOC <<< "$(geom org.pyxis.files)"; [ "$FFOC" = false ] && echo files-unfocused || echo "files focused=$FFOC"
 #!pointer click 600 400
 sleep 2
 #!must files-focused
-read FX FY FW FH FID FFOC <<< "$(geom files)"; [ "$FFOC" = true ] && echo files-focused || echo "files focused=$FFOC"
+read FX FY FW FH FID FFOC <<< "$(geom org.pyxis.files)"; [ "$FFOC" = true ] && echo files-focused || echo "files focused=$FFOC"
 
 echo "=== the toast's X, over the app, dismisses it ==="
 #!must notifications=1
@@ -94,4 +94,4 @@ PX=$((TX + 60)); PY=$((TY + TH / 2)); echo "where the toast was: $PX,$PY"
 #!pointer click $PX $PY
 sleep 2
 #!must files-focused
-read FX FY FW FH FID FFOC <<< "$(geom files)"; [ "$FFOC" = true ] && echo files-focused || echo "files focused=$FFOC"
+read FX FY FW FH FID FFOC <<< "$(geom org.pyxis.files)"; [ "$FFOC" = true ] && echo files-focused || echo "files focused=$FFOC"

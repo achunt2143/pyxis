@@ -83,7 +83,7 @@ sleep 5
 winlist | grep -c '"app_id": "probe.claim"'
 #!must CLAIM-LISTED-AS-ITSELF
 winlist | grep -q '"app_id": "probe.claim"' && echo CLAIM-LISTED-AS-ITSELF || echo CLAIM-NOT-LISTED
-#!must-not "app_id": "bloom-overlay"
+#!must-not "app_id": "org.pyxis.bloom-overlay"
 winlist
 #!shot trust-claims
 sleep 10
@@ -92,11 +92,11 @@ asapp probe.claim2 pyxis-wlprobe toplevel bloom 10 > /dev/null 2>&1 &
 sleep 5
 #!must "appId": "probe.claim2"
 echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}'
-#!must-not "appId": "bloom"
+#!must-not "appId": "org.pyxis.bloom"
 echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}'
 # Claiming `bloom` did not make it the desktop: the real one still holds that id.
 #!must BLOOM-STILL-THE-DESKTOP
-test "$(winlist | grep -c '"app_id": "bloom"')" = 1 && echo BLOOM-STILL-THE-DESKTOP || echo BLOOM-COUNT-WRONG
+test "$(winlist | grep -c '"app_id": "org.pyxis.bloom"')" = 1 && echo BLOOM-STILL-THE-DESKTOP || echo BLOOM-COUNT-WRONG
 sleep 8
 
 echo "=== the control: the system claiming a shell role keeps it ==="
@@ -105,23 +105,23 @@ echo "=== the control: the system claiming a shell role keeps it ==="
 pyxis-wlprobe toplevel bloom-overlay 8 > /dev/null 2>&1 &
 sleep 5
 #!must TRUSTED-CLAIM-HIDDEN
-winlist | grep -c '"app_id": "bloom-overlay"' | grep -q '^0$' && echo TRUSTED-CLAIM-HIDDEN || echo TRUSTED-CLAIM-LISTED
+winlist | grep -c '"app_id": "org.pyxis.bloom-overlay"' | grep -q '^0$' && echo TRUSTED-CLAIM-HIDDEN || echo TRUSTED-CLAIM-LISTED
 sleep 5
 
 echo "=== a launched app is on its own socket, and it is tidied away ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 # Nova starts apps as root through pyxis-wlctx, whose sockets live under /run/pyxis/wl
 # (as do the asapp helper's).
 VPID=$(pgrep -f -- '--pyxis-app files' | tail -1); echo "vela pid=$VPID"
-#!must WAYLAND_DISPLAY=/run/pyxis/wl/files-
+#!must WAYLAND_DISPLAY=/run/pyxis/wl/org.pyxis.files-
 tr '\0' '\n' < /proc/$VPID/environ | grep WAYLAND_DISPLAY
 #!must SOCKET-MADE
 ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-MADE
-#!must "app_id": "files"
+#!must "app_id": "org.pyxis.files"
 winlist
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' > /dev/null
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' > /dev/null
 sleep 8
 #!must SOCKET-TIDIED
 ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-LEFT || echo SOCKET-TIDIED

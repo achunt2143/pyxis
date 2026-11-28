@@ -37,12 +37,12 @@ wvis() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --arg
 orects() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}'; }
 
 echo "=== two apps; the newer one (Notes) has the keyboard ==="
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profiles/org.pyxis.notes/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 15
 read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
 #!must NOTES-FOCUSED
@@ -79,7 +79,7 @@ test "$NF" = true && echo SHIFT-TAB || echo SHIFT-TAB-FAILED
 
 echo "=== a third app, and Alt+Tab's switcher ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must SWITCHER-IDLE
 test "$(sws active)" = false -a "$(sws shown)" = false && echo SWITCHER-IDLE || echo "SWITCHER-NOT-IDLE $(sw)"
@@ -252,4 +252,4 @@ sleep 5
 #!key meta_l q
 sleep 2
 #!must BLOOM-STILL-THERE
-echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"bloom"' && echo BLOOM-STILL-THERE || echo BLOOM-GONE
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"org.pyxis.bloom"' && echo BLOOM-STILL-THERE || echo BLOOM-GONE

@@ -13,21 +13,21 @@
 # failure names the app.
 
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"browser"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.browser"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.contacts"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"installer"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.installer"}' | grep -E 'sessionId|Error'
 
 # vela takes ~15s from spawn to first paint, so surfaces must be checked
 # after a real settle, not right after the last launch. An earlier version
@@ -56,10 +56,10 @@ echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --
 # socket client. It is the dock's restore path.
 #!must windowId
 #!must-not Error
-echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}'
+echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}'
 #!must windowId
 #!must-not Error
-echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"terminal"}'
+echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}'
 
 # ---------- minimize / restore, the rest of the dock path ----------
 # Mind the signatures: evo's MinimizeWindow/RestoreWindow take `window_id`,
@@ -67,8 +67,8 @@ echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"
 # to MinimizeWindow minimizes window 0, which is a silent no-op that still
 # answers {"success": true} (a known wart, see PROJECT_STATUS #10), so a
 # test written that way passes while testing nothing.
-WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
-SID=$(echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"sessionId": "[^"]*"' | cut -d'"' -f4); echo "SID=$SID"
+WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
+SID=$(echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"sessionId": "[^"]*"' | cut -d'"' -f4); echo "SID=$SID"
 #!must-not WID=$
 echo "WID=$WID"
 
@@ -84,7 +84,7 @@ echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --
 
 # Restore is what the dock click does: nova.Focus -> evo.FocusWindow.
 #!must windowId
-echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}'
+echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}'
 sleep 4
 #!must running
 echo-cli call org.pyxis.appHost GetAppState --interface org.pyxis.appHost --args "{\"sessionId\":\"$SID\"}"
@@ -102,7 +102,7 @@ echo-cli call org.pyxis.appHost GetAppState --interface org.pyxis.appHost --args
 #!must-not "success": true
 #!must-not Unknown error
 #!must window_id
-echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args '{"appId":"files"}'
+echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args '{"appId":"org.pyxis.files"}'
 #!must-not "success": true
 #!must-not Unknown error
 #!must must be a number
@@ -115,14 +115,14 @@ echo-cli call org.pyxis.evo RestoreWindow --interface org.pyxis.evo --args '{"wi
 echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args '{"window_id":99999}'
 
 # ---------- and they all close cleanly ----------
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"browser"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"installer"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.browser"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.contacts"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.installer"}' | grep -E 'sessionId|Error'
 sleep 8
 #!must "count": 0
 echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep count

@@ -531,6 +531,7 @@ mod tests {
         assert_eq!(strip_template("Report \u{2014} draft \u{2014} Pyxis Vela"), "Report \u{2014} draft");
         assert_eq!(strip_template("Report \u{2014} draft \u{2014} Vela"), "Report \u{2014} draft");
         assert_eq!(strip_template("pyxis://notes - Groceries \u{2014} Pyxis Vela"), "Groceries");
+        assert_eq!(strip_template("pyxis://org.pyxis.notes - Groceries \u{2014} Pyxis Vela"), "Groceries");
         assert_eq!(strip_template("pyxis://notes - Groceries \u{2014} Vela"), "Groceries");
     }
 

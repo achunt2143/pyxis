@@ -82,7 +82,7 @@ const VELA_BIN: &str = "/usr/lib/pyxis-gecko/vela";
 /// Vela's start page, its homepage and new tab: a static page the browser
 /// app ships (`packages/apps/browser/public/start/`), opened as a file so the
 /// ordinary browser window gives it no bridge.
-const BROWSER_START_URL: &str = "file:///usr/share/pyxis/apps/browser/webroot/start/index.html";
+const BROWSER_START_URL: &str = "file:///usr/share/pyxis/apps/org.pyxis.browser/webroot/start/index.html";
 
 /// The browser window's own prefs, after the shared set: open on the start
 /// page (the shared set's `browser.startup.page` 0 is a blank window), and
@@ -163,7 +163,7 @@ const PULSE_SERVER: &str = "unix:/run/pyxis/pulse/native";
 /// Apps the boot script starts as the shell's user. Nova never launches
 /// these, so it must not hand their state to the app user either. The boot
 /// script names its own boot app in `PYXIS_SHELL_APPS` for echo-daemon.
-const SHELL_APP_IDS: &[&str] = &["bloom", "bloom-overlay"];
+const SHELL_APP_IDS: &[&str] = &["org.pyxis.bloom", "org.pyxis.bloom-overlay"];
 
 /// Base UID and span for per-app UIDs (`10_000..60_000`). Each non-shell app
 /// gets its own uid, and a private gid of the same number, from the persisted
@@ -289,6 +289,7 @@ fn app_uid_in(path: &Path, shared: bool, app_id: &str) -> u32 {
 /// to allocate one for `bloom` here. A Nova launch of a shell app (not a path
 /// the image uses) runs as the shared app user, as before per-app uids.
 pub fn app_uid(app_id: &str) -> u32 {
+    let app_id = Nova::normalize_app_id(app_id);
     if is_shell_app(app_id) {
         return APP_UID;
     }
@@ -315,6 +316,7 @@ pub(crate) fn app_runtime_dir(app_id: &str) -> String {
 /// An app's `$HOME`: its own data dir when it has its own uid (the shared
 /// `/home/pyxisapp` is 1001's and must not be shared), else `APP_HOME`.
 pub(crate) fn app_home(app_id: &str) -> String {
+    let app_id = Nova::normalize_app_id(app_id);
     if app_uid(app_id) == APP_UID {
         APP_HOME.to_string()
     } else {
@@ -325,9 +327,15 @@ pub(crate) fn app_home(app_id: &str) -> String {
 /// Whether `app_id` is part of the shell, run by the boot script as
 /// geckouser. Its profile stays geckouser's.
 pub(crate) fn is_shell_app(app_id: &str) -> bool {
-    SHELL_APP_IDS.contains(&app_id)
+    let canonical = Nova::normalize_app_id(app_id);
+    SHELL_APP_IDS.contains(&canonical)
         || std::env::var("PYXIS_SHELL_APPS")
-            .map(|v| v.split(',').any(|id| id == app_id))
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .any(|id| Nova::normalize_app_id(id) == canonical)
+            })
             .unwrap_or(false)
 }
 
@@ -492,14 +500,20 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
 /// - `files` — the Files app, which browses the user's home
 ///   (`filesystem:user`) and, read-only, the whole root filesystem
 ///   (`filesystem:system`).
-pub const PRIVILEGED_APP_IDS: &[&str] = &["bloom", "installer", "settings", "terminal", "files"];
+pub const PRIVILEGED_APP_IDS: &[&str] = &[
+    "org.pyxis.bloom",
+    "org.pyxis.installer",
+    "org.pyxis.settings",
+    "org.pyxis.terminal",
+    "org.pyxis.files",
+];
 
 /// Whether `app_id` is on the platform trust list. This is necessary but not
 /// sufficient for a privileged grant — the app's tier must also permit it
 /// (see `AppTier::may_hold_privileged`), which is what stops a user-installed
 /// app from inheriting authority by claiming a trusted id.
 pub fn app_id_is_privileged(app_id: &str) -> bool {
-    PRIVILEGED_APP_IDS.contains(&app_id)
+    PRIVILEGED_APP_IDS.contains(&Nova::normalize_app_id(app_id))
 }
 
 /// Map a declared appinfo permission onto Nova's bridge-capability
@@ -1515,6 +1529,7 @@ impl Nova {
     /// Effective `permissions[]` for an app id (declared minus runtime revocations),
     /// or an empty vec if unknown — deny-by-default.
     pub fn declared_permissions(&self, app_id: &str) -> Vec<String> {
+        let app_id = Self::normalize_app_id(app_id.trim());
         self.registry
             .read()
             .ok()
@@ -1527,6 +1542,7 @@ impl Nova {
     }
 
     fn revoked_for(&self, app_id: &str) -> Vec<String> {
+        let app_id = Self::normalize_app_id(app_id);
         self.revoked
             .read()
             .ok()
@@ -1562,6 +1578,7 @@ impl Nova {
     }
 
     fn clear_revoked_for(&self, app_id: &str) {
+        let app_id = Self::normalize_app_id(app_id);
         let removed = self
             .revoked
             .write()
@@ -1578,7 +1595,8 @@ impl Nova {
             .registry
             .read()
             .map_err(|_| anyhow!("registry lock poisoned"))?;
-        if let Some(id) = app_id {
+        if let Some(raw_id) = app_id {
+            let id = Self::normalize_app_id(raw_id.trim());
             let entry = reg
                 .get(id)
                 .ok_or_else(|| anyhow!("app '{}' is not installed", id))?;
@@ -1617,6 +1635,7 @@ impl Nova {
     }
 
     pub fn set_permission(&self, app_id: &str, permission: &str, granted: bool) -> Result<Value> {
+        let app_id = Self::normalize_app_id(app_id.trim());
         let declared = {
             let reg = self
                 .registry
@@ -1861,19 +1880,28 @@ impl Nova {
     }
 
     /// Unified app-id used to track real vela browser sessions in AppHost
-    /// (matching the pinned `"browser"` dock entry, manifest, and profile) —
+    /// (matching the pinned `"org.pyxis.browser"` dock entry, manifest, and profile) —
     /// see `open_external_browser`.
-    const EXTERNAL_BROWSER_APP_ID: &str = "browser";
+    const EXTERNAL_BROWSER_APP_ID: &str = "org.pyxis.browser";
     const LEGACY_EXTERNAL_BROWSER_APP_ID: &str = "browser-window";
     const MAX_APP_ICON_BYTES: usize = 256 * 1024;
 
-    /// Canonicalize historical external-browser window class aliases onto
-    /// `EXTERNAL_BROWSER_APP_ID` (`"browser"`).
+    /// Canonicalize legacy bare built-in app IDs and `"browser-window"` onto
+    /// their `org.pyxis.<app>` canonical IDs.
     pub fn normalize_app_id(app_id: &str) -> &str {
         match app_id {
-            Self::EXTERNAL_BROWSER_APP_ID | Self::LEGACY_EXTERNAL_BROWSER_APP_ID => {
+            "bloom" => "org.pyxis.bloom",
+            "bloom-overlay" => "org.pyxis.bloom-overlay",
+            "terminal" => "org.pyxis.terminal",
+            "browser" | Self::LEGACY_EXTERNAL_BROWSER_APP_ID | Self::EXTERNAL_BROWSER_APP_ID => {
                 Self::EXTERNAL_BROWSER_APP_ID
             }
+            "files" => "org.pyxis.files",
+            "notes" => "org.pyxis.notes",
+            "contacts" => "org.pyxis.contacts",
+            "tasks" => "org.pyxis.tasks",
+            "settings" => "org.pyxis.settings",
+            "installer" => "org.pyxis.installer",
             other => other,
         }
     }
@@ -1887,11 +1915,7 @@ impl Nova {
     }
 
     fn session_matches_app(session_app_id: &str, normalized_app_id: &str) -> bool {
-        if normalized_app_id == Self::EXTERNAL_BROWSER_APP_ID {
-            Self::normalize_app_id(session_app_id) == Self::EXTERNAL_BROWSER_APP_ID
-        } else {
-            session_app_id == normalized_app_id
-        }
+        Self::normalize_app_id(session_app_id) == normalized_app_id
     }
 
     fn find_live_session_for(
@@ -3026,14 +3050,22 @@ mod tar_tests {
         assert_ne!(app_owner("com.test.app").0, GECKO_UID);
         assert_ne!(app_uid("com.test.app"), app_uid("browser-window"));
         // The shell's own state stays the shell's.
+        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
         assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
     }
 
     #[test]
     fn different_apps_get_distinct_uids_and_runtime_dirs() {
         let ids = [
-            "terminal", "browser", "files", "notes", "contacts", "tasks", "settings",
-            "installer", "com.pyxis.hello",
+            "org.pyxis.terminal",
+            "org.pyxis.browser",
+            "org.pyxis.files",
+            "org.pyxis.notes",
+            "org.pyxis.contacts",
+            "org.pyxis.tasks",
+            "org.pyxis.settings",
+            "org.pyxis.installer",
+            "com.pyxis.hello",
         ];
         let mut seen = std::collections::HashSet::new();
         for id in ids {
@@ -3098,9 +3130,11 @@ mod tar_tests {
     #[test]
     fn the_escape_hatch_and_the_shell_keep_their_users() {
         let path = uids_file("esc");
-        assert_eq!(app_uid_in(&path, true, "files"), APP_UID);
+        assert_eq!(app_uid_in(&path, true, "org.pyxis.files"), APP_UID);
         assert!(!path.exists(), "shared mode records nothing");
         assert_eq!(app_gid_of(APP_UID), APP_GID);
+        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
         assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
         assert_eq!(app_owner("bloom-overlay"), (GECKO_UID, GECKO_GID));
     }
@@ -3185,7 +3219,7 @@ mod tar_tests {
             let page = experience.join("packages/apps/browser/public/start/index.html");
             assert!(page.exists(), "{} missing", page.display());
         }
-        assert!(BROWSER_START_URL.ends_with("/browser/webroot/start/index.html"));
+        assert!(BROWSER_START_URL.ends_with("/org.pyxis.browser/webroot/start/index.html"));
     }
 
     #[test]
@@ -3394,10 +3428,11 @@ mod tar_tests {
 
     #[test]
     fn privileged_permissions_granted_to_trusted_id_at_root_tiers() {
+        assert!(app_id_is_privileged("org.pyxis.installer"));
         assert!(app_id_is_privileged("installer"));
         for tier in [AppTier::System] {
             assert_eq!(
-                appinfo_capabilities_for("installer", tier, &app_mgmt_declaration()),
+                appinfo_capabilities_for("org.pyxis.installer", tier, &app_mgmt_declaration()),
                 vec![
                     "filesystem:read",
                     "appManager:install",
@@ -3412,15 +3447,21 @@ mod tar_tests {
     #[test]
     fn in_image_apps_declaring_privileged_capabilities_are_trusted() {
         // Regression guard for the trust list itself. These apps are staged
-        // by scripts/create-rootfs.sh with privileged capabilities in their
-        // manifest.webapp permissions[]: bloom (the shell) and installer hold
-        // appManager:*, settings holds settings:write, terminal holds
-        // terminal, files holds filesystem:user and filesystem:system, and
-        // bloom holds filesystem:apps.
+        // with privileged capabilities in their manifest.webapp permissions[]:
+        // org.pyxis.bloom (the shell) and org.pyxis.installer hold appManager:*,
+        // org.pyxis.settings holds settings:write, org.pyxis.terminal holds
+        // terminal, org.pyxis.files holds filesystem:user and filesystem:system,
+        // and org.pyxis.bloom holds filesystem:apps.
         // An id missing from PRIVILEGED_APP_IDS would have its
         // capabilities silently stripped at load and the app would break on
         // device, which is a failure mode no other test would catch.
-        for id in ["bloom", "installer", "settings", "terminal", "files"] {
+        for id in [
+            "org.pyxis.bloom",
+            "org.pyxis.installer",
+            "org.pyxis.settings",
+            "org.pyxis.terminal",
+            "org.pyxis.files",
+        ] {
             assert!(
                 app_id_is_privileged(id),
                 "'{id}' declares a privileged capability in its staged manifest but \
@@ -3935,11 +3976,11 @@ mod tar_tests {
 
     #[test]
     fn opkg_tier_terminal_gets_no_privileged_capabilities() {
-        assert!(app_id_is_privileged("terminal"));
+        assert!(app_id_is_privileged("org.pyxis.terminal"));
         let declared: Vec<String> = vec!["terminal".to_string(), "audio".to_string()];
-        let caps = appinfo_capabilities_for("terminal", AppTier::Opkg, &declared);
+        let caps = appinfo_capabilities_for("org.pyxis.terminal", AppTier::Opkg, &declared);
         assert!(!caps.iter().any(|c| c == "terminal"), "{caps:?}");
-        let sys = appinfo_capabilities_for("terminal", AppTier::System, &declared);
+        let sys = appinfo_capabilities_for("org.pyxis.terminal", AppTier::System, &declared);
         assert!(sys.iter().any(|c| c == "terminal"), "{sys:?}");
     }
 
@@ -3958,10 +3999,10 @@ mod tar_tests {
         let nova = make_test_nova(dir.path().join("revoked.json"));
 
         for (id, name) in [
-            ("bloom", "Bloom Shell"),
-            ("bloom-overlay", "Bloom Overlay"),
-            ("notes", "Notes"),
-            ("browser", "Vela"),
+            ("org.pyxis.bloom", "Bloom Shell"),
+            ("org.pyxis.bloom-overlay", "Bloom Overlay"),
+            ("org.pyxis.notes", "Notes"),
+            ("org.pyxis.browser", "Vela"),
         ] {
             let mut entry = entry_with_icon(
                 &format!("/usr/share/pyxis/apps/{id}"),
@@ -3980,19 +4021,22 @@ mod tar_tests {
             .iter()
             .filter_map(|a| a["id"].as_str())
             .collect();
-        assert_eq!(ids, vec!["browser", "notes"]);
+        assert_eq!(ids, vec!["org.pyxis.browser", "org.pyxis.notes"]);
+        assert!(is_shell_app("org.pyxis.bloom"));
+        assert!(is_shell_app("org.pyxis.bloom-overlay"));
         assert!(is_shell_app("bloom"));
         assert!(is_shell_app("bloom-overlay"));
-        assert_eq!(app_owner("bloom-overlay"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("browser"), (app_uid("browser"), app_gid("browser")));
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.browser"), (app_uid("org.pyxis.browser"), app_gid("org.pyxis.browser")));
         // The shell's apps never take a uid from the table (Nova pre-composes
         // a launch for every app at reload, the shell's included).
-        assert_eq!(app_uid("bloom"), APP_UID);
+        assert_eq!(app_uid("org.pyxis.bloom"), APP_UID);
         let table = fs::read_to_string(uids_path()).unwrap_or_default();
-        assert!(!table.contains("\"bloom\""), "bloom in the uid table: {table}");
-        // Still reachable in registry for shell startup & queries.
-        assert!(nova.get_info("bloom").is_ok());
-        assert!(nova.get_info("bloom-overlay").is_ok());
+        assert!(!table.contains("\"org.pyxis.bloom\""), "org.pyxis.bloom in the uid table: {table}");
+        // Still reachable in registry for shell startup & queries (both canonical and legacy alias).
+        assert!(nova.get_info("org.pyxis.bloom").is_ok());
+        assert!(nova.get_info("org.pyxis.bloom-overlay").is_ok());
+        assert!(nova.get_info("notes").is_ok());
     }
 
     #[test]
@@ -4001,18 +4045,18 @@ mod tar_tests {
         let profiles = dir.path().join("profiles");
         let nova = make_test_nova(dir.path().join("revoked.json"));
 
-        assert_eq!(Nova::EXTERNAL_BROWSER_APP_ID, "browser");
+        assert_eq!(Nova::EXTERNAL_BROWSER_APP_ID, "org.pyxis.browser");
 
-        // Command composition writes user.js and sets PYXIS_WINDOW_CLASS="browser"
+        // Command composition writes user.js and sets PYXIS_WINDOW_CLASS="org.pyxis.browser"
         // without chromeless kiosk PYXIS_APP_ID or MOZ_NO_REMOTE.
         let (exec, args, env) = nova
             .compose_external_browser_command_at(&profiles, Some("https://example.org"))
             .unwrap();
         assert_eq!(exec, WLCTX_BIN);
-        assert_eq!(env.get("PYXIS_WINDOW_CLASS").map(String::as_str), Some("browser"));
+        assert_eq!(env.get("PYXIS_WINDOW_CLASS").map(String::as_str), Some("org.pyxis.browser"));
         assert!(!env.contains_key("PYXIS_APP_ID"));
         assert!(!env.contains_key("MOZ_NO_REMOTE"));
-        let expected_profile = profiles.join("browser").to_string_lossy().to_string();
+        let expected_profile = profiles.join("org.pyxis.browser").to_string_lossy().to_string();
         assert!(args.ends_with(&[
             "--".to_string(),
             VELA_BIN.to_string(),
@@ -4023,7 +4067,7 @@ mod tar_tests {
 
         // Simulate an already-running browser session with a bound window surface.
         let host = AppHost::new();
-        let existing = host.bind_surface("browser", 42, None, Some(std::process::id()));
+        let existing = host.bind_surface("org.pyxis.browser", 42, None, Some(std::process::id()));
         assert_eq!(host.list_running().len(), 1);
 
         // Calling with empty or about:blank reuses the live session without spawning.
@@ -4036,7 +4080,7 @@ mod tar_tests {
                 })
                 .unwrap();
             assert!(!spawned, "must not spawn for {empty_url:?} while live");
-            assert_eq!(res["appId"], "browser");
+            assert_eq!(res["appId"], "org.pyxis.browser");
             assert_eq!(res["sessionId"], existing.session_id);
             assert_eq!(res["windowId"], 42);
             assert_eq!(res["alreadyRunning"], true);
@@ -4044,7 +4088,7 @@ mod tar_tests {
         }
 
         // Calling with a real URL dispatches a transient remote command (without
-        // creating a second AppSession) and returns the same "browser" session.
+        // creating a second AppSession) and returns the same "org.pyxis.browser" session.
         let mut remote_calls: Vec<(PathBuf, Vec<String>, HashMap<String, String>)> = Vec::new();
         let res = nova
             .open_external_browser_inner(
@@ -4073,9 +4117,9 @@ mod tar_tests {
         ]));
         assert_eq!(
             remote_calls[0].2.get("PYXIS_WINDOW_CLASS").map(String::as_str),
-            Some("browser")
+            Some("org.pyxis.browser")
         );
-        assert_eq!(res["appId"], "browser");
+        assert_eq!(res["appId"], "org.pyxis.browser");
         assert_eq!(res["sessionId"], existing.session_id);
         assert_eq!(res["url"], "https://pyxis.example/docs");
         assert_eq!(res["alreadyRunning"], true);
@@ -4090,10 +4134,19 @@ mod tar_tests {
     }
 
     #[test]
-    fn normalize_app_id_maps_legacy_browser_window_to_browser() {
-        assert_eq!(Nova::normalize_app_id("browser"), "browser");
-        assert_eq!(Nova::normalize_app_id("browser-window"), "browser");
-        assert_eq!(Nova::normalize_app_id("files"), "files");
+    fn normalize_app_id_maps_legacy_builtins_to_reverse_dns() {
+        assert_eq!(Nova::normalize_app_id("bloom"), "org.pyxis.bloom");
+        assert_eq!(Nova::normalize_app_id("bloom-overlay"), "org.pyxis.bloom-overlay");
+        assert_eq!(Nova::normalize_app_id("terminal"), "org.pyxis.terminal");
+        assert_eq!(Nova::normalize_app_id("browser"), "org.pyxis.browser");
+        assert_eq!(Nova::normalize_app_id("browser-window"), "org.pyxis.browser");
+        assert_eq!(Nova::normalize_app_id("files"), "org.pyxis.files");
+        assert_eq!(Nova::normalize_app_id("notes"), "org.pyxis.notes");
+        assert_eq!(Nova::normalize_app_id("contacts"), "org.pyxis.contacts");
+        assert_eq!(Nova::normalize_app_id("tasks"), "org.pyxis.tasks");
+        assert_eq!(Nova::normalize_app_id("settings"), "org.pyxis.settings");
+        assert_eq!(Nova::normalize_app_id("installer"), "org.pyxis.installer");
+        assert_eq!(Nova::normalize_app_id("org.pyxis.files"), "org.pyxis.files");
         assert_eq!(Nova::normalize_app_id("com.example.app"), "com.example.app");
     }
 
@@ -4101,14 +4154,14 @@ mod tar_tests {
     fn find_live_session_for_matches_browser_alias_and_window_id() {
         let host = AppHost::new();
         let legacy = host.bind_surface("browser-window", 101, None, Some(std::process::id()));
-        let direct = host.bind_surface("browser", 202, None, Some(std::process::id()));
+        let direct = host.bind_surface("org.pyxis.browser", 202, None, Some(std::process::id()));
 
-        // Without windowId, canonical "browser" is preferred over "browser-window".
-        let found_default = Nova::find_live_session_for(&host, "browser", None).unwrap();
+        // Without windowId, canonical "org.pyxis.browser" is preferred over "browser-window".
+        let found_default = Nova::find_live_session_for(&host, "org.pyxis.browser", None).unwrap();
         assert_eq!(found_default.session_id, direct.session_id);
 
         // Specifying windowId selects the matching window's session across the alias.
-        let found_legacy = Nova::find_live_session_for(&host, "browser", Some(101)).unwrap();
+        let found_legacy = Nova::find_live_session_for(&host, "org.pyxis.browser", Some(101)).unwrap();
         assert_eq!(found_legacy.session_id, legacy.session_id);
 
         // Empty appId with explicit windowId resolves the owning live session.

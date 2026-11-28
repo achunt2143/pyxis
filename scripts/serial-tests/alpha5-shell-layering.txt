@@ -86,11 +86,11 @@ test "$WT" -ge 30 -a "$WB" -ge 60 && echo WORK-AREA-SET || echo "WORK-AREA-MISSI
 
 echo "=== a maximized app starts below the bar and ends above the dock ==="
 # Only a first-run window opens maximized (see alpha5-resize.txt).
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profiles/org.pyxis.notes/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
-read FX FY FW FH FID FFOC FVIS <<< "$(geom files)"; echo "files: $FX,$FY ${FW}x$FH id=$FID focused=$FFOC"
+read FX FY FW FH FID FFOC FVIS <<< "$(geom org.pyxis.files)"; echo "files: $FX,$FY ${FW}x$FH id=$FID focused=$FFOC"
 #!must BELOW-BAR
 test "$FY" = "$WT" && echo BELOW-BAR || echo "UNDER-BAR y=$FY (bar reserves $WT)"
 #!must ABOVE-DOCK
@@ -100,7 +100,7 @@ test "$FX" = 0 -a "$FW" = 1280 && echo FULL-WIDTH || echo "WRONG-WIDTH $FX ${FW}
 # Maximizing again (the SSD button) lands in the same place.
 winact MaximizeWindow $FID | grep -q 1
 sleep 3
-read FX FY FW FH FID FFOC FVIS <<< "$(geom files)"
+read FX FY FW FH FID FFOC FVIS <<< "$(geom org.pyxis.files)"
 #!must STILL-FITS
 test "$FY" = "$WT" -a $((FY + FH)) -eq $((800 - WB)) && echo STILL-FITS || echo "MOVED ${FX},${FY} ${FW}x${FH}"
 #!must-not uniform
@@ -113,7 +113,7 @@ echo "region: $(orects | tr '\n' ';')"
 #!must SEARCH-OPEN
 test "$(fullscreen_rects)" -ge 1 && echo SEARCH-OPEN || echo "SEARCH-NOT-OPEN (the click went to the app?)"
 # Opening it must not have minimized the app, or moved it.
-read AX AY AW AH AID AFOC AVIS <<< "$(geom files)"; echo "files: $AX,$AY ${AW}x$AH visible=$AVIS"
+read AX AY AW AH AID AFOC AVIS <<< "$(geom org.pyxis.files)"; echo "files: $AX,$AY ${AW}x$AH visible=$AVIS"
 #!must APP-STILL-UP
 test "$AVIS" = true -a "$AY" = "$WT" -a "$AH" = "$FH" && echo APP-STILL-UP || echo "APP-DISTURBED"
 # Bloom asks Evo for the keyboard while the box is open.
@@ -124,7 +124,7 @@ if [ "$(okbd)" != true ]; then evo SetOverlayFocus '{"focused":true}' | grep -c 
 #!must OVERLAY-HAS-KEYBOARD
 test "$(okbd)" = true && echo OVERLAY-HAS-KEYBOARD || echo OVERLAY-WITHOUT-KEYBOARD
 # The app lost the keyboard to the overlay.
-read AX AY AW AH AID AFOC AVIS <<< "$(geom files)"
+read AX AY AW AH AID AFOC AVIS <<< "$(geom org.pyxis.files)"
 #!must APP-UNFOCUSED
 test "$AFOC" = false && echo APP-UNFOCUSED || echo APP-STILL-FOCUSED
 
@@ -134,7 +134,7 @@ sleep 1
 #!shot layering-search
 #!key ret
 sleep 16
-read NX NY NW NH NID NFOC NVIS <<< "$(geom notes)"; echo "notes: $NX,$NY ${NW}x$NH id=$NID focused=$NFOC"
+read NX NY NW NH NID NFOC NVIS <<< "$(geom org.pyxis.notes)"; echo "notes: $NX,$NY ${NW}x$NH id=$NID focused=$NFOC"
 #!must TYPED-INTO-OVERLAY
 test -n "$NID" && echo TYPED-INTO-OVERLAY || echo "NOTHING-LAUNCHED (the keys went elsewhere)"
 # Launching closed the box: the region is the bar and dock again, and the
@@ -166,7 +166,7 @@ test "$(fullscreen_rects)" = 0 && echo DRAWER-CLOSED || echo DRAWER-STILL-OPEN
 # Bloom gives the keyboard back when its panel closes; with the old bridge
 # it cannot, so do it for it.
 if [ "$(okbd)" = true ]; then echo "BRIDGE-OLD-VELA: SetOverlayFocus(false) was refused; standing in"; evo SetOverlayFocus '{"focused":false}' | grep -c success; sleep 1; fi
-read X Y W H I NFOC V <<< "$(geom notes)"; read X Y W H I FFOC V <<< "$(geom files)"
+read X Y W H I NFOC V <<< "$(geom org.pyxis.notes)"; read X Y W H I FFOC V <<< "$(geom org.pyxis.files)"
 #!must KEYBOARD-RETURNED
 test "$(okbd)" = false -a "$NFOC" = true && echo KEYBOARD-RETURNED || echo "KEYBOARD-LOST overlay=$(okbd) notes=$NFOC files=$FFOC"
 
@@ -187,11 +187,11 @@ sleep 1
 test "$(fullscreen_rects)" = 0 && echo PANEL-CLOSED-BY-LOSS || echo "PANEL-STAYED-OPEN (needs the patched bridge to hear the signal)"
 
 echo "=== a window dragged up stops under the bar ==="
-read X Y W H FID F V <<< "$(geom files)"
+read X Y W H FID F V <<< "$(geom org.pyxis.files)"
 winact FocusWindow $FID | grep -q 1
 winact UnmaximizeWindow $FID | grep -q 1
 sleep 3
-read X Y W H FID F V <<< "$(geom files)"; echo "floating: $X,$Y ${W}x$H"
+read X Y W H FID F V <<< "$(geom org.pyxis.files)"; echo "floating: $X,$Y ${W}x$H"
 # Firefox restores at the size it chose for the whole screen (1152x752); Evo
 # fits the frame to the work area: shrunk, and all of it (resize band
 # included) between the bar and the dock, not just shifted down.
@@ -201,28 +201,28 @@ test "$X" -ge 0 -a "$Y" -ge "$WT" -a $((X + W)) -le 1280 -a $((Y + H)) -le $((80
 SX=$((X + W / 2)); SY=$((Y + 12)); echo "title bar $SX,$SY -> $SX,2"
 #!pointer drag $SX $SY $SX 2
 sleep 2
-read MX MY MW MH FID F V <<< "$(geom files)"; echo "dragged: $MX,$MY ${MW}x$MH"
+read MX MY MW MH FID F V <<< "$(geom org.pyxis.files)"; echo "dragged: $MX,$MY ${MW}x$MH"
 #!must CLAMPED-AT-BAR
 test "$MY" = "$WT" && echo CLAMPED-AT-BAR || echo "NOT-CLAMPED y=$MY (bar reserves $WT)"
 # And dragged to the bottom: it stops above the dock, whole.
 SX=$((MX + MW / 2)); SY=$((MY + 12)); echo "title bar $SX,$SY -> $SX,799"
 #!pointer drag $SX $SY $SX 799
 sleep 2
-read MX MY MW MH FID F V <<< "$(geom files)"; echo "dragged down: $MX,$MY ${MW}x$MH"
+read MX MY MW MH FID F V <<< "$(geom org.pyxis.files)"; echo "dragged down: $MX,$MY ${MW}x$MH"
 #!must CLAMPED-AT-DOCK
 test $((MY + MH)) -le $((800 - WB)) -a "$MY" -ge "$WT" && echo CLAMPED-AT-DOCK || echo "NOT-CLAMPED bottom=$((MY + MH)) (dock reserves $WB)"
 
 echo "=== a click below the bar still reaches the app ==="
-read BX BY BW BH BID BF BV <<< "$(geom bloom)"
+read BX BY BW BH BID BF BV <<< "$(geom org.pyxis.bloom)"
 winact FocusWindow $BID | grep -q 1
 sleep 1
 PX=$((MX + MW / 2)); PY=$((MY + MH / 2)); echo "click $PX,$PY"
 #!pointer click $PX $PY
 sleep 2
-read X Y W H I FFOC V <<< "$(geom files)"
+read X Y W H I FFOC V <<< "$(geom org.pyxis.files)"
 #!must APP-CLICKED
 test "$FFOC" = true && echo APP-CLICKED || echo "APP-NOT-FOCUSED (the overlay swallowed the click)"
 
 echo "=== clean up ==="
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'success|Error'

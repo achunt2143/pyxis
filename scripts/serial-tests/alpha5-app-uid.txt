@@ -71,7 +71,7 @@ stat -c %U:%G:%a /run/user/1000/wayland-0
 stat -c %a /run/user/1000
 # The apps are Nova's: bloom's profile stays geckouser's, an app's is the app user's.
 #!must 1000
-stat -c %u /var/lib/pyxis/profiles/bloom
+stat -c %u /var/lib/pyxis/profiles/org.pyxis.bloom
 
 echo "=== an app's uid can't dial the host socket; the shell's can ==="
 #!must SHELL-CAN-DIAL
@@ -81,9 +81,9 @@ as_app pyxis-wlprobe globals > /tmp/app-dial.out 2>&1; grep -q xdg_wm_base /tmp/
 #!must-not APP-DIALED-HOST
 head -c 200 /tmp/app-dial.out
 # It can't get at the shell's runtime dir beyond what it is meant to use, or at the shell's own state.
-BV=$(vela_of bloom); echo "bloom vela=$BV uid=$(uid_of $BV)"
+BV=$(vela_of org.pyxis.bloom); echo "bloom vela=$BV uid=$(uid_of $BV)"
 #!must SHELL-STATE-CLOSED
-as_app cat /proc/$BV/environ > /dev/null 2>&1; E=$?; as_app ls /var/lib/pyxis/profiles/bloom > /dev/null 2>&1; P=$?; as_app ls /run/user/1000 > /dev/null 2>&1; L=$?; [ $E != 0 ] && [ $P != 0 ] && [ $L != 0 ] && echo SHELL-STATE-CLOSED || echo "SHELL-STATE-OPEN environ=$E profile=$P list=$L"
+as_app cat /proc/$BV/environ > /dev/null 2>&1; E=$?; as_app ls /var/lib/pyxis/profiles/org.pyxis.bloom > /dev/null 2>&1; P=$?; as_app ls /run/user/1000 > /dev/null 2>&1; L=$?; [ $E != 0 ] && [ $P != 0 ] && [ $L != 0 ] && echo SHELL-STATE-CLOSED || echo "SHELL-STATE-OPEN environ=$E profile=$P list=$L"
 #!must APP-CAN-PULSE
 setpriv --reuid=1001 --regid=1001 --clear-groups env HOME=/home/pyxisapp XDG_RUNTIME_DIR=/run/user/1001 PULSE_SERVER=unix:/run/pyxis/pulse/native pactl info 2>&1 | grep -q "Server Name" && echo APP-CAN-PULSE || echo APP-NO-PULSE
 #!must ECHO-REACHABLE
@@ -111,12 +111,12 @@ pyxis-wlctx --app-id probe.root --host-socket /run/user/1000/wayland-0 -- id -u 
 pyxis-wlctx --app-id probe.closed --uid 1001 --gid 1001 --host-socket /run/user/1000/nonexistent -- sh -c 'echo RAN-ANYWAY' 2>&1
 
 echo "=== a Nova-launched app runs as pyxisapp, under the root helper, and renders ==="
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 20
-FV=$(vela_of files); WL=$(helper_of files)
-FU=$(app_uid files)
+FV=$(vela_of org.pyxis.files); WL=$(helper_of org.pyxis.files)
+FU=$(app_uid org.pyxis.files)
 echo "files uid=$FU vela=$FV (uid $(uid_of $FV)) helper=$WL (uid $(uid_of $WL)) vela's parent=$(ppid_of $FV)"
 #!must FILES-AS-ITS-OWN-UID
 [ -n "$FU" ] && [ "$FU" -ge 10000 ] && [ "$(uid_of $FV)" = "$FU" ] && echo FILES-AS-ITS-OWN-UID || echo "FILES-WRONG-USER $(uid_of $FV)"
@@ -127,7 +127,7 @@ echo "files uid=$FU vela=$FV (uid $(uid_of $FV)) helper=$WL (uid $(uid_of $WL)) 
 bad=0; n=0; for p in /proc/[0-9]*; do p=${p#/proc/}; [ "$(ppid_of $p)" = "$FV" ] || continue; n=$((n + 1)); [ "$(uid_of $p)" = "$FU" ] || bad=$((bad + 1)); done; [ "$(uid_of $FV)" = "$FU" ] && [ $bad = 0 ] && echo "ALL-APP-USER ($n child processes)" || echo "NOT-ALL-APP-USER $bad"
 # The app's profile is its own uid's.
 #!must FILES-PROFILE-OWNED
-[ "$(stat -c '%u %g' /var/lib/pyxis/profiles/files)" = "$FU $FU" ] && echo FILES-PROFILE-OWNED || echo "FILES-PROFILE-WRONG $(stat -c '%u %g' /var/lib/pyxis/profiles/files)"
+[ "$(stat -c '%u %g' /var/lib/pyxis/profiles/org.pyxis.files)" = "$FU $FU" ] && echo FILES-PROFILE-OWNED || echo "FILES-PROFILE-WRONG $(stat -c '%u %g' /var/lib/pyxis/profiles/org.pyxis.files)"
 
 echo "=== every app has its own uid, from the persisted table; its runtime dir and /tmp are private ==="
 #!must UIDS-TABLE-PRESENT
@@ -136,11 +136,11 @@ cat /var/lib/pyxis/uids.json
 #!must FILES-UID-FROM-10000
 [ -n "$FU" ] && [ "$FU" -ge 10000 ] && echo FILES-UID-FROM-10000 || echo "FILES-UID-LOW '$FU'"
 #!must SHELL-APPS-STAY-GECKOUSER
-[ -z "$(app_uid bloom)" ] && [ -z "$(app_uid bloom-overlay)" ] && echo SHELL-APPS-STAY-GECKOUSER || echo "SHELL-APP-IN-TABLE"
+[ -z "$(app_uid org.pyxis.bloom)" ] && [ -z "$(app_uid org.pyxis.bloom-overlay)" ] && echo SHELL-APPS-STAY-GECKOUSER || echo "SHELL-APP-IN-TABLE"
 #!must FILES-RUNTIME-DIR-PRIVATE
 [ "$(stat -c '%u:%a' /run/user/$FU 2>/dev/null)" = "$FU:700" ] && echo FILES-RUNTIME-DIR-PRIVATE || echo "FILES-RUNTIME-DIR-WRONG $(stat -c '%u:%a' /run/user/$FU 2>&1)"
 #!must FILES-HOME-IS-ITS-DATA-DIR
-tr '\0' '\n' < /proc/$FV/environ | grep -qx "HOME=/var/lib/pyxis/data/files" && echo FILES-HOME-IS-ITS-DATA-DIR || echo "FILES-HOME-WRONG $(tr '\0' '\n' < /proc/$FV/environ | grep '^HOME=')"
+tr '\0' '\n' < /proc/$FV/environ | grep -qx "HOME=/var/lib/pyxis/data/org.pyxis.files" && echo FILES-HOME-IS-ITS-DATA-DIR || echo "FILES-HOME-WRONG $(tr '\0' '\n' < /proc/$FV/environ | grep '^HOME=')"
 # A marker in the host's /tmp must not be visible from inside the app's mount namespace (a private tmpfs).
 echo host-marker > /tmp/pyxis-uid-tmp-marker
 #!must HOST-TMP-HIDDEN-FROM-APP
@@ -149,7 +149,7 @@ echo host-marker > /tmp/pyxis-uid-tmp-marker
 [ "$(readlink /proc/$FV/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ] && [ "$(stat -c %d /proc/$FV/root/tmp)" != "$(stat -c %d /tmp)" ] && echo APP-TMP-IS-ITS-OWN-MOUNT || echo APP-TMP-SHARED
 rm -f /tmp/pyxis-uid-tmp-marker
 # Evo sees a window, bound to the app (its identity is the context's app id).
-read FX FY FW FH FID <<< "$(geom files)"; echo "files window: $FX,$FY ${FW}x$FH id=$FID"
+read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; echo "files window: $FX,$FY ${FW}x$FH id=$FID"
 #!must WINDOW-UP
 [ -n "$FID" ] && [ "${FW:-0}" -gt 100 ] && echo WINDOW-UP || echo NO-WINDOW
 #!must-not uniform
@@ -165,17 +165,17 @@ for i in $(seq 1 15); do [ "$(app_procs $FU)" = 0 ] && break; sleep 1; done; ech
 [ "$(app_procs $FU)" = 0 ] && echo NO-APP-PROCESSES || ps | grep -v grep | grep -E "vela|wlctx" | head
 
 echo "=== SIGTERM to the helper reaches the app, and the helper's directory is removed ==="
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -c sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -c sessionId
 sleep 15
-FV=$(vela_of files); WL=$(helper_of files)
+FV=$(vela_of org.pyxis.files); WL=$(helper_of org.pyxis.files)
 #!must CONTEXT-DIR-OWNED
-D=$(ls -d /run/pyxis/wl/files-* 2>/dev/null | head -1); [ -n "$D" ] && [ "$(stat -c %u $D)" = "$FU" ] && [ "$(stat -c %u $D/wayland)" = "$FU" ] && [ "$(stat -c %a $D/wayland)" = 600 ] && echo CONTEXT-DIR-OWNED || echo "CONTEXT-DIR-WRONG $D"
+D=$(ls -d /run/pyxis/wl/org.pyxis.files-* 2>/dev/null | head -1); [ -n "$D" ] && [ "$(stat -c %u $D)" = "$FU" ] && [ "$(stat -c %u $D/wayland)" = "$FU" ] && [ "$(stat -c %a $D/wayland)" = 600 ] && echo CONTEXT-DIR-OWNED || echo "CONTEXT-DIR-WRONG $D"
 kill -TERM $WL
 for i in $(seq 1 20); do kill -0 $FV 2>/dev/null || break; sleep 1; done
 #!must APP-STOPPED-BY-TERM
 kill -0 $FV 2>/dev/null && echo APP-STILL-UP || echo APP-STOPPED-BY-TERM
 #!must CONTEXT-DIR-GONE
-ls -d /run/pyxis/wl/files-* > /dev/null 2>&1 && echo CONTEXT-DIR-LEFT || echo CONTEXT-DIR-GONE
+ls -d /run/pyxis/wl/org.pyxis.files-* > /dev/null 2>&1 && echo CONTEXT-DIR-LEFT || echo CONTEXT-DIR-GONE
 
 echo "=== hello-pyxis: sound, and its own data, as the app user ==="
 # Do Not Disturb keeps the app's launch notification's chime out of the recording.
@@ -206,7 +206,7 @@ cat /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt 2>&1
 [ "$(stat -c '%u:%a' /run/user/$HU 2>/dev/null)" = "$HU:700" ] && echo HELLO-RUNTIME-DIR-PRIVATE || echo "HELLO-RUNTIME-DIR-WRONG"
 # hello's uid can't list Files' data.
 #!must FILES-DATA-CLOSED-TO-HELLO
-setpriv --reuid=$HU --regid=$HU --clear-groups ls /var/lib/pyxis/data/files > /dev/null 2>&1 && echo FILES-DATA-OPEN-TO-HELLO || echo FILES-DATA-CLOSED-TO-HELLO
+setpriv --reuid=$HU --regid=$HU --clear-groups ls /var/lib/pyxis/data/org.pyxis.files > /dev/null 2>&1 && echo FILES-DATA-OPEN-TO-HELLO || echo FILES-DATA-CLOSED-TO-HELLO
 # Its data: written through the bridge and the filesystem service, as its own uid.
 #!must HELLO-DATA-OWNED 700
 echo "HELLO-DATA-OWNED $(stat -c '%u %g %a' /var/lib/pyxis/data/com.pyxis.hello | awk -v u=$HU '$1 == u && $2 == u { print $3 }')"

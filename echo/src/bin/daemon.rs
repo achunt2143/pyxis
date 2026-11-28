@@ -394,7 +394,7 @@ async fn handle_connection(
                             } else {
                                 services::AppHost::global().app_id_for_pid(p.pid)
                             }
-                            .or_else(|| (p.tier == pyxis_echo::security::Tier::Shell).then(|| "bloom".to_string()))
+                            .or_else(|| (p.tier == pyxis_echo::security::Tier::Shell).then(|| "org.pyxis.bloom".to_string()))
                         },
                         &old,
                     );
@@ -705,7 +705,7 @@ fn hold_decision(
         return Hold::None;
     };
     match tier {
-        Tier::Shell => Hold::Ask("bloom".to_string(), req),
+        Tier::Shell => Hold::Ask("org.pyxis.bloom".to_string(), req),
         _ => match resolved_app_id.map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => Hold::Ask(id.to_string(), req),
             None => Hold::Refuse,
@@ -3213,13 +3213,13 @@ mod hold_tests {
         let b = json!({"path": "/tmp/x.ipk"});
         match hold_decision(Tier::Shell, None, "org.pyxis.installer", "Install", &b) {
             Hold::Ask(id, req) => {
-                assert_eq!(id, "bloom");
+                assert_eq!(id, "org.pyxis.bloom");
                 assert_eq!(req.action, "package.install");
             }
             other => panic!("{other:?}"),
         }
-        match hold_decision(Tier::App, Some("settings"), "org.pyxis.installer", "Install", &b) {
-            Hold::Ask(id, _) => assert_eq!(id, "settings"),
+        match hold_decision(Tier::App, Some("org.pyxis.settings"), "org.pyxis.installer", "Install", &b) {
+            Hold::Ask(id, _) => assert_eq!(id, "org.pyxis.settings"),
             other => panic!("{other:?}"),
         }
     }

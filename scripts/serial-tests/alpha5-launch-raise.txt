@@ -17,12 +17,12 @@
 focused() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["focused"], v["window_id"]; exit } on = 0 }'; }
 
 echo "=== two apps; Files is not focused ==="
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 15
 read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
 # A new window is not necessarily focused, so only require that Files is not
@@ -33,8 +33,8 @@ test "$FF" = false && echo FILES-NOT-FOCUSED || echo FILES-FOCUSED
 
 echo "=== launching Files again raises its window ==="
 #!must "raised": true
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep raised
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": *[0-9]*'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep raised
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": *[0-9]*'
 sleep 2
 read FF FID2 <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID2; notes focused=$NF"
 #!must FILES-RAISED
@@ -42,9 +42,9 @@ test "$FF" = true -a "$NF" = false -a "$FID2" = "$FID" && echo FILES-RAISED || e
 #!shot raise-after
 
 echo "=== relaunch right after close spawns, instead of raising the dying instance ==="
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 #!must "raised": false
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep raised
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep raised
 sleep 15
 #!must NOTES-BACK
 read NF NID <<< "$(focused notes)"; test -n "$NID" && echo NOTES-BACK || echo NOTES-GONE

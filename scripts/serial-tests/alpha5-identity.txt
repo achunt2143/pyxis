@@ -79,17 +79,17 @@ sset pyxis.wallpaper.pinnedTime 1110 > /dev/null; sleep 4
 sset pyxis.wallpaper.pinnedTime 1050 > /dev/null; sset pyxis.wallpaper.motion '"flow"' > /dev/null; echo golden-evening
 
 echo "=== two floating windows, named in their title bars ==="
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profiles/org.pyxis.notes/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 15
 # Launch's reply can come back empty while Files is still starting, though
 # Notes starts: judge by its window instead.
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must NOTES-UP
-test -n "$(geom notes)" && echo NOTES-UP || echo NOTES-NOT-UP
-read FX FY FW FH FID <<< "$(geom files)"; read NX NY NW NH NID <<< "$(geom notes)"; echo "files $FID $FX,$FY ${FW}x$FH; notes $NID $NX,$NY ${NW}x$NH"
+test -n "$(geom org.pyxis.notes)" && echo NOTES-UP || echo NOTES-NOT-UP
+read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; echo "files $FID $FX,$FY ${FW}x$FH; notes $NID $NX,$NY ${NW}x$NH"
 evo UnmaximizeWindow "{\"window_id\":$FID}" | grep -c success; sleep 3
 evo UnmaximizeWindow "{\"window_id\":$NID}" | grep -c success; sleep 3
 # Bloom sends the identity table itself on a vela that allows it; otherwise
@@ -166,7 +166,7 @@ orects | awk '$1 == 0 && $2 == 36 && $3 == 64 && $4 == 764 { f = 1 } END { print
 #!must "left":64
 ostate | grep -o '"workArea":{[^}]*}' | grep -o '"left":[0-9]*'
 # Evo re-fits open windows off the rail.
-read FX FY FW FH FID <<< "$(geom files)"; echo "files now $FX,$FY ${FW}x$FH"
+read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; echo "files now $FX,$FY ${FW}x$FH"
 #!must OFF-RAIL
 test "$FX" -ge 64 && echo OFF-RAIL || echo "UNDER-RAIL x=$FX"
 #!must-not uniform

@@ -116,10 +116,14 @@ pub(crate) fn is_bindable_app_id(app_id: &str) -> bool {
 }
 
 /// Whether a `"vela-default"` window is actually a top-level Vela browser
-/// window (launched under a `"browser"` / `"browser-window"` security context)
-/// rather than an auxiliary webapp helper window.
+/// window (launched under an `"org.pyxis.browser"` / legacy `"browser"` /
+/// `"browser-window"` security context) rather than an auxiliary webapp helper
+/// window.
 pub(crate) fn is_vela_browser_context(context_app_id: &str) -> bool {
-    matches!(context_app_id, "browser" | "browser-window")
+    matches!(
+        context_app_id,
+        "org.pyxis.browser" | "browser" | "browser-window"
+    )
 }
 
 /// Whether `sync_surface_binding` should bind this window to AppHost.
@@ -1364,18 +1368,19 @@ mod tests {
 
     #[test]
     fn vela_default_is_only_bindable_for_browser_contexts() {
+        assert!(should_bind_window(false, Some("vela-default"), Some("org.pyxis.browser")));
         assert!(should_bind_window(false, Some("vela-default"), Some("browser")));
         assert!(should_bind_window(false, Some("vela-default"), Some("browser-window")));
 
-        assert!(!should_bind_window(false, Some("vela-default"), Some("terminal")));
+        assert!(!should_bind_window(false, Some("vela-default"), Some("org.pyxis.terminal")));
         assert!(!should_bind_window(false, Some("vela-default"), Some("vela-default")));
         assert!(!should_bind_window(false, Some("vela-default"), None));
 
         assert!(should_bind_window(false, Some("com.pyxis.notes"), Some("com.pyxis.notes")));
         assert!(!should_bind_window(false, Some("unknown"), Some("unknown")));
-        assert!(!should_bind_window(false, None, Some("browser")));
-        assert!(!should_bind_window(true, Some("bloom"), Some("bloom")));
-        assert!(!should_bind_window(true, Some("bloom-overlay"), Some("bloom-overlay")));
+        assert!(!should_bind_window(false, None, Some("org.pyxis.browser")));
+        assert!(!should_bind_window(true, Some("org.pyxis.bloom"), Some("org.pyxis.bloom")));
+        assert!(!should_bind_window(true, Some("org.pyxis.bloom-overlay"), Some("org.pyxis.bloom-overlay")));
     }
 
     #[cfg(feature = "echo-ipc")]
@@ -1586,6 +1591,15 @@ mod tests {
                 create_toplevel_and_sync(
                     &mut event_loop,
                     &mut state,
+                    ctx(Some("org.pyxis.browser")),
+                    "vela-default",
+                ),
+                Some("org.pyxis.browser".to_string())
+            );
+            assert_eq!(
+                create_toplevel_and_sync(
+                    &mut event_loop,
+                    &mut state,
                     ctx(Some("browser")),
                     "vela-default",
                 ),
@@ -1604,7 +1618,7 @@ mod tests {
                 create_toplevel_and_sync(
                     &mut event_loop,
                     &mut state,
-                    ctx(Some("terminal")),
+                    ctx(Some("org.pyxis.terminal")),
                     "vela-default",
                 ),
                 None
@@ -1623,7 +1637,7 @@ mod tests {
                     &mut event_loop,
                     &mut state,
                     None,
-                    "bloom",
+                    "org.pyxis.bloom",
                 ),
                 None
             );
@@ -1632,7 +1646,7 @@ mod tests {
                     &mut event_loop,
                     &mut state,
                     None,
-                    "bloom-overlay",
+                    "org.pyxis.bloom-overlay",
                 ),
                 None
             );

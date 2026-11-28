@@ -1682,6 +1682,8 @@ export class PyxisBridgeParent extends JSWindowActorParent {
     if (
       !appId ||
       appId === "system" ||
+      appId === "org.pyxis.bloom" ||
+      appId === "org.pyxis.bloom-overlay" ||
       appId === "bloom" ||
       appId === "bloom-overlay"
     ) {

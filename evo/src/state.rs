@@ -2600,7 +2600,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom",
+            "org.pyxis.bloom",
             1920,
             1080,
             |_| {},
@@ -2611,7 +2611,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom-overlay",
+            "org.pyxis.bloom-overlay",
             1920,
             1080,
             |_| {},
@@ -2763,7 +2763,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom",
+            "org.pyxis.bloom",
             800,
             600,
             |_| {},
@@ -2774,7 +2774,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom-overlay",
+            "org.pyxis.bloom-overlay",
             800,
             600,
             |_| {},
@@ -2815,7 +2815,7 @@ mod tests {
         let infos = state.collect_toplevel_infos();
         let mut ids: Vec<&str> = infos.iter().map(|i| i.app_id.as_str()).collect();
         ids.sort();
-        assert_eq!(ids, ["bloom", "com.pyxis.notes"]);
+        assert_eq!(ids, ["com.pyxis.notes", "org.pyxis.bloom"]);
         assert!(infos.iter().all(|i| !i.fullscreen));
 
         state.last_toplevel_sync = Instant::now() - Duration::from_secs(1);
@@ -2889,7 +2889,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom",
+            "org.pyxis.bloom",
             1280,
             800,
             |_| {},
@@ -2900,7 +2900,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom-overlay",
+            "org.pyxis.bloom-overlay",
             1280,
             800,
             |_| {},
@@ -2942,7 +2942,7 @@ mod tests {
             state
                 .collect_toplevel_infos()
                 .into_iter()
-                .filter(|i| i.app_id != "bloom")
+                .filter(|i| i.app_id != "org.pyxis.bloom")
                 .collect()
         }
         let initial = app_infos(&state);
@@ -3147,7 +3147,7 @@ mod tests {
             &t_conn,
             &mut t_queue,
             &mut t_data,
-            "bloom",
+            "org.pyxis.bloom",
             1920,
             1080,
             |_| {},

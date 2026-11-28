@@ -45,14 +45,14 @@ echo "=== launch an app to resize ==="
 # Only a first-run window opens maximized. An image someone used by hand
 # (make run writes to it) remembers the window Files was left at, in its
 # profile, and the suite would start from that instead.
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 
 echo "=== maximized: the frame fits the screen, header included ==="
 #!shot resize-maximized
-read MX MY MW MH ID <<< "$(geom files)"; echo "maximized: x=$MX y=$MY w=$MW h=$MH id=$ID"
+read MX MY MW MH ID <<< "$(geom org.pyxis.files)"; echo "maximized: x=$MX y=$MY w=$MW h=$MH id=$ID"
 read WT WB <<< "$(wa)"; echo "work area: top=$WT bottom=$WB"
 #!must FITS
 test "$MW" = 1280 -a "$MH" = $((800 - WT - WB)) && echo FITS || echo "WRONG-SIZE ${MW}x${MH}"
@@ -64,7 +64,7 @@ sleep 3
 
 #!must-not uniform
 #!shot resize-before
-read X Y W H ID <<< "$(geom files)"; echo "before: x=$X y=$Y w=$W h=$H"
+read X Y W H ID <<< "$(geom org.pyxis.files)"; echo "before: x=$X y=$Y w=$W h=$H"
 #!must GEOM-OK
 test -n "$H" && echo GEOM-OK || echo NO-GEOM
 # A restored window is fitted to the work area: all of it, resize band
@@ -88,7 +88,7 @@ read WT0 WB0 <<< "$(wa)"
 #!must "success": true
 echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":60,"bottom":110}' | grep '"success"'
 sleep 3
-read X Y W H ID <<< "$(geom files)"; echo "with room: x=$X y=$Y w=$W h=$H"
+read X Y W H ID <<< "$(geom org.pyxis.files)"; echo "with room: x=$X y=$Y w=$W h=$H"
 #!must BANDS-CLEAR
 test $((Y - 4)) -ge 36 -a $((Y + H + 4)) -lt 736 && echo BANDS-CLEAR || echo "BANDS-UNDER-SHELL y=$Y h=$H"
 
@@ -96,7 +96,7 @@ echo "=== control: the same drag, started inside the frame, is the client's ==="
 IX=$((X + W - 30)); IY=$((Y + H - 30)); IEX=$((IX - 100)); IEY=$((IY - 80)); echo "inside=$IX,$IY -> $IEX,$IEY"
 #!pointer drag $IX $IY $IEX $IEY
 sleep 2
-read X0 Y0 W0 H0 ID <<< "$(geom files)"; echo "after inside drag: w=$W0 h=$H0"
+read X0 Y0 W0 H0 ID <<< "$(geom org.pyxis.files)"; echo "after inside drag: w=$W0 h=$H0"
 #!must SAME
 test "$W0" = "$W" -a "$H0" = "$H" && echo SAME || echo CHANGED
 
@@ -109,7 +109,7 @@ echo "=== shrink: drag the bottom-right band in by 100 x 80 ==="
 BX=$((X + W + 4)); BY=$((Y + H + 4)); EX=$((BX - 100)); EY=$((BY - 80)); echo "band=$BX,$BY -> $EX,$EY"
 #!pointer drag $BX $BY $EX $EY
 sleep 3
-read X1 Y1 W1 H1 ID <<< "$(geom files)"; echo "after: x=$X1 y=$Y1 w=$W1 h=$H1 (want w=$((W - 100)) h=$((H - 80)))"
+read X1 Y1 W1 H1 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X1 y=$Y1 w=$W1 h=$H1 (want w=$((W - 100)) h=$((H - 80)))"
 #!must THINNER
 test "$W1" -eq $((W - 100)) && echo THINNER || echo "wrong width"
 #!must SHORTER
@@ -124,13 +124,13 @@ echo "=== grow: drag the top-left band out by 40 x 20 ==="
 NSX=$((X1 + W1 / 2)); NSY=$((Y1 + 12)); NEY=$((NSY + 60)); echo "title bar $NSX,$NSY -> $NSX,$NEY"
 #!pointer drag $NSX $NSY $NSX $NEY
 sleep 2
-read X1 Y1 W1 H1 ID <<< "$(geom files)"; echo "moved down: x=$X1 y=$Y1 w=$W1 h=$H1"
+read X1 Y1 W1 H1 ID <<< "$(geom org.pyxis.files)"; echo "moved down: x=$X1 y=$Y1 w=$W1 h=$H1"
 TX=$((X1 - 4)); TY=$((Y1 - 4)); TEX=$((TX - 40)); TEY=$((TY - 20)); echo "band=$TX,$TY -> $TEX,$TEY"
 #!pointer drag $TX $TY $TEX $TEY
 sleep 3
 #!must-not uniform
 #!shot resize-after
-read X2 Y2 W2 H2 ID <<< "$(geom files)"; echo "after: x=$X2 y=$Y2 w=$W2 h=$H2 (want x=$((X1 - 40)) y=$((Y1 - 20)) w=$((W1 + 40)) h=$((H1 + 20)))"
+read X2 Y2 W2 H2 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X2 y=$Y2 w=$W2 h=$H2 (want x=$((X1 - 40)) y=$((Y1 - 20)) w=$((W1 + 40)) h=$((H1 + 20)))"
 #!must WIDER
 test "$W2" -eq $((W1 + 40)) && echo WIDER || echo "wrong width"
 #!must TALLER
@@ -144,4 +144,4 @@ grep -a 'SSD resize band press' /var/log/evo.log | tail -2
 
 echo "=== clean up ==="
 echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args "{\"top\":$WT0,\"bottom\":$WB0}" | grep -c success
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'

@@ -101,7 +101,7 @@ echo "overlay rects: $(orects | tr '\n' ';')"
 
 echo "=== 1. the desktop through the day (Daylight pinned) ==="
 sset pyxis.wallpaper.pinnedTime 750; sleep 5
-echo "STATE desktop-day pinned 12:30, no windows: $(geom bloom | cut -d' ' -f1-4)"
+echo "STATE desktop-day pinned 12:30, no windows: $(geom org.pyxis.bloom | cut -d' ' -f1-4)"
 #!shot tour-desktop-day
 sset pyxis.wallpaper.pinnedTime 1140; sleep 5
 echo "STATE desktop-dusk pinned 19:00"
@@ -158,97 +158,97 @@ sleep 2
 
 echo "=== 5a. documents for Notes, Contacts and Tasks, through each app's own storage ==="
 NOW=$(date +%s)000
-seed notes notes '{"notes":[{"id":"n1","title":"Weekend plans","body":"Hike up to the ridge on Saturday morning.\nPack lunch, a map and plenty of water.\nDinner with Maya on Sunday, her place at 7.","category":"Personal","pinned":true,"updatedAt":'"$NOW"'},{"id":"n2","title":"Project ideas","body":"A small garden planner that works offline.\nA recipe box with a shopping list that builds itself.","category":"Ideas","updatedAt":'"$((NOW - 3600000))"'},{"id":"n3","title":"Meeting notes","body":"Agree the schedule for the next release.\nReview open questions on the budget.","category":"Work","updatedAt":'"$((NOW - 86400000))"'},{"id":"n4","title":"Groceries","body":"Bread, olive oil, lemons, oats, coffee.","category":"General","updatedAt":'"$((NOW - 172800000))"'}]}'
-seed contacts contacts '{"contacts":[{"id":"c1","name":"Maya Chen","email":"maya.chen@example.com","phone":"+1 555 0134","starred":true,"category":"Personal","company":"Chen Studio","jobTitle":"Designer","notes":"Dinner on Sunday.","updatedAt":'"$NOW"'},{"id":"c2","name":"Oliver Grant","email":"oliver@example.com","phone":"+1 555 0172","category":"Work","company":"Northwind","jobTitle":"Project Lead","notes":"","updatedAt":'"$NOW"'},{"id":"c3","name":"Priya Nair","email":"priya.nair@example.com","phone":"+1 555 0108","starred":true,"category":"Family","notes":"","updatedAt":'"$NOW"'},{"id":"c4","name":"Samuel Ortiz","email":"sam.ortiz@example.com","phone":"+1 555 0199","category":"Other","notes":"","updatedAt":'"$NOW"'},{"id":"c5","name":"Aiko Tanaka","email":"aiko@example.com","phone":"+81 90 5550 1122","category":"Work","company":"Hoshi Labs","notes":"","updatedAt":'"$NOW"'}]}'
+seed org.pyxis.notes notes '{"notes":[{"id":"n1","title":"Weekend plans","body":"Hike up to the ridge on Saturday morning.\nPack lunch, a map and plenty of water.\nDinner with Maya on Sunday, her place at 7.","category":"Personal","pinned":true,"updatedAt":'"$NOW"'},{"id":"n2","title":"Project ideas","body":"A small garden planner that works offline.\nA recipe box with a shopping list that builds itself.","category":"Ideas","updatedAt":'"$((NOW - 3600000))"'},{"id":"n3","title":"Meeting notes","body":"Agree the schedule for the next release.\nReview open questions on the budget.","category":"Work","updatedAt":'"$((NOW - 86400000))"'},{"id":"n4","title":"Groceries","body":"Bread, olive oil, lemons, oats, coffee.","category":"General","updatedAt":'"$((NOW - 172800000))"'}]}'
+seed org.pyxis.contacts contacts '{"contacts":[{"id":"c1","name":"Maya Chen","email":"maya.chen@example.com","phone":"+1 555 0134","starred":true,"category":"Personal","company":"Chen Studio","jobTitle":"Designer","notes":"Dinner on Sunday.","updatedAt":'"$NOW"'},{"id":"c2","name":"Oliver Grant","email":"oliver@example.com","phone":"+1 555 0172","category":"Work","company":"Northwind","jobTitle":"Project Lead","notes":"","updatedAt":'"$NOW"'},{"id":"c3","name":"Priya Nair","email":"priya.nair@example.com","phone":"+1 555 0108","starred":true,"category":"Family","notes":"","updatedAt":'"$NOW"'},{"id":"c4","name":"Samuel Ortiz","email":"sam.ortiz@example.com","phone":"+1 555 0199","category":"Other","notes":"","updatedAt":'"$NOW"'},{"id":"c5","name":"Aiko Tanaka","email":"aiko@example.com","phone":"+81 90 5550 1122","category":"Work","company":"Hoshi Labs","notes":"","updatedAt":'"$NOW"'}]}'
 TODAY=$(date +%F); TOMORROW=$(date -d tomorrow +%F)
-seed tasks tasks '{"tasks":[{"id":"t1","text":"Send the report to Oliver","done":false,"priority":"high","dueDate":"'"$TODAY"'","category":"work","createdAt":'"$NOW"'},{"id":"t2","text":"Call the dentist","done":false,"priority":"medium","dueDate":"'"$TOMORROW"'","category":"personal","createdAt":'"$((NOW - 1000))"'},{"id":"t3","text":"Buy lemons and coffee","done":false,"priority":"low","category":"shopping","createdAt":'"$((NOW - 2000))"'},{"id":"t4","text":"Renew the library card","done":true,"category":"personal","createdAt":'"$((NOW - 3000))"'}]}'
-ls -la /var/lib/pyxis/data/notes /var/lib/pyxis/data/contacts /var/lib/pyxis/data/tasks 2>&1 | head -12
+seed org.pyxis.tasks tasks '{"tasks":[{"id":"t1","text":"Send the report to Oliver","done":false,"priority":"high","dueDate":"'"$TODAY"'","category":"work","createdAt":'"$NOW"'},{"id":"t2","text":"Call the dentist","done":false,"priority":"medium","dueDate":"'"$TOMORROW"'","category":"personal","createdAt":'"$((NOW - 1000))"'},{"id":"t3","text":"Buy lemons and coffee","done":false,"priority":"low","category":"shopping","createdAt":'"$((NOW - 2000))"'},{"id":"t4","text":"Renew the library card","done":true,"category":"personal","createdAt":'"$((NOW - 3000))"'}]}'
+ls -la /var/lib/pyxis/data/org.pyxis.notes /var/lib/pyxis/data/org.pyxis.contacts /var/lib/pyxis/data/org.pyxis.tasks 2>&1 | head -12
 
 echo "=== 5b. Files ==="
-lstart files
-lretry files
-flt files
-echo "STATE files floating, focused: $(geom files)"
+lstart org.pyxis.files
+lretry org.pyxis.files
+flt org.pyxis.files
+echo "STATE files floating, focused: $(geom org.pyxis.files)"
 #!shot tour-app-files
-cwin files
+cwin org.pyxis.files
 
 echo "=== 5c. Notes ==="
-lstart notes
-lretry notes
-flt notes
-echo "STATE notes floating with four notes: $(geom notes)"
+lstart org.pyxis.notes
+lretry org.pyxis.notes
+flt org.pyxis.notes
+echo "STATE notes floating with four notes: $(geom org.pyxis.notes)"
 #!shot tour-app-notes
-cwin notes
+cwin org.pyxis.notes
 
 echo "=== 5d. Contacts ==="
-lstart contacts
-lretry contacts
-flt contacts
-echo "STATE contacts floating: $(geom contacts)"
+lstart org.pyxis.contacts
+lretry org.pyxis.contacts
+flt org.pyxis.contacts
+echo "STATE contacts floating: $(geom org.pyxis.contacts)"
 #!shot tour-app-contacts
-cwin contacts
+cwin org.pyxis.contacts
 
 echo "=== 5e. Tasks ==="
-lstart tasks
-lretry tasks
-flt tasks
+lstart org.pyxis.tasks
+lretry org.pyxis.tasks
+flt org.pyxis.tasks
 # The seeded tasks are the content. (Not Ctrl+N: vela takes it as Firefox's
 # New Window and opens a browser window inside the app.)
 sleep 2
-echo "STATE tasks floating, seeded tasks: $(geom tasks)"
+echo "STATE tasks floating, seeded tasks: $(geom org.pyxis.tasks)"
 #!shot tour-app-tasks
-cwin tasks
+cwin org.pyxis.tasks
 
 echo "=== 5f. Settings: Appearance, Date and Time, Users and Lock, System ==="
-lstart settings
-lretry settings
+lstart org.pyxis.settings
+lretry org.pyxis.settings
 sleep 3
-read SX SY SW SH SID _ <<< "$(geom settings)"; CX=$SX; CY=$((SY + 32)); echo "settings (maximized on a first run): $SX,$SY ${SW}x$SH id=$SID, content at $CX,$CY"
+read SX SY SW SH SID _ <<< "$(geom org.pyxis.settings)"; CX=$SX; CY=$((SY + 32)); echo "settings (maximized on a first run): $SX,$SY ${SW}x$SH id=$SID, content at $CX,$CY"
 # Rail rows are 50 px apart: appearance 147, sound, accessibility, network, datetime 347, users 397, system 447, about 497.
 ROW_APP=$((CY + 147)); ROW_DT=$((CY + 347)); ROW_USERS=$((CY + 397)); ROW_SYS=$((CY + 447)); RX=$((CX + 131))
 #!pointer click $RX $ROW_APP
 sleep 2
-flt settings
-echo "STATE settings floating on Appearance: $(geom settings)"
+flt org.pyxis.settings
+echo "STATE settings floating on Appearance: $(geom org.pyxis.settings)"
 #!shot tour-app-settings
 winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_DT
 sleep 2
-flt settings
+flt org.pyxis.settings
 echo "STATE settings floating on Date and Time"
 #!shot tour-settings-datetime
 winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_USERS
 sleep 2
-flt settings
+flt org.pyxis.settings
 echo "STATE settings floating on Users and Lock"
 #!shot tour-settings-users-lock
 winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_SYS
 sleep 2
-flt settings
+flt org.pyxis.settings
 echo "STATE settings floating on System"
 #!shot tour-settings-system
 # Back to Appearance, so the app's next open (the motion shot) is its front page.
 winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_APP
 sleep 2
-flt settings
-cwin settings
+flt org.pyxis.settings
+cwin org.pyxis.settings
 
 echo "=== 5g. Browser ==="
-lstart browser
-lretry browser
-flt browser
-echo "STATE browser floating: $(geom browser)"
+lstart org.pyxis.browser
+lretry org.pyxis.browser
+flt org.pyxis.browser
+echo "STATE browser floating: $(geom org.pyxis.browser)"
 #!shot tour-app-browser
-cwin browser
+cwin org.pyxis.browser
 
 echo "=== 5h. Terminal ==="
-lstart terminal
-lretry terminal
-flt terminal
-read TX TY TW TH TID _ <<< "$(geom terminal)"; TCX=$((TX + TW / 2)); TCY=$((TY + TH / 2)); echo "terminal $TX,$TY ${TW}x$TH, click $TCX,$TCY"
+lstart org.pyxis.terminal
+lretry org.pyxis.terminal
+flt org.pyxis.terminal
+read TX TY TW TH TID _ <<< "$(geom org.pyxis.terminal)"; TCX=$((TX + TW / 2)); TCY=$((TY + TH / 2)); echo "terminal $TX,$TY ${TW}x$TH, click $TCX,$TCY"
 #!pointer click $TCX $TCY
 sleep 1
 #!type uname -a
@@ -259,31 +259,31 @@ sleep 2
 sleep 2
 echo "STATE terminal floating, two commands run"
 #!shot tour-app-terminal
-cwin terminal
+cwin org.pyxis.terminal
 
 echo "=== 5i. App Installer ==="
-lstart installer
-lretry installer
-flt installer
-echo "STATE installer floating: $(geom installer)"
+lstart org.pyxis.installer
+lretry org.pyxis.installer
+flt org.pyxis.installer
+echo "STATE installer floating: $(geom org.pyxis.installer)"
 #!shot tour-app-installer
-cwin installer
+cwin org.pyxis.installer
 
 echo "=== 6. the title bar close up, and two windows overlapping ==="
 lopen files
-lretry files
-flt files
+lretry org.pyxis.files
+flt org.pyxis.files
 lopen notes
-lretry notes
-flt notes
-read FX FY FW FH FID _ <<< "$(geom files)"; read NX NY NW NH NID _ <<< "$(geom notes)"; echo "files $FX,$FY ${FW}x$FH; notes $NX,$NY ${NW}x$NH"
+lretry org.pyxis.notes
+flt org.pyxis.notes
+read FX FY FW FH FID _ <<< "$(geom org.pyxis.files)"; read NX NY NW NH NID _ <<< "$(geom org.pyxis.notes)"; echo "files $FX,$FY ${FW}x$FH; notes $NX,$NY ${NW}x$NH"
 # Slide the two apart so both frames and the shadows show; the later drag leaves Notes focused.
 FDX=$((FX + FW / 2)); FDY=$((FY + 12)); FDE=$((FDX - 100)); NDX=$((NX + NW / 2)); NDY=$((NY + 12)); NDE=$((NDX + 100)); echo "drag files $FDX,$FDY -> $FDE; notes $NDX,$NDY -> $NDE"
 #!pointer drag $FDX $FDY $FDE $FDY
 sleep 2
 #!pointer drag $NDX $NDY $NDE $NDY
 sleep 2
-read FX FY FW FH FID _ <<< "$(geom files)"; read NX NY NW NH NID NFOC <<< "$(geom notes)"; echo "files $FX,$FY ${FW}x$FH; notes $NX,$NY ${NW}x$NH focused=$NFOC"
+read FX FY FW FH FID _ <<< "$(geom org.pyxis.files)"; read NX NY NW NH NID NFOC <<< "$(geom org.pyxis.notes)"; echo "files $FX,$FY ${FW}x$FH; notes $NX,$NY ${NW}x$NH focused=$NFOC"
 echo "STATE title bar of the focused Notes window (icon, name, three spinner controls)"
 #!shot tour-title-bar -g "$NX,$NY ${NW}x32" -s 2
 echo "STATE two overlapping windows, Notes focused (larger shadow), Files behind"
@@ -292,18 +292,18 @@ echo "STATE two overlapping windows, Notes focused (larger shadow), Files behind
 echo "=== 7. maximized: under the strip, above the bar ==="
 winact MaximizeWindow $NID > /dev/null
 sleep 4
-echo "STATE notes maximized: $(geom notes)"
+echo "STATE notes maximized: $(geom org.pyxis.notes)"
 #!shot tour-maximized
 winact UnmaximizeWindow $NID > /dev/null
 sleep 4
 
 echo "=== 8. cards overview and Alt+Tab, with four apps ==="
 lopen tasks
-lretry tasks
-flt tasks
+lretry org.pyxis.tasks
+flt org.pyxis.tasks
 lopen contacts
-lretry contacts
-flt contacts
+lretry org.pyxis.contacts
+flt org.pyxis.contacts
 sleep 3
 echo "apps: files $(wid files) notes $(wid notes) tasks $(wid tasks) contacts $(wid contacts)"
 #!key meta_l tab
@@ -332,8 +332,8 @@ echo "STATE a window opening: soft, tinted toward its accent, rounded wide, glow
 wait_idle 40
 setanim '{"mode":"full","scale":1}'
 sleep 2
-lretry settings
-flt settings
+lretry org.pyxis.settings
+flt org.pyxis.settings
 # Droplet's progress is front-loaded (read off the spring): by 50% it is already
 # a small orb landing in the icon, and at a third nearly so. About a sixth in it is
 # mid-arc, rounding, tinted and glowing.
@@ -383,19 +383,19 @@ sleep 1
 #!key meta_l d
 sleep 4
 wait_idle 20
-echo "windows back: files $(geom files | cut -d' ' -f1-4); settings $(geom settings | cut -d' ' -f1-4)"
-cwin tasks
-cwin contacts
-cwin settings
+echo "windows back: files $(geom org.pyxis.files | cut -d' ' -f1-4); settings $(geom org.pyxis.settings | cut -d' ' -f1-4)"
+cwin org.pyxis.tasks
+cwin org.pyxis.contacts
+cwin org.pyxis.settings
 lopen notes
-lretry notes
-flt notes
+lretry org.pyxis.notes
+flt org.pyxis.notes
 echo "left open for the next shots: files, notes"
 
 echo "=== 10. the launch bar as a left rail ==="
 sset pyxis.launchBar.position '"left"'
 sleep 5
-echo "STATE rail: $(orects | awk '$1 == 0 && $2 == 36 { print "rail rect " $0 }' | head -1); files now $(geom files | cut -d' ' -f1-4)"
+echo "STATE rail: $(orects | awk '$1 == 0 && $2 == 36 { print "rail rect " $0 }' | head -1); files now $(geom org.pyxis.files | cut -d' ' -f1-4)"
 #!shot tour-left-rail
 sset pyxis.launchBar.position '"bottom"'
 sleep 5
@@ -412,8 +412,8 @@ echo "=== 12. the lock screen ==="
 # A password, so the lock page asks for one (set once; the root dialog below uses it too).
 #!must "ok": true
 echo-cli call org.pyxis.accounts setPassword --interface org.pyxis.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
-cwin files
-cwin notes
+cwin org.pyxis.files
+cwin org.pyxis.notes
 sleep 2
 #!key meta_l l
 #!must LOCK-locked=true

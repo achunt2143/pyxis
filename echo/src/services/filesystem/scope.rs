@@ -1182,7 +1182,8 @@ mod tests {
         );
         assert_ne!(Owner::of_app("com.test.app"), Owner::SHELL);
         assert_ne!(app_uid("com.test.app"), app_uid("notes"));
-        // The shell's own app (bloom) keeps its own state under its own user.
+        // The shell's own app (org.pyxis.bloom) keeps its own state under its own user.
+        assert_eq!(Owner::of_app("org.pyxis.bloom"), Owner::SHELL);
         assert_eq!(Owner::of_app("bloom"), Owner::SHELL);
         // `user` and `system` serve geckouser's home and the system's files.
         assert_eq!(Jail::for_scope(&Scope::User).unwrap().owner, Owner::SHELL);

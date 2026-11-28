@@ -13,10 +13,10 @@ act() { mst | grep -o '"active":[0-9]*'; }
 sleep 25
 # One line per app: a launch and its wait together run past the harness's
 # 60 s per-command limit when all four share a line.
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'; sleep 15
 echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args '{"enabled":false}' | grep -c enabled
 setanim '{"mode":"full","scale":10}'
 for A in files notes tasks settings; do winact MinimizeWindow $(wid $A); done

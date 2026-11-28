@@ -139,23 +139,23 @@ mod tests {
 
     #[test]
     fn shell_roles_need_a_trusted_client() {
-        assert!(claims_shell_role(true, Some("bloom")));
-        assert!(claims_shell_role(true, Some("bloom-overlay")));
-        assert!(!claims_shell_role(false, Some("bloom")));
-        assert!(!claims_shell_role(false, Some("bloom-overlay")));
-        assert!(!claims_shell_role(true, Some("files")));
+        assert!(claims_shell_role(true, Some("org.pyxis.bloom")));
+        assert!(claims_shell_role(true, Some("org.pyxis.bloom-overlay")));
+        assert!(!claims_shell_role(false, Some("org.pyxis.bloom")));
+        assert!(!claims_shell_role(false, Some("org.pyxis.bloom-overlay")));
+        assert!(!claims_shell_role(true, Some("org.pyxis.files")));
         assert!(!claims_shell_role(true, None));
     }
 
     #[test]
     fn a_context_decides_an_apps_identity() {
         assert_eq!(
-            effective_app_id(Some("weather"), Some("bloom-overlay".into())).as_deref(),
+            effective_app_id(Some("weather"), Some("org.pyxis.bloom-overlay".into())).as_deref(),
             Some("weather")
         );
         assert_eq!(
-            effective_app_id(None, Some("bloom".into())).as_deref(),
-            Some("bloom")
+            effective_app_id(None, Some("org.pyxis.bloom".into())).as_deref(),
+            Some("org.pyxis.bloom")
         );
         assert_eq!(effective_app_id(None, None), None);
     }

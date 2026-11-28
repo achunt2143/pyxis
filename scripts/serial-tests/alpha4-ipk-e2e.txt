@@ -30,7 +30,7 @@ echo "$PKG"
 opkg list-installed
 # The built-ins are listed; the shell's own entries (bloom, bloom-overlay) are
 # not: List feeds the launcher, and the shell is not an app to launch.
-#!must "id": "files"
+#!must "id": "org.pyxis.files"
 echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
 #!must-not bloom
 echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort

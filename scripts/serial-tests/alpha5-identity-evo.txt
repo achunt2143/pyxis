@@ -61,7 +61,7 @@ idle() { i=0; while [ $i -lt 20 ]; do echo-cli call org.pyxis.evo GetAnimationSt
 echo "=== SetAppIdentity: names, accents, icons; a bad icon costs nothing else ==="
 #!must ICONS-PRESENT
 test -s /usr/share/pyxis-test/notes.png && test -s /usr/share/pyxis-test/probe.png && echo ICONS-PRESENT || echo ICONS-MISSING
-N=$(base64 -w0 /usr/share/pyxis-test/notes.png); P=$(base64 -w0 /usr/share/pyxis-test/probe.png); printf '{"apps":[{"app_id":"notes","name":"Notes","accent":"#eab308","icon":"data:image/png;base64,%s"},{"app_id":"busyprobe","name":"Busy Probe","accent":"#7c3aed","icon":"data:image/png;base64,%s"},{"app_id":"badicon","name":"Bad Icon","accent":"nope","icon":"data:image/png;base64,!!!!"}],"dark":false}' "$N" "$P" > /tmp/ident-light.json; sed 's/"dark":false/"dark":true/' /tmp/ident-light.json > /tmp/ident-dark.json; echo '{"apps":[],"dark":false}' > /tmp/ident-none.json; wc -c /tmp/ident-light.json
+N=$(base64 -w0 /usr/share/pyxis-test/notes.png); P=$(base64 -w0 /usr/share/pyxis-test/probe.png); printf '{"apps":[{"app_id":"org.pyxis.notes","name":"Notes","accent":"#eab308","icon":"data:image/png;base64,%s"},{"app_id":"busyprobe","name":"Busy Probe","accent":"#7c3aed","icon":"data:image/png;base64,%s"},{"app_id":"badicon","name":"Bad Icon","accent":"nope","icon":"data:image/png;base64,!!!!"}],"dark":false}' "$N" "$P" > /tmp/ident-light.json; sed 's/"dark":false/"dark":true/' /tmp/ident-light.json > /tmp/ident-dark.json; echo '{"apps":[],"dark":false}' > /tmp/ident-none.json; wc -c /tmp/ident-light.json
 #!must "ok": true
 #!must "apps": 3
 #!must "icons": 2
@@ -73,7 +73,7 @@ test "$(setanim '{"mode":"full","scale":1}')" -ge 1 && echo ANIM-FULL || echo AN
 
 echo "=== a real app: its name, vela's template stripped ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 i=0; while [ $i -lt 40 ] && [ -z "$(wid notes)" ]; do sleep 1; i=$((i + 1)); done; sleep 8; idle; echo "notes window $(wid notes) after ${i}s"
 #!must TITLE-LABEL Notes
 echo "TITLE-LABEL $(wf notes title_label)"
@@ -145,5 +145,5 @@ L=$(wf notes title_label); echo "plain label: $L"; test "$L" = Notes && echo TIT
 #!shot identity-plain
 echo shot
 setid /tmp/ident-light.json | grep -c ok
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'success|Error'
 echo done

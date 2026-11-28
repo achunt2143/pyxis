@@ -26,11 +26,11 @@
 
 echo "=== LAUNCH 1 ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must windowclass=files
 grep -a 'PYXIS-DIAG' /var/log/echo.log | tail -6
-WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
+WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
 VELA1=$(pgrep -f '[-]-pyxis-app files' | head -1); echo "vela1=$VELA1"
 
 echo "=== CLOSE VIA THE WINDOW, as the titlebar X does ==="
@@ -43,13 +43,13 @@ sleep 12
 # session for it — which sends the next Launch down the single-instance
 # raise path instead of a fresh spawn.
 echo "vela1 still alive: $(kill -0 $VELA1 2>/dev/null && echo YES || echo no)"
-echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -cE '"appId": "files"'
-ls /var/lib/pyxis/profiles/files/.parentlock 2>&1
-ls -la /var/lib/pyxis/profiles/files/sessionstore-backups/ 2>&1 | tail -2
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -cE '"appId": "org.pyxis.files"'
+ls /var/lib/pyxis/profiles/org.pyxis.files/.parentlock 2>&1
+ls -la /var/lib/pyxis/profiles/org.pyxis.files/sessionstore-backups/ 2>&1 | tail -2
 
 wc -l < /var/log/echo.log > /tmp/mk
 echo "=== LAUNCH 2 — the reported failure ==="
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 20
 
 echo "--- what the handler saw on launch 2 ---"
@@ -84,15 +84,15 @@ echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --
 #
 # Three close/relaunch cycles. The count must come back down, not climb.
 echo "=== cycle A ==="
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
-WA=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' >/dev/null; sleep 16
+WA=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
 echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$WA}" >/dev/null; sleep 10
 echo "=== cycle B ==="
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
-WB=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' >/dev/null; sleep 16
+WB=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
 echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$WB}" >/dev/null; sleep 10
 echo "=== cycle C ==="
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 18
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' >/dev/null; sleep 18
 
 # Removal must actually happen — this line was absent from an entire session.
 #!must Removed window from workspace
@@ -160,18 +160,18 @@ echo "=== chrome-late: three launches, closing the window each time ==="
 # The sections above leave `files` running, and nova's single-instance policy
 # would raise that window rather than spawn a new one -- no new chrome-late
 # line, and every assertion below would pass vacuously.
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 8
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' >/dev/null; sleep 8
 wc -l < /var/log/echo.log > /tmp/klmk
 
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
-K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' >/dev/null; sleep 24
+K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
 echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
 
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
-K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' >/dev/null; sleep 24
+K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
 echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
 
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' >/dev/null; sleep 24
 
 # The diagnostic has to be there at all, or every assertion below is vacuous.
 #!must chrome-late

@@ -30,7 +30,7 @@ fullscreen_rects() { orects | grep -c '^0 0 1280 800$'; }
 
 echo "=== a running app ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must NO-PANEL
 test "$(fullscreen_rects)" = 0 && echo NO-PANEL || echo PANEL-OPEN-ALREADY
@@ -67,16 +67,16 @@ test "$(fullscreen_rects)" -ge 1 && echo OVERVIEW-OPEN || echo OVERVIEW-NOT-OPEN
 sleep 2
 
 echo "=== and the app was never minimized ==="
-read FID FVIS <<< "$(geom files)"
+read FID FVIS <<< "$(geom org.pyxis.files)"
 #!must APP-VISIBLE
 test "$FVIS" = true && echo APP-VISIBLE || echo "APP-HIDDEN visible=$FVIS"
 
 echo "=== Alt+Tab: two more apps (three, so two steps land on a third), then a quick tap never shows the switcher ==="
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must sessionId
-echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'sessionId|Error'
 sleep 15
 O0=$(swc open)
 #!key alt tab
@@ -132,6 +132,6 @@ sleep 2
 test "$(fullscreen_rects)" = 0 && echo OVERVIEW-CLOSED-AGAIN || echo OVERVIEW-STUCK
 
 echo "=== clean up ==="
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
-echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.tasks"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'
