@@ -583,6 +583,8 @@ apps still launch and render under the sandbox.
 
 ## Alpha 6 — "Trustworthy and durable"
 
+> The plan from alpha 6 on is [`ROADMAP.md`](ROADMAP.md); this file is the record of alphas 3-5.
+
 **Theme:** the security model, resource behaviour, and robustness that separate
 a demo from something you'd leave running.
 
@@ -623,6 +625,9 @@ a demo from something you'd leave running.
       `integrity.signature`/`keyId` verified with `openssl dgst -sha256` against
       `/etc/pyxis/keys/<keyId>.pub`, enforced strictly when
       `PYXIS_REQUIRE_SIGNED_PACKAGES=1`).
+      **Stale wording (checked 2026-11-27):** the env var is gone. Signatures
+      are now required by `package_sig::signatures_required()` (`echo/src/services/package_sig.rs`),
+      and dev images allow unsigned packages.
 - [x] Replaced `appmanager.rs`'s unverified tarball extraction by delegating
       `install`/`uninstall` directly to `Nova::install` / `Nova::uninstall`.
 
@@ -641,10 +646,14 @@ a demo from something you'd leave running.
 
 **D. Shift: real or gone** (audit §3.7)
 
-- [x] Wired `shift/src/echo_ipc.rs`'s handlers to the real `Process` /
+- [ ] Wired `shift/src/echo_ipc.rs`'s handlers to the real `Process` /
       `ProcessTree` / `ResourceManager` / `SignalHandler` / `ProcessLifecycle`
       state in `shift/src/` (no more hardcoded fake `"firefox"` /
       `"thunderbird"` responses).
+      **Not true (checked 2026-11-27):** the bookkeeping is real, but
+      `Shift::fork_and_exec` (`shift/src/lib.rs`) spawns nothing, and the Echo
+      methods (`LaunchProcess`, `TerminateProcess`, ...) answer success without
+      acting. Wire them only after `fork_and_exec` is real.
 
 **E. Robustness**
 
@@ -660,9 +669,12 @@ a demo from something you'd leave running.
 
 **F. Cleanup**
 
-- [x] Rebrand Firefox → **Vela** (`browser/branding/unofficial/` +
+- [ ] Rebrand Firefox → **Vela** (`browser/branding/unofficial/` +
       `.PYXIS_DIFF` patches, sailboat/constellation `VelaIcon`, Duyo/Bloom
       registry & rootfs script updated; takes effect on the next Gecko build).
+      **Not true (checked 2026-11-27):** the rebrand exists only as patches in
+      `gecko/patches/pyxis`. No branded build has shipped, and title bars still
+      say "Nightly".
 - [x] Resolve Rockhopper's role (audit §5.2) — `rockhopper-daemon` startup in
       `scripts/create-rootfs.sh` is gated behind `PYXIS_ENABLE_ROCKHOPPER=1`
       (opt-in legacy compatibility only; `Nova` + `AppHost` + `wlctx` handle
