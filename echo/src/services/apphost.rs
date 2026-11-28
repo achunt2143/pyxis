@@ -7,10 +7,8 @@
 //!   - lifecycle signal emission (`AppStarting`, `AppRunning`, `AppStopped`,
 //!     `AppCrashed`) on the `org.geckoOS.appHost` interface
 //!
-//! This is the post-`AppManagerService` layer in the systems stack. The legacy
-//! `AppManagerService` now delegates here so the existing `appManager.*`
-//! IPC surface keeps working for older clients while shells (Pyxis) move to
-//! the `appHost.*` interface.
+//! This is the process-lifecycle layer of the systems stack. Shells (Pyxis) use
+//! the `appHost.*` interface; the old `appManager` service was deleted in alpha 6.
 //!
 //! Wayland surface binding is real: `bind_surface`/`unbind_surface` (and
 //! their `BindSurface`/`UnbindSurface` IPC wrappers) track compositor
@@ -202,8 +200,7 @@ impl AppHost {
         }
     }
 
-    /// Process-global handle — called by both the daemon's app host handlers
-    /// and the legacy `AppManagerService` shim.
+    /// Process-global handle — called by the daemon's app host handlers.
     pub fn global() -> &'static Arc<AppHost> {
         static HOST: OnceLock<Arc<AppHost>> = OnceLock::new();
         HOST.get_or_init(|| Arc::new(AppHost::new()))

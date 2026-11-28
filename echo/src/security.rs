@@ -262,10 +262,6 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             }
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.appManager" => match method {
-            "list" | "getInfo" | "getActive" => AccessRule::Capability("appManager:manage"),
-            _ => AccessRule::SystemOnly,
-        },
         "org.geckoOS.appHost" => match method {
             "ListApps"
             | "ListRunningApps"
@@ -578,8 +574,6 @@ mod tests {
             assert!(check_method_call(peer, "org.geckoOS.session", "logout").is_err());
             assert!(check_method_call(peer, "org.geckoOS.session", "switchUser").is_err());
             assert!(check_method_call(peer, "org.geckoOS.Echo", "EmitSignal").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.appManager", "install").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.appManager", "list").is_err());
             assert!(check_method_call(peer, "org.geckoOS.appHost", "LaunchApp").is_err());
             assert!(check_method_call(peer, "org.geckoOS.appHost", "ListRunningApps").is_err());
             assert!(check_method_call(peer, "org.geckoOS.evo", "SetOverlayFocus").is_err());

@@ -4,7 +4,6 @@
 //! All handlers follow the same pattern: accept Message, execute operation, return Message response.
 
 pub mod filesystem;
-pub mod appmanager;
 pub mod apphost;
 pub mod nova;
 pub mod installer;
@@ -26,7 +25,6 @@ pub mod privilege;
 
 // Re-exports for convenience
 pub use filesystem::FilesystemService;
-pub use appmanager::AppManagerService;
 pub use apphost::{AppHost, AppManifest, AppSession, AppState, APPHOST_IFACE};
 pub use nova::{Nova, WebAppManifest, NOVA_IFACE};
 pub use installer::{InstallerService, PackageInfo, INSTALLER_IFACE};

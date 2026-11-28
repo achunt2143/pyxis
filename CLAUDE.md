@@ -1324,7 +1324,7 @@ module's API for later lanes is the header of `anim/mod.rs`).
 
 ## Known code-level issues to track
 
-- `echo/src/services/appmanager.rs:102` — no signature verification before tarball extraction (Nova's install plan formalizes the fix; not yet implemented). `appmanager` is superseded by Nova and should probably just be deleted.
+- `echo/src/services/appmanager.rs` was deleted in alpha 6: Nova supersedes it, and its unverified tarball-install path went with it (packages now need a detached signature, see `echo/src/services/package_sig.rs`).
 - `evo` TODOs: HiDPI scale not read from render surface (`udev.rs`), X11 override-redirect ordering (`shell/x11.rs`). (`GetRenderingStatus` answers with real fps/memory since alpha 5.)
 - `evo` resize (#11) works since alpha 5: an invisible 8 px band **outside** the SSD frame starts the grab (`WindowElement::ssd_resize_band`), because vela never sends `xdg_toplevel.resize` itself. Resize grabs work in **frame** size (header included) and convert to client size only in the configure they send (`grabs.rs::client_size`). Sending the frame size grew every SSD window by 32 px the moment a resize began. `cargo test --workspace` now has no expected failures.
 - `evo`'s Echo broker matches replies by `reply_to`, and it re-registers `org.geckoOS.evo` after any reconnect (alpha 5). It used to take the next frame as a request's reply: a signal, or a call forwarded to Evo, could be eaten and never answered. It also never re-registered, so a dropped connection lost the service for the rest of the session. Its signals are fire-and-forget: a signal never waits on the compositor thread, and a request waits at most 3 s.
