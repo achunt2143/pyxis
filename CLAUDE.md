@@ -1342,10 +1342,10 @@ module's API for later lanes is the header of `anim/mod.rs`).
   resolves `reachable` per entry against the live connection table. `echo-cli
   services`/`status` were repointed at it 2026-09-20 and now print
   `kind`/`reachable`/method counts; `echo-cli ping` no longer times a service
-  listing at all, it calls the no-op `system.ping`. Still open: the registry is
-  never pruned on disconnect, so a registered-then-crashed client keeps its
-  entry forever — the listing now shows it as unreachable instead of implying
-  it is running.
+  listing at all, it calls the no-op `system.ping`. The registry is pruned on
+  disconnect (`IPCBus::remove_connection` drops every service the connection
+  registered from `external_services` and the registry), so a crashed client's
+  entry disappears; `connected` stays on each entry as a live check.
 - **Permissions ARE enforced at the bridge, deny by default** (since
   2026-09-27). `PyxisBridgeParent.sys.mjs`'s `BRIDGE_CAPABILITIES` lists
   every (service, method) the bridge forwards with the capability it needs

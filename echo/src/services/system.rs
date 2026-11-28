@@ -47,10 +47,10 @@
 //! sources, so what it returns is what the bus can actually dispatch.
 //!
 //! One more honest-reporting detail: `IPCBus::remove_connection` drops a
-//! disconnected client from `external_services` but leaves it in the
-//! registry, so a registered-then-crashed service lingers there. Each entry
-//! therefore carries `connected`, resolved per-entry against the live
-//! forwarding table, instead of implying every listed service is reachable.
+//! disconnected client's services from both `external_services` and the
+//! registry, so a registered-then-crashed service no longer lingers. Each
+//! entry still carries `connected`, resolved per-entry against the live
+//! forwarding table, rather than assuming every listed service is reachable.
 
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
@@ -144,8 +144,9 @@ impl SystemService {
                 .into_iter()
                 .map(|method| method.name)
                 .collect();
-            // A registry entry outlives its connection (see module docs), so
-            // reachability has to be resolved against the live table.
+            // Resolved against the live table rather than assumed: the
+            // registry is pruned on disconnect, but a bare `register_service`
+            // with no connection behind it is still possible in-process.
             entry.connected = bus
                 .get_connection_for_service(&info.service_name)
                 .await
@@ -377,5 +378,47 @@ mod tests {
         assert_eq!(system["reachable"], true);
         assert_eq!(system["methods"], json!(["getInfo"]));
         assert_eq!(listed["count"].as_u64().unwrap() as usize, services.len());
+    }
+
+    #[tokio::test]
+    async fn list_services_drops_a_service_when_its_connection_goes() {
+        use crate::ServiceInterface;
+
+        let bus = IPCBus::new(
+            std::env::temp_dir().join(format!("echo-system-test-{}.sock", uuid::Uuid::new_v4())),
+        )
+        .await
+        .unwrap();
+
+        let iface = ServiceInterface {
+            name: "Crashy".to_string(),
+            methods: vec![],
+            signals: vec![],
+            properties: vec![],
+        };
+        bus.register_service("org.geckoOS.crashy", iface, None)
+            .await
+            .unwrap();
+        bus.register_external_service("org.geckoOS.crashy", "conn-crash")
+            .await;
+
+        let listed = SystemService::list_services(&bus).await.unwrap();
+        let entry = listed["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["destination"] == "org.geckoOS.crashy")
+            .expect("a registered service is listed");
+        assert_eq!(entry["reachable"], true);
+
+        bus.remove_connection("conn-crash");
+
+        let listed = SystemService::list_services(&bus).await.unwrap();
+        assert!(listed["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["destination"] != "org.geckoOS.crashy"));
+        assert!(bus.list_services().await.unwrap().is_empty());
     }
 }
