@@ -8,10 +8,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/locales/en-US/browser/preferences/preferences.ftl b/browser/locales/en-US/browser/preferences/preferences.ftl
-index bef7b9ba4247..fd36e9360102 100644
+index a890aeb558..22d4d758c2 100644
 --- a/browser/locales/en-US/browser/preferences/preferences.ftl
 +++ b/browser/locales/en-US/browser/preferences/preferences.ftl
-@@ -884,7 +884,7 @@ sync-signedout-account-signin3 =
+@@ -1306,7 +1306,7 @@ sync-signedout-account-short =
  #
  # They can be moved within the sentence as needed to adapt
  # to your language, but should not be changed or translated.
@@ -20,7 +20,7 @@ index bef7b9ba4247..fd36e9360102 100644
  
  ## Firefox account - Signed in
  
-@@ -1001,7 +1001,7 @@ sync-engine-payment-methods2 =
+@@ -1480,7 +1480,7 @@ sync-engine-payment-methods2 =
  
  sync-engine-addons =
      .label = Add-ons

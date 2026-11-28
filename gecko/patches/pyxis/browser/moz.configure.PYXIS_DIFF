@@ -8,10 +8,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/moz.configure b/browser/moz.configure
-index e8b401a7dfb2..c92b5c91594e 100644
+index 3ea3d88b93..2d4f79a768 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
-@@ -13,7 +13,8 @@ imply_option("MOZ_NORMANDY", True)
+@@ -11,7 +11,8 @@ imply_option("MOZ_NORMANDY", True)
  imply_option("MOZ_PROFILE_MIGRATOR", True)
  
  

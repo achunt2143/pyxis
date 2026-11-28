@@ -117,10 +117,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/netwerk/base/nsNetUtil.cpp b/netwerk/base/nsNetUtil.cpp
-index 2074d7e305f2..759ad6b84812 100644
+index 1796212af1..c709fae10c 100644
 --- a/netwerk/base/nsNetUtil.cpp
 +++ b/netwerk/base/nsNetUtil.cpp
-@@ -1966,6 +1966,32 @@ nsresult NS_NewURI(nsIURI** aURI, const nsACString& aSpec,
+@@ -1984,6 +1984,32 @@ nsresult NS_NewURI(nsIURI** aURI, const nsACString& aSpec,
          .Finalize(aURI);
    }
  

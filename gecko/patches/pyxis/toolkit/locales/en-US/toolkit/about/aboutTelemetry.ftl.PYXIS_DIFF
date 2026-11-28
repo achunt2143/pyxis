@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/locales/en-US/toolkit/about/aboutTelemetry.ftl b/toolkit/locales/en-US/toolkit/about/aboutTelemetry.ftl
-index 4749a045511d..23c761cf58f7 100644
+index 4749a04551..23c761cf58 100644
 --- a/toolkit/locales/en-US/toolkit/about/aboutTelemetry.ftl
 +++ b/toolkit/locales/en-US/toolkit/about/aboutTelemetry.ftl
 @@ -17,9 +17,9 @@ about-telemetry-next-ping = >>

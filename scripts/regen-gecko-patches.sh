@@ -1,7 +1,7 @@
 #!/bin/bash
-# Regenerate the Pyxis Gecko patch series from the live gecko-dev checkout.
+# Regenerate the Pyxis Gecko patch series from the live ESR 153 checkout.
 #
-# The checkout at target/gecko-src/gecko-dev is gitignored and multiple GB, so
+# The checkout at target/gecko-src/esr153 is gitignored and multiple GB, so
 # it is NOT the durable copy of the fork -- gecko/patches/pyxis/ is. This
 # script keeps the two in sync: it rewrites every .PYXIS_DIFF as a real
 # unified diff against the pinned upstream commit, and re-copies every
@@ -19,7 +19,7 @@
 set -u
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-GECKO="${GECKO_SRC:-$REPO/target/gecko-src/gecko-dev}"
+GECKO="${GECKO_SRC:-$REPO/target/gecko-src/esr153}"
 P="$REPO/gecko/patches/pyxis"
 CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
@@ -29,7 +29,7 @@ if [ ! -d "$GECKO/.git" ]; then
   exit 2
 fi
 # Must be absolute: the script cd's into the checkout, after which a relative
-# GECKO_SRC (e.g. the Makefile's default `target/gecko-src/gecko-dev`) would
+# GECKO_SRC (e.g. the Makefile's default `target/gecko-src/esr153`) would
 # re-resolve against the checkout itself.
 GECKO="$(cd "$GECKO" && pwd)"
 

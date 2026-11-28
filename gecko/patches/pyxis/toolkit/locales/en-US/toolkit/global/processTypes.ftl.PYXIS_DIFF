@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/locales/en-US/toolkit/global/processTypes.ftl b/toolkit/locales/en-US/toolkit/global/processTypes.ftl
-index 317d7d12d70d..e7f98cb77289 100644
+index 317d7d12d7..e7f98cb772 100644
 --- a/toolkit/locales/en-US/toolkit/global/processTypes.ftl
 +++ b/toolkit/locales/en-US/toolkit/global/processTypes.ftl
 @@ -14,7 +14,7 @@ process-type-privilegedabout = Privileged About

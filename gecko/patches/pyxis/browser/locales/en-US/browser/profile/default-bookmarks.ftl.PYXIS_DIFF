@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/locales/en-US/browser/profile/default-bookmarks.ftl b/browser/locales/en-US/browser/profile/default-bookmarks.ftl
-index 5523466f30f0..a85b148cf2e4 100644
+index 5523466f30..a85b148cf2 100644
 --- a/browser/locales/en-US/browser/profile/default-bookmarks.ftl
 +++ b/browser/locales/en-US/browser/profile/default-bookmarks.ftl
 @@ -10,13 +10,13 @@ default-bookmarks-title = Bookmarks

@@ -15,10 +15,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/modules/AboutNewTab.sys.mjs b/browser/modules/AboutNewTab.sys.mjs
-index d35c0c0b3fa9..1a27881487f9 100644
+index 4d6b04e72b..47fafc7177 100644
 --- a/browser/modules/AboutNewTab.sys.mjs
 +++ b/browser/modules/AboutNewTab.sys.mjs
-@@ -76,6 +76,15 @@ export const AboutNewTab = {
+@@ -103,6 +103,15 @@ export const AboutNewTab = {
  
      // More initialization happens here
      this.toggleActivityStream(true);
@@ -33,4 +33,4 @@ index d35c0c0b3fa9..1a27881487f9 100644
 +    }
      this.initialized = true;
  
-     Services.obs.addObserver(this, BROWSER_READY_NOTIFICATION);
+     Services.obs.addObserver(

@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/locales/en-US/toolkit/branding/brandings.ftl b/toolkit/locales/en-US/toolkit/branding/brandings.ftl
-index d9766a9e7968..ce8a9961a560 100644
+index 97f695334a..6e978643ae 100644
 --- a/toolkit/locales/en-US/toolkit/branding/brandings.ftl
 +++ b/toolkit/locales/en-US/toolkit/branding/brandings.ftl
 @@ -15,17 +15,17 @@
@@ -38,7 +38,7 @@ index d9766a9e7968..ce8a9961a560 100644
  -relay-brand-short-name = Relay
  -fakespot-brand-name = Fakespot
  -solo-ai-brand-name = Solo
-@@ -38,18 +38,18 @@
+@@ -42,18 +42,18 @@
  
  # “Suggest” can be localized, “Firefox” must be treated as a brand
  # and kept in English.

@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/locales/en-US/toolkit/neterror/certError.ftl b/toolkit/locales/en-US/toolkit/neterror/certError.ftl
-index 76758fa314b8..dd425a853621 100644
+index e0433267c2..13ce2228ee 100644
 --- a/toolkit/locales/en-US/toolkit/neterror/certError.ftl
 +++ b/toolkit/locales/en-US/toolkit/neterror/certError.ftl
 @@ -8,9 +8,9 @@ cert-error-intro = { $hostname } uses an invalid security certificate.

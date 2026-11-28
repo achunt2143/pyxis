@@ -54,10 +54,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
-index daaa2dae0015..1a202dc9f365 100644
+index 64c325fc46..8fb5ad1463 100644
 --- a/browser/components/BrowserContentHandler.sys.mjs
 +++ b/browser/components/BrowserContentHandler.sys.mjs
-@@ -101,6 +101,15 @@ let gMajorUpgrade = false;
+@@ -128,6 +128,15 @@ let gMajorUpgrade = false;
  let gFirstRunProfile = false;
  var gFirstWindow = false;
  
@@ -73,7 +73,7 @@ index daaa2dae0015..1a202dc9f365 100644
  const OVERRIDE_NONE = 0;
  const OVERRIDE_NEW_PROFILE = 1;
  const OVERRIDE_NEW_MSTONE = 2;
-@@ -363,6 +372,133 @@ function openBrowserWindow(
+@@ -403,6 +412,133 @@ function openBrowserWindow(
    });
  }
  
@@ -207,7 +207,7 @@ index daaa2dae0015..1a202dc9f365 100644
  function openPreferences(cmdLine) {
    openBrowserWindow(cmdLine, lazy.gSystemPrincipal, "about:preferences");
  }
-@@ -451,6 +587,119 @@ nsBrowserContentHandler.prototype = {
+@@ -493,6 +629,119 @@ nsBrowserContentHandler.prototype = {
        gKiosk = true;
        Glean.browserStartup.kioskMode.set(true);
      }
@@ -327,7 +327,7 @@ index daaa2dae0015..1a202dc9f365 100644
      if (cmdLine.handleFlag("disable-pinch", false)) {
        let defaults = Services.prefs.getDefaultBranch(null);
        defaults.setBoolPref("apz.allow_zooming", false);
-@@ -687,6 +936,14 @@ nsBrowserContentHandler.prototype = {
+@@ -729,6 +978,14 @@ nsBrowserContentHandler.prototype = {
        "  --kiosk-monitor <num> Place kiosk browser window on given monitor.\n";
      info +=
        "  --disable-pinch    Disable touch-screen and touch-pad pinch gestures.\n";
@@ -342,7 +342,7 @@ index daaa2dae0015..1a202dc9f365 100644
      return info;
    },
  
-@@ -1095,6 +1352,21 @@ nsBrowserContentHandler.prototype = {
+@@ -1160,6 +1417,21 @@ nsBrowserContentHandler.prototype = {
      return gKiosk;
    },
  

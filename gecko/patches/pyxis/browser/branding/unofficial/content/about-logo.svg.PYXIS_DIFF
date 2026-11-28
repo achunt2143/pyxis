@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/branding/unofficial/content/about-logo.svg b/browser/branding/unofficial/content/about-logo.svg
-index 787413ae7189..30ee87978846 100644
+index 787413ae71..30ee879788 100644
 --- a/browser/branding/unofficial/content/about-logo.svg
 +++ b/browser/branding/unofficial/content/about-logo.svg
 @@ -1 +1,77 @@

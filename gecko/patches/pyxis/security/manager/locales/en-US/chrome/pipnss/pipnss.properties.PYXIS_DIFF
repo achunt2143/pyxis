@@ -8,10 +8,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/security/manager/locales/en-US/chrome/pipnss/pipnss.properties b/security/manager/locales/en-US/chrome/pipnss/pipnss.properties
-index c7f946dd6028..e955000e51a8 100644
+index b0dbea12c4..fbff8f1845 100644
 --- a/security/manager/locales/en-US/chrome/pipnss/pipnss.properties
 +++ b/security/manager/locales/en-US/chrome/pipnss/pipnss.properties
-@@ -27,7 +27,7 @@ RootCertModuleName=Builtin Roots Module
+@@ -30,7 +30,7 @@ RootCertModuleName=Builtin Roots Module
  # LOCALIZATION NOTE (ManufacturerID): string limit is 32 bytes after conversion
  # to UTF-8.
  # length_limit = 32 bytes
@@ -20,7 +20,7 @@ index c7f946dd6028..e955000e51a8 100644
  # LOCALIZATION NOTE (LibraryDescription): string limit is 32 bytes after
  # conversion to UTF-8.
  # length_limit = 32 bytes
-@@ -101,9 +101,9 @@ certErrorNotYetValidNow=The certificate will not be valid until %1$S. The curren
+@@ -104,9 +104,9 @@ certErrorNotYetValidNow=The certificate will not be valid until %1$S. The curren
  
  certErrorMitM=Websites prove their identity via certificates, which are issued by certificate authorities.
  # LOCALIZATION NOTE (certErrorMitM2): %S is brandShortName

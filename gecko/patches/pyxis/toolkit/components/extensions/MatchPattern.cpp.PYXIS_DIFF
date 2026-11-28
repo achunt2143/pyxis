@@ -31,10 +31,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/components/extensions/MatchPattern.cpp b/toolkit/components/extensions/MatchPattern.cpp
-index 2c028dd624aa..4ac961cc3b72 100644
+index 3a7c42b4df..dd2db750ec 100644
 --- a/toolkit/components/extensions/MatchPattern.cpp
 +++ b/toolkit/components/extensions/MatchPattern.cpp
-@@ -87,11 +87,15 @@ DEFINE_STATIC_ATOM_SET(PermittedSchemes, nsGkAtoms::http, nsGkAtoms::https,
+@@ -85,11 +85,14 @@ DEFINE_STATIC_ATOM_SET(PermittedSchemes, nsGkAtoms::http, nsGkAtoms::https,
                         nsGkAtoms::ftp, nsGkAtoms::data);
  
  // Known schemes that are followed by "://" instead of ":".
@@ -45,9 +45,8 @@ index 2c028dd624aa..4ac961cc3b72 100644
                         nsGkAtoms::ws, nsGkAtoms::wss, nsGkAtoms::file,
                         nsGkAtoms::ftp, nsGkAtoms::moz_extension,
                         nsGkAtoms::chrome, nsGkAtoms::resource, nsGkAtoms::moz,
--                       nsGkAtoms::moz_icon, nsGkAtoms::moz_gio);
-+                       nsGkAtoms::moz_icon, nsGkAtoms::moz_gio,
-+                       nsGkAtoms::pyxis);
+-                       nsGkAtoms::moz_icon);
++                       nsGkAtoms::moz_icon, nsGkAtoms::pyxis);
  
  DEFINE_STATIC_ATOM_SET(WildcardSchemes, nsGkAtoms::http, nsGkAtoms::https,
                         nsGkAtoms::ws, nsGkAtoms::wss);

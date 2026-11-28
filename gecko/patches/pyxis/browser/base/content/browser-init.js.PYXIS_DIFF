@@ -65,85 +65,36 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
-index c32b781be079..1706a13b20d1 100644
+index 0091b91320..d3472edc88 100644
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
-@@ -101,6 +101,9 @@ var gBrowserInit = {
-       );
-       toolbarMenubar.setAttribute("data-l10n-attrs", "toolbarname");
+@@ -184,6 +184,8 @@ var gBrowserInit = {
+         toolbarMenubar.setAttribute("data-l10n-attrs", "toolbarname");
+       }
      }
-+
 +    let hasPyxisApp = false;
 +
-     // If opening a Taskbar Tab window, add an attribute to the top-level element
+     // If opening a Taskbar Tab or AI window, add an attribute to the top-level element
      // to inform window styling.
-     if (window.arguments && window.arguments[1]) {
-@@ -114,6 +117,96 @@ var gBrowserInit = {
-           extraOptions.getPropertyAsAString("taskbartab")
+     if (window.arguments?.[1] instanceof Ci.nsIPropertyBag2) {
+@@ -203,6 +205,39 @@ var gBrowserInit = {
          );
+         window.document.documentElement.id = "taskbartab-" + taskbarTabId;
        }
 +
-+      // PYXIS: same shape as the taskbartab block directly above (real
-+      // precedent this is adapted from) - openPyxisAppWindow() in
-+      // BrowserContentHandler.sys.mjs stamps a "pyxisApp" key onto the
-+      // same extraOptions property bag instead of "taskbartab". Setting
-+      // `windowclass`/`windowname` here, BEFORE this window's initial XUL
-+      // layout, is what makes AppWindow::SyncAttributesToWidget()
-+      // (xpfe/appshell/AppWindow.cpp, called from BeforeStartLayout())
-+      // pick them up and call nsWindow::SetWindowClass()
-+      // (widget/gtk/nsWindow.cpp), which is the real mechanism that stamps
-+      // WM_CLASS (X11) / the xdg-toplevel app_id (Wayland,
-+      // gdk_wayland_window_set_application_id via RefreshWindowClass()) -
-+      // see that function for why this must happen before first paint,
-+      // not after. `pyxisapp` (lowercase, matching the `taskbartab`
-+      // attribute's all-lowercase convention - XML/HTML attribute names
-+      // are case-insensitive so this is also just a style match) drives
-+      // any pyxis-specific CSS keyed off it, mirroring
-+      // panelUI-shared.css's `:root[taskbartab]` selector.
-+      if (
-+        extraOptions instanceof Ci.nsIWritablePropertyBag2 &&
-+        extraOptions.hasKey("pyxisApp")
-+      ) {
++      // PYXIS: same shape as the taskbartab block directly above -
++      // openPyxisAppWindow() in BrowserContentHandler.sys.mjs stamps a
++      // "pyxisApp" key onto extraOptions so BeforeStartLayout() picks up
++      // windowclass/windowname (stamping WM_CLASS / Wayland xdg-toplevel app_id
++      // before first paint, which Evo's create/claim contract requires).
++      if (extraOptions.hasKey("pyxisApp")) {
 +        hasPyxisApp = true;
 +        let appId = extraOptions.getPropertyAsAString("pyxisApp");
 +        let root = window.document.documentElement;
 +        root.setAttribute("pyxisapp", appId);
-+        // An app window is the app, not a browser: hand it the browser's own
-+        // shortcuts. mainKeyset's keys (Ctrl+N new window, Ctrl+T, Ctrl+W,
-+        // Ctrl+L, Ctrl+F, Ctrl+Q, ...) are many of them `reserved`, so a page
-+        // can't preventDefault them: Ctrl+N in Notes opened a full Firefox
-+        // window inside the app. A disabled <key> is skipped outright, reserve
-+        // check included (XULKeySetGlobalKeyListener::CanHandle), so the event
-+        // goes to the page. Disabled rather than removed, since startup code
-+        // looks some of them up by id. editMenuKeys (copy, paste, undo, select
-+        // all) is a separate keyset and stays.
 +        for (let key of window.document.querySelectorAll("#mainKeyset > key")) {
 +          key.setAttribute("disabled", "true");
 +        }
-+        // "windowclass"/"windowname" are read by
-+        // AppWindow::SyncAttributesToWidget() via plain
-+        // GetAttribute(u"windowclass"_ns, ...) / GetAttribute(u"windowname"_ns,
-+        // ...) calls (NOT interned nsGkAtoms, so no atom-table change was
-+        // needed for this patch) - see that function in AppWindow.cpp.
-+        // nsWindow::SetWindowClass() then splits `windowclass` into
-+        // res_name/res_class (X11 XClassHint) and uses `windowclass`
-+        // as-is for the Wayland app_id. Evo's two-step
-+        // create/claim contract (evo/src/enhancements/echo_ipc.rs)
-+        // correlates on this app_id, so it must exactly equal
-+        // PYXIS_APP_ID with no transformation - unlike the generic
-+        // xulWinType-derived path in SetWindowClass (which uppercases the
-+        // first letter and replaces non-alphanumeric characters), passing
-+        // `windowclass` directly bypasses that transform entirely.
-+        // The shell's overlay window (openPyxisAppWindow's `overlay`
-+        // option) gets its own app id, `<appId>-overlay`, which is how Evo
-+        // knows to stack it above app windows and pass clicks through it
-+        // (evo/src/shell/overlay.rs). It is transparent wherever its page
-+        // draws nothing. Three things make it so: an alpha visual
-+        // (`mozilla.widget.use-argb-visuals`, a user pref, set for the shell
-+        // only), a transparent <browser> (`browser.tabs.allow_transparent_browser`),
-+        // and the chrome below painting nothing at all. The last is a USER
-+        // sheet because user !important outranks any !important background in
-+        // browser chrome's own (author) sheets.
 +        let windowClass = appId;
 +        if (extraOptions.hasKey("pyxisOverlay")) {
 +          windowClass = `${appId}-overlay`;
@@ -162,8 +113,14 @@ index c32b781be079..1706a13b20d1 100644
 +        root.setAttribute("windowclass", windowClass);
 +        root.setAttribute("windowname", windowClass);
 +      }
-+    }
 +
+       if (extraOptions.hasKey("ai-window")) {
+         document.documentElement.setAttribute("ai-window", true);
+       }
+@@ -214,6 +249,16 @@ var gBrowserInit = {
+       }
+     }
+ 
 +    if (!hasPyxisApp) {
 +      let envWindowClass = Services.env.get("PYXIS_WINDOW_CLASS")?.trim();
 +      if (envWindowClass) {
@@ -172,10 +129,12 @@ index c32b781be079..1706a13b20d1 100644
 +        root.setAttribute("windowname", envWindowClass);
 +        window.pyxisSetWindowClass?.(envWindowClass);
 +      }
-     }
- 
++    }
++
      // Run menubar initialization first, to avoid CustomTitlebar code picking
-@@ -524,6 +617,77 @@ var gBrowserInit = {
+     // up mutations from it and causing a reflow.
+     BrowserUtils.callModulesFromCategory(
+@@ -690,6 +735,77 @@ var gBrowserInit = {
        }
      }
  

@@ -8,7 +8,6 @@
 
 #include "mozilla/ipc/BackgroundChild.h"
 #include "mozilla/ipc/PBackgroundChild.h"
-#include "mozilla/Unused.h"
 #include "nsIChannel.h"
 #include "nsIInputStream.h"
 #include "nsIInputStreamPump.h"

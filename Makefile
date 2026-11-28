@@ -223,8 +223,8 @@ build-kernel:
 # vela (from-source Gecko) build.
 #
 # REAL BUG, same class as the pyxis-build one above (found live 2026-07-08):
-# create-rootfs.sh's stage_gecko() only COPIES the pre-built vela out of the
-# objdir (target/gecko-src/gecko-dev/obj-pyxis-webapp/dist/bin) -- it never
+# create-rootfs.sh / mkosi.sync only COPIES the pre-built vela out of the
+# objdir (target/gecko-src/esr153/obj-vela-esr153/dist/bin) -- it never
 # runs `./mach build`. So `make build-release` silently packaged whatever
 # vela was last built by hand, with no indication it was stale. That means
 # every change to the gecko source or the pyxis patch series (e.g. the
@@ -246,8 +246,8 @@ build-kernel:
 # gecko/BUILD_RUNBOOK.md), not something this target should attempt. When it
 # skips, stage_gecko reuses an existing vela if one is present, else skips
 # vela too -- same behavior as before this target existed.
-GECKO_SRC ?= target/gecko-src/gecko-dev
-GECKO_MOZCONFIG ?= $(CURDIR)/gecko/mozconfig-vela
+GECKO_SRC ?= target/gecko-src/esr153
+GECKO_MOZCONFIG ?= $(CURDIR)/gecko/mozconfig-vela-esr
 
 # Guards against the gecko checkout and gecko/patches/pyxis/ drifting apart.
 #

@@ -94,10 +94,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorManagerParent.sys.mjs
-index 975188ded7d8..f2e9b4d83588 100644
+index 8cab331f21..63c90164ae 100644
 --- a/toolkit/modules/ActorManagerParent.sys.mjs
 +++ b/toolkit/modules/ActorManagerParent.sys.mjs
-@@ -555,6 +555,49 @@ let JSWINDOWACTORS = {
+@@ -544,6 +544,49 @@ let JSWINDOWACTORS = {
      allFrames: true,
    },
  

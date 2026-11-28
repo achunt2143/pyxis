@@ -44,10 +44,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/ipc/glue/BackgroundParentImpl.cpp b/ipc/glue/BackgroundParentImpl.cpp
-index 38382142108f..baa4531179c9 100644
+index 9b66859d9c..cffaf82618 100644
 --- a/ipc/glue/BackgroundParentImpl.cpp
 +++ b/ipc/glue/BackgroundParentImpl.cpp
-@@ -67,6 +67,7 @@
+@@ -68,6 +68,7 @@
  #include "mozilla/ipc/PBackgroundTestParent.h"
  #include "mozilla/net/BackgroundDataBridgeParent.h"
  #include "mozilla/net/HttpBackgroundChannelParent.h"
@@ -55,7 +55,7 @@ index 38382142108f..baa4531179c9 100644
  #include "nsIHttpChannelInternal.h"
  #include "nsIPrincipal.h"
  #include "nsProxyRelease.h"
-@@ -1473,6 +1474,19 @@ already_AddRefed<dom::PFetchParent> BackgroundParentImpl::AllocPFetchParent() {
+@@ -1590,6 +1591,19 @@ already_AddRefed<dom::PFetchParent> BackgroundParentImpl::AllocPFetchParent() {
    return MakeAndAddRef<dom::FetchParent>();
  }
  

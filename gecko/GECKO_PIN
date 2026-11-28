@@ -1,10 +1,30 @@
 # Pyxis Gecko Source Pin
 
 Decided: 2026-07-04
-Revised: 2026-07-05 (pivoted off ESR — see "Why the pivot away from ESR 140" below)
-Decided by: automated build-prep session (see gecko/BUILD_RUNBOOK.md for full context)
+Revised: 2026-11-28 (rebased onto Firefox ESR 153 `153.8.0esr` for Alpha 6; see D9)
+Decided by: automated build-prep / Alpha 6 ESR rebase
 
 ## Pin (current — this is what actually builds)
+
+- Upstream product: **Firefox ESR 153** (`153.8.0esr`), official release
+  source tarball.
+- Release archive: `firefox-153.8.0esr.source.tar.xz`
+  (SHA-256 `824d5e0bbcae30825ee4ec3267d21018b01d33ac2fda50065de8c41153d4ec85`).
+- Baseline tag in local git repo: **`baseline-esr153`** (`b646305454 firefox 153.8.0esr`).
+- Local checkout root: `target/gecko-src/esr153/` (gitignored — see
+  `.gitignore`'s `/target/` rule; this tree is multiple GB and must never be
+  committed).
+- Mozconfig: `gecko/mozconfig-vela-esr` (in this repo), using:
+  - Python `3.12.12` (pyenv local in `target/gecko-src/esr153`),
+  - `--disable-bootstrap` + `--enable-release`,
+  - `cbindgen 0.29.4` at `$HOME/.mozbuild/cbindgen-esr153/bin/cbindgen`,
+  - Mozilla clang 19.1.7, nasm, wasi sysroot, sccache under `$HOME/.mozbuild/`,
+  - rootless Debian 13 `trixie` target sysroot at `$HOME/.mozbuild/sysroot-trixie-x86_64`
+    (providing GCC 14 `libstdc++ >= 10`, GTK3 Wayland headers, and `GLIBC <= 2.41` ABI).
+- Verified binary: `target/gecko-src/esr153/obj-vela-esr153/dist/bin/vela --version`
+  reports **`Pyxis Vela 153.8.0esr`**.
+
+## Previous pin (gecko-dev 142.0a1, superseded 2026-11-28)
 
 - Upstream product: **mozilla-central** (trunk/nightly), not ESR.
 - Source repo: `https://github.com/mozilla/gecko-dev` (git mirror of

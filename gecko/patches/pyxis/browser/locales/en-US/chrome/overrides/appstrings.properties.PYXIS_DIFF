@@ -8,7 +8,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/locales/en-US/chrome/overrides/appstrings.properties b/browser/locales/en-US/chrome/overrides/appstrings.properties
-index c7d3c0e88c07..744e088ae7bd 100644
+index 13464a72e8..3a0d41af08 100644
 --- a/browser/locales/en-US/chrome/overrides/appstrings.properties
 +++ b/browser/locales/en-US/chrome/overrides/appstrings.properties
 @@ -3,29 +3,29 @@
@@ -34,8 +34,8 @@ index c7d3c0e88c07..744e088ae7bd 100644
  ## LOCALIZATION NOTE (confirmRepostPrompt): In this item, don’t translate "%S"
  confirmRepostPrompt=To display this page, %S must send information that will repeat any action (such as a search or order confirmation) that was performed earlier.
  resendButton.label=Resend
--unknownSocketType=Firefox doesn’t know how to communicate with the server.
-+unknownSocketType=Vela doesn’t know how to communicate with the server.
+-clientSocketMisconfiguration=Firefox doesn’t know how to communicate with the server.
++clientSocketMisconfiguration=Vela doesn’t know how to communicate with the server.
  netReset=The connection to the server was reset while the page was loading.
  notCached=This document is no longer available.
 -netOffline=Firefox is currently in offline mode and can’t browse the Web.
@@ -50,7 +50,7 @@ index c7d3c0e88c07..744e088ae7bd 100644
  contentEncodingError=The page you are trying to view cannot be shown because it uses an invalid or unsupported form of compression.
  unsafeContentType=The page you are trying to view cannot be shown because it is contained in a file type that may not be safe to open. Please contact the website owners to inform them of this problem.
  externalProtocolTitle=External Protocol Request
-@@ -42,9 +42,9 @@ cspBlocked=This page has a content security policy that prevents it from being l
+@@ -43,9 +43,9 @@ cspBlocked=This page has a content security policy that prevents it from being l
  xfoBlocked=This page has an X-Frame-Options policy that prevents it from being loaded in this context.
  corruptedContentErrorv2=The site at %S has experienced a network protocol violation that cannot be repaired.
  ## LOCALIZATION NOTE (sslv3Used) - Do not translate "%S".

@@ -44,10 +44,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/xpcom/ds/StaticAtoms.py b/xpcom/ds/StaticAtoms.py
-index f1d8fef04552..a15427adeb4b 100644
+index aaf3710710..bbf8709e64 100644
 --- a/xpcom/ds/StaticAtoms.py
 +++ b/xpcom/ds/StaticAtoms.py
-@@ -2022,6 +2022,21 @@ STATIC_ATOMS = [
+@@ -2058,6 +2058,21 @@ STATIC_ATOMS = [
      Atom("onbeforetoggle", "onbeforetoggle"),
      # WebExtensions
      Atom("moz_extension", "moz-extension"),

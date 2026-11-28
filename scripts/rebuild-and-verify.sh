@@ -30,8 +30,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PKG_DIR="scripts/serial-tests/hello-pyxis"
 SKIP_TESTS="${SKIP_TESTS:-0}"
-GECKO_SRC="target/gecko-src/gecko-dev"
-VELA_DIST="${GECKO_SRC}/obj-pyxis-webapp/dist/bin"
+GECKO_SRC="target/gecko-src/esr153"
+VELA_DIST="${GECKO_SRC}/obj-vela-esr153/dist/bin"
 EXP="../pyxis-experience"
 
 step() { printf '\n\033[1;33m══ %s\033[0m\n' "$*"; }

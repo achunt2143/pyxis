@@ -34,12 +34,14 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/netwerk/protocol/moz.build b/netwerk/protocol/moz.build
-index aa3200c856e5..b58929a7945e 100644
+index af900ed1c1..57c76f4e1f 100644
 --- a/netwerk/protocol/moz.build
 +++ b/netwerk/protocol/moz.build
-@@ -7,4 +7,4 @@
- DIRS += ["about", "data", "file"]
- if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
-     DIRS += ["gio"]
--DIRS += ["http", "res", "viewsource", "websocket", "webtransport"]
-+DIRS += ["http", "pyxis", "res", "viewsource", "websocket", "webtransport"]
+@@ -7,6 +7,7 @@ DIRS += [
+     "data",
+     "file",
+     "http",
++    "pyxis",
+     "res",
+     "viewsource",
+     "websocket",

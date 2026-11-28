@@ -20,13 +20,13 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/actors/moz.build b/toolkit/actors/moz.build
-index 9b5d83e11a23..3e93b7ec6b88 100644
+index 37de22741f..313ce36509 100644
 --- a/toolkit/actors/moz.build
 +++ b/toolkit/actors/moz.build
-@@ -64,6 +64,8 @@ FINAL_TARGET_FILES.actors += [
+@@ -66,6 +66,8 @@ FINAL_TARGET_FILES.actors += [
+     "PrintingChild.sys.mjs",
      "PrintingParent.sys.mjs",
      "PrintingSelectionChild.sys.mjs",
-     "PurgeSessionHistoryChild.sys.mjs",
 +    "PyxisBridgeChild.sys.mjs",
 +    "PyxisBridgeParent.sys.mjs",
      "RemotePageChild.sys.mjs",

@@ -8,10 +8,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/locales/en-US/browser/newtab/onboarding.ftl b/browser/locales/en-US/browser/newtab/onboarding.ftl
-index 5842d34a7819..7e613a0cda13 100644
+index fa7adb189d..7ec8d46d9a 100644
 --- a/browser/locales/en-US/browser/newtab/onboarding.ftl
 +++ b/browser/locales/en-US/browser/newtab/onboarding.ftl
-@@ -266,7 +266,7 @@ mr2022-onboarding-privacy-segmentation-button-secondary-label = Show detailed in
+@@ -276,7 +276,7 @@ mr2022-onboarding-privacy-segmentation-button-secondary-label = Show detailed in
  ## MR2022 Multistage Gratitude screen strings
  
  mr2022-onboarding-gratitude-title = You’re helping us build a better web
@@ -20,7 +20,7 @@ index 5842d34a7819..7e613a0cda13 100644
  mr2022-onboarding-gratitude-primary-button-label = See what’s new
  mr2022-onboarding-gratitude-secondary-button-label = Start browsing
  
-@@ -322,7 +322,7 @@ onboarding-mobile-download-security-and-privacy-subtitle = When you’re synced
+@@ -332,7 +332,7 @@ onboarding-mobile-download-security-and-privacy-subtitle = When you’re synced
  
  # Gratitude screen
  onboarding-gratitude-security-and-privacy-title = { -brand-short-name } has your back

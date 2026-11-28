@@ -1,0 +1,38 @@
+# Vela on Firefox ESR 153 (`153.8.0esr`).
+# Licensed under the Apache License, Version 2.0.
+
+# --- Application shell ---
+ac_add_options --enable-application=browser
+ac_add_options --with-app-name=vela
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-vela-esr153
+
+# --- Toolkit / windowing ---
+ac_add_options --enable-default-toolkit=cairo-gtk3-wayland
+
+# --- Shipping / ESR release build ---
+ac_add_options --enable-optimize
+ac_add_options --disable-debug
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-tests
+ac_add_options --enable-release
+ac_add_options --disable-bootstrap
+ac_add_options --disable-elf-hack
+
+# --- Toolchains already on disk ---
+export CC=$HOME/.mozbuild/clang/bin/clang
+export CXX=$HOME/.mozbuild/clang/bin/clang++
+ac_add_options --with-clang-path=$HOME/.mozbuild/clang/bin/clang
+ac_add_options --with-libclang-path=$HOME/.mozbuild/clang/lib
+ac_add_options --with-wasi-sysroot=$HOME/.mozbuild/sysroot-wasm32-wasi
+ac_add_options --with-sysroot=$HOME/.mozbuild/sysroot-trixie-x86_64
+export CBINDGEN=$HOME/.mozbuild/cbindgen-esr153/bin/cbindgen
+export NASM=$HOME/.mozbuild/nasm/nasm
+export RUSTC=$(rustup which rustc)
+export CARGO=$(rustup which cargo)
+export NODEJS=$(command -v node)
+
+# --- sccache ---
+export CCACHE=$HOME/.mozbuild/sccache/sccache
+export RUSTC_WRAPPER=$HOME/.mozbuild/sccache/sccache
+ac_add_options --with-ccache=$HOME/.mozbuild/sccache/sccache

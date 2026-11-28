@@ -1,4 +1,4 @@
-name: Pyxis Nightly CI
+name: Pyxis Scheduled CI
 
 on:
   schedule:

@@ -56,10 +56,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/ipc/glue/BackgroundParentImpl.h b/ipc/glue/BackgroundParentImpl.h
-index ff3f78c6468d..23aa31359680 100644
+index 735dd8e132..6bf254cd47 100644
 --- a/ipc/glue/BackgroundParentImpl.h
 +++ b/ipc/glue/BackgroundParentImpl.h
-@@ -358,6 +358,25 @@ class BackgroundParentImpl : public PBackgroundParent {
+@@ -349,6 +349,25 @@ class BackgroundParentImpl : public PBackgroundParent {
        NotNull<nsIPrincipal*> aPrincipal, const Maybe<nsID>& aClientId) final;
  
    already_AddRefed<PFetchParent> AllocPFetchParent() override;

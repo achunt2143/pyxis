@@ -8,10 +8,10 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl b/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
-index 352086d45d4c..13d91443b971 100644
+index acd6e92b39..33336b9ba6 100644
 --- a/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
 +++ b/toolkit/locales/en-US/toolkit/about/aboutAddons.ftl
-@@ -324,7 +324,7 @@ discopane-intro3 =
+@@ -328,7 +328,7 @@ discopane-intro3 =
      Extensions and themes let you customize { -brand-product-name }. They can boost privacy,
      enhance productivity, improve media, change the way { -brand-product-name } looks, and
      so much more. These small software programs are often developed by a third party. Here’s
@@ -20,7 +20,7 @@ index 352086d45d4c..13d91443b971 100644
      exceptional security, performance, and functionality.
  
  # Notice to make user aware that the recommendations are personalized.
-@@ -488,11 +488,11 @@ addon-detail-group-label-quarantined-domains =
+@@ -497,11 +497,11 @@ addon-detail-group-label-quarantined-domains =
  # recommendation. As such, we hard code "Firefox" and avoid personalising
  # language like the words "our" or "we".
  addon-badge-recommended4 =
@@ -34,7 +34,7 @@ index 352086d45d4c..13d91443b971 100644
  # This string needs to work in the context of other forks that are not Firefox
  # or built by Mozilla. In particular, we do not want to imply that an
  # organisation other than Mozilla or the Firefox team are performing the
-@@ -563,19 +563,19 @@ details-notification-unsigned2 =
+@@ -577,9 +577,9 @@ details-notification-unsigned2 =
      .message = { $name } could not be verified for use in { -brand-short-name }. Proceed with caution.
  
  details-notification-hard-blocked-extension =
@@ -45,22 +45,8 @@ index 352086d45d4c..13d91443b971 100644
 +    .message = This add-on is blocked for violating Pyxis’s policies and has been disabled.
  details-notification-blocked-link2 = See Details
  
- details-notification-soft-blocked-extension-disabled =
--    .message = This extension is restricted for violating Mozilla’s policies and has been disabled. You can enable it, but this may be risky.
-+    .message = This extension is restricted for violating Pyxis’s policies and has been disabled. You can enable it, but this may be risky.
- details-notification-soft-blocked-extension-enabled =
--    .message = This extension violates Mozilla’s policies. Using it may be risky.
-+    .message = This extension violates Pyxis’s policies. Using it may be risky.
- details-notification-soft-blocked-other-disabled =
--    .message = This add-on is restricted for violating Mozilla’s policies and has been disabled. You can enable it, but this may be risky.
-+    .message = This add-on is restricted for violating Pyxis’s policies and has been disabled. You can enable it, but this may be risky.
- details-notification-soft-blocked-other-enabled =
--    .message = This add-on violates Mozilla’s policies. Using it may be risky.
-+    .message = This add-on violates Pyxis’s policies. Using it may be risky.
- details-notification-softblocked-link2 = See Details
- 
- details-notification-gmp-pending2 =
-@@ -587,7 +587,7 @@ plugins-gmp-license-info = License information
+ details-notification-soft-blocked-extension-disabled2 =
+@@ -601,7 +601,7 @@ plugins-gmp-license-info = License information
  plugins-gmp-privacy-info = Privacy Information
  
  plugins-openh264-name = OpenH264 Video Codec provided by Cisco Systems, Inc.

@@ -1,5 +1,7 @@
 # Pyxis Gecko Build Runbook
 
+> Note (2026-11-28, Alpha 6 D9): Vela was rebased onto **Firefox ESR 153 (`153.8.0esr`)** at `target/gecko-src/esr153` with `MOZCONFIG=/home/andrew/geckos/geckos/gecko/mozconfig-vela-esr` (producing `obj-vela-esr153/dist/bin/vela` reporting `Pyxis Vela 153.8.0esr`, built against a rootless Debian 13 trixie target sysroot at `~/.mozbuild/sysroot-trixie-x86_64` with `cbindgen 0.29.4`, `--disable-bootstrap`, `--enable-release`). Historical notes below from the initial 2026-07 gecko-dev bringup are preserved for architectural context.
+
 Status as of 2026-07-05 (updated: **the parent-brokered content-process file
 read is now implemented** — see "Parent-brokered channel (IPDL) implemented"
 below, closing the single highest-risk gap tracked since the original
