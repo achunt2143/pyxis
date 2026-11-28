@@ -25,8 +25,8 @@
 //
 // Bridge API SHAPE requirement (pyxis-scheme-and-kiosk-plan.md §B3): must
 // be byte-identical in JS-facing shape to the existing dev-time WebExtension
-// bridge, gecko/bridge/extension/gaia-bridge.js, i.e. window.geckoOS with
-// `callService(service, method, params)`, `.appManager.*`, `.filesystem.*`,
+// bridge, gecko/bridge/extension/gaia-bridge.js, i.e. window.pyxis (alias window.geckoOS) with
+// `callService(service, method, params)`, ``.filesystem.*`,
 // `.power.*`, `.settings.*`, `.windowManager.*`, `.network.*`,
 // `.deviceInfo.*`, `.notification.*`, `.process.*`, `addEventListener`. This
 // file builds that exact object and installs it as window.wrappedJSObject.geckoOS
@@ -92,7 +92,6 @@ export class PyxisBridgeChild extends JSWindowActorChild {
       callService,
       addEventListener,
       filesystem: this._buildFilesystemApi(callService, addEventListener),
-      appManager: this._buildAppManagerApi(callService, addEventListener),
       power: this._buildPowerApi(callService, addEventListener),
       settings: this._buildSettingsApi(callService, addEventListener),
       windowManager: this._buildWindowManagerApi(callService, addEventListener),
@@ -108,19 +107,47 @@ export class PyxisBridgeChild extends JSWindowActorChild {
     // Match gaia-bridge.js's dual exposure (window.navigator.geckoOS and
     // window.geckoOS) via wrappedJSObject so content script sees a real,
     // callable object rather than an opaque Xray-wrapped proxy.
-    window.wrappedJSObject.geckoOS = cloned;
+    window.wrappedJSObject.pyxis = cloned;
     if (window.wrappedJSObject.navigator) {
-      window.wrappedJSObject.navigator.geckoOS = cloned;
+      window.wrappedJSObject.navigator.pyxis = cloned;
+    }
+    // window.geckoOS is the pre-rename name: the same object, but the first
+    // read in a document tells the parent, which logs it (PYXIS-LEGACY).
+    this._legacyAlias(window, "geckoOS", cloned);
+    if (window.wrappedJSObject.navigator) {
+      this._legacyAlias(window.wrappedJSObject.navigator, "geckoOS", cloned, window);
     }
 
     // gaia-bridge.js dispatches a "geckoOSReady" CustomEvent once
     // initialized; replicate that so app code using the event-based
     // ready-check (rather than assuming window.geckoOS exists synchronously)
     // keeps working unmodified.
-    const readyEvent = new window.CustomEvent("geckoOSReady", {
-      detail: cloned,
+    window.dispatchEvent(new window.CustomEvent("pyxisReady", { detail: cloned }));
+    // Legacy name of the same event.
+    window.dispatchEvent(new window.CustomEvent("geckoOSReady", { detail: cloned }));
+  }
+
+  // Defines `name` on `target` (a content-side object) as a getter that
+  // returns `value` and, on the first read in this document, sends one
+  // message to the parent so the legacy use is logged.
+  _legacyAlias(target, name, value, win = null) {
+    const window = win || this.contentWindow;
+    const actor = this;
+    const getter = Cu.exportFunction(function () {
+      if (!actor._legacyReported) {
+        actor._legacyReported = true;
+        try {
+          actor.sendAsyncMessage("PyxisBridge:LegacyGlobal", {});
+        } catch {}
+      }
+      return value;
+    }, window);
+    const owner = target.wrappedJSObject ?? target;
+    Object.defineProperty(owner, name, {
+      get: getter,
+      configurable: true,
+      enumerable: false,
     });
-    window.dispatchEvent(readyEvent);
   }
 
   // Recursively Cu.exportFunction's every function in a plain-object API
@@ -310,25 +337,6 @@ export class PyxisBridgeChild extends JSWindowActorChild {
       chmod: (path, mode) => callService("filesystem", "chmod", { path, mode }),
       watch: (path, callback) =>
         addEventListener("filesystem", `watch:${path}`, callback),
-    };
-  }
-
-  _buildAppManagerApi(callService, addEventListener) {
-    return {
-      launch: (appId, params = {}) =>
-        callService("appManager", "launch", { appId, params }),
-      close: appId => callService("appManager", "close", { appId }),
-      list: () => callService("appManager", "list", {}),
-      getInfo: appId => callService("appManager", "getInfo", { appId }),
-      install: appPath => callService("appManager", "install", { appPath }),
-      uninstall: appId => callService("appManager", "uninstall", { appId }),
-      kill: appId => callService("appManager", "kill", { appId }),
-      restart: appId => callService("appManager", "restart", { appId }),
-      setActive: appId => callService("appManager", "setActive", { appId }),
-      getActive: () => callService("appManager", "getActive", {}),
-      onLaunched: cb => addEventListener("appManager", "launched", cb),
-      onClosed: cb => addEventListener("appManager", "closed", cb),
-      onInstalled: cb => addEventListener("appManager", "installed", cb),
     };
   }
 

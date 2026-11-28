@@ -11,7 +11,7 @@
 // This is the chrome-privileged parent half. Per
 // pyxis-scheme-and-kiosk-plan.md §B3, its two jobs are:
 //   1. Own the connection to the Echo Unix socket and dispatch
-//      `org.geckoOS.*` requests, replacing the Rust native-messaging host
+//      `org.pyxis.*` requests, replacing the Rust native-messaging host
 //      (Synergy) FOR pyxis:// apps specifically (Synergy/the WebExtension
 //      bridge stays for the general http/https browser app — see
 //      pyxis-gecko-embedding-plan.md §4).
@@ -77,11 +77,11 @@
 //     existing Rust client for the WebExtension bridge, which speaks this
 //     exact same wire format and is the closest real precedent for the
 //     message shape used here).
-//   - Destination/interface naming: "org.geckoOS.<service>" for both
+//   - Destination/interface naming: "org.pyxis.<service>" for both
 //     `destination` and `interface` (echo/src/bin/daemon.rs's
 //     register_all_services registers handlers under keys like
-//     "org.geckoOS.filesystem.readFile"; geckoOS-native-host.rs's
-//     call_echo_service builds `destination = format!("org.geckoOS.{}",
+//     "org.pyxis.filesystem.readFile"; geckoOS-native-host.rs's
+//     call_echo_service builds `destination = format!("org.pyxis.{}",
 //     service)` the same way) — so this file does the same
 //     transformation from the bridge's plain `service` string (e.g.
 //     "filesystem", "power") before sending.
@@ -240,17 +240,17 @@ function echoSocketPath() {
 const DEFAULT_CALL_TIMEOUT_MS = 25000;
 const HELD_CALL_TIMEOUT_MS_VALUE = 150000;
 const HELD_CALL_TIMEOUT_MS = new Set([
-  "org.geckoOS.installer.Install",
-  "org.geckoOS.installer.Remove",
-  "org.geckoOS.nova.Install",
-  "org.geckoOS.nova.Uninstall",
-  "org.geckoOS.network.connectWifi",
-  "org.geckoOS.network.disconnectWifi",
-  "org.geckoOS.network.setInterfaceEnabled",
-  "org.geckoOS.network.setDNS",
-  "org.geckoOS.network.setHostname",
-  "org.geckoOS.accounts.create",
-  "org.geckoOS.accounts.delete",
+  "org.pyxis.installer.Install",
+  "org.pyxis.installer.Remove",
+  "org.pyxis.nova.Install",
+  "org.pyxis.nova.Uninstall",
+  "org.pyxis.network.connectWifi",
+  "org.pyxis.network.disconnectWifi",
+  "org.pyxis.network.setInterfaceEnabled",
+  "org.pyxis.network.setDNS",
+  "org.pyxis.network.setHostname",
+  "org.pyxis.accounts.create",
+  "org.pyxis.accounts.delete",
 ]);
 
 class EchoConnection {
@@ -328,8 +328,8 @@ class EchoConnection {
 
   _sendHandshake() {
     const message = makeMessage("HANDSHAKE", {
-      destination: "org.geckoOS.Echo",
-      interface: "org.geckoOS.Echo",
+      destination: "org.pyxis.Echo",
+      interface: "org.pyxis.Echo",
       method: "HANDSHAKE",
       body: { version: "1.0.0", client: "pyxis-webapp-bridge" },
     });
@@ -342,7 +342,7 @@ class EchoConnection {
    */
   async callMethod(service, method, params) {
     await this.ensureConnected();
-    const destination = `org.geckoOS.${service}`;
+    const destination = `org.pyxis.${service}`;
     const message = makeMessage("METHOD_CALL", {
       destination,
       interface: destination,
@@ -785,7 +785,7 @@ function applyEvoVisibilityToActors(service, eventName, body) {
 }
 
 function dispatchSignalToSubscribers(message) {
-  const service = message.header.interface?.replace(/^org\.geckoOS\./, "");
+  const service = message.header.interface?.replace(/^org\.(?:pyxis|geckoOS)\./, "");
   const eventName = message.header.method;
   if (
     service === "nova" &&
@@ -1020,7 +1020,7 @@ const BRIDGE_CAPABILITIES = {
     setPassword: "settings:write",
     setProfile: "settings:write",
   },
-  // Privileged access requests & in-memory grants (`org.geckoOS.privilege`).
+  // Privileged access requests & in-memory grants (`org.pyxis.privilege`).
   // Any app may ask for privilege, check its state, or drop its grant, while
   // authenticating (submitting the user's password) and dismissing prompts stay
   // behind windows:manage so only the shell's overlay prompt can unlock.
@@ -1402,10 +1402,29 @@ export class PyxisBridgeParent extends JSWindowActorParent {
         return this._handleCallService(msg.data);
       case "PyxisBridge:Subscribe":
         return this._handleSubscribe(msg.data);
+      case "PyxisBridge:LegacyGlobal":
+        return this._handleLegacyGlobal();
       default:
         console.error(`[PyxisBridge] unknown message: ${msg.name}`);
         return undefined;
     }
+  }
+
+  // The page read window.geckoOS (the pre-rename name of window.pyxis,
+  // kept as an alias). Logged once per document so it reaches vela.log or
+  // echo.log; the exit criterion of the rename is that such an app works and
+  // the use shows up here.
+  _handleLegacyGlobal() {
+    if (this._legacyLogged) {
+      return;
+    }
+    this._legacyLogged = true;
+    let origin = "unknown";
+    try {
+      origin = this.manager?.documentPrincipal?.origin ?? origin;
+    } catch {}
+    dump(`PYXIS-LEGACY window.geckoOS used by ${origin}\n`);
+    console.warn(`[PyxisBridge] PYXIS-LEGACY window.geckoOS used by ${origin}`);
   }
 
   async _handleCallService(data) {
@@ -1711,7 +1730,7 @@ export class PyxisBridgeParent extends JSWindowActorParent {
 
   // Resolves an app-id's declared permissions[] from Nova's registry (now a
   // real in-process service inside echo-daemon, see
-  // echo/src/services/nova.rs — `org.geckoOS.nova` -> `GetInfo`, per
+  // echo/src/services/nova.rs — `org.pyxis.nova` -> `GetInfo`, per
   // nova-runtime-host-plan.md §5). Cached per app-id and invalidated/refreshed
   // via `nova.RegistryChanged` / `nova.PermissionsChanged` signals in
   // dispatchSignalToSubscribers(). On any failure to reach Nova (not

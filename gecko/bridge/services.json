@@ -134,21 +134,6 @@
         { "name": "list", "response": { "processes": "array" } },
         { "name": "getInfo", "params": { "pid": "integer" }, "response": { "pid": "integer", "name": "string", "memory_mb": "integer", "cpu_percent": "number" } }
       ]
-    },
-    {
-      "name": "appManager",
-      "methods": [
-        { "name": "launch", "params": { "appId": "string", "params": "object" }, "response": { "success": "boolean", "app_id": "string" } },
-        { "name": "close", "params": { "appId": "string" }, "response": { "success": "boolean" } },
-        { "name": "list", "response": { "apps": "array" } },
-        { "name": "getInfo", "params": { "appId": "string" }, "response": { "app_id": "string", "name": "string", "version": "string", "icon": "string" } },
-        { "name": "install", "params": { "appPath": "string" }, "response": { "success": "boolean", "app_id": "string" } },
-        { "name": "uninstall", "params": { "appId": "string" }, "response": { "success": "boolean" } },
-        { "name": "kill", "params": { "appId": "string" }, "response": { "success": "boolean" } },
-        { "name": "restart", "params": { "appId": "string" }, "response": { "success": "boolean" } },
-        { "name": "setActive", "params": { "appId": "string" }, "response": { "success": "boolean", "app_id": "string" } },
-        { "name": "getActive", "response": { "app_id": "string", "name": "string" } }
-      ]
     }
   ]
 }

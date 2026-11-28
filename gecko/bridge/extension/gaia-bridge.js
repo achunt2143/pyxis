@@ -272,27 +272,6 @@ class GeckoOSAPIBridge {
     }
 
     /**
-     * APP MANAGER API
-     */
-    get appManager() {
-        return {
-            launch: async (appId, params = {}) => this.callService('appManager', 'launch', { appId, params }),
-            close: async (appId) => this.callService('appManager', 'close', { appId }),
-            list: async () => this.callService('appManager', 'list', {}),
-            getInfo: async (appId) => this.callService('appManager', 'getInfo', { appId }),
-            install: async (appPath) => this.callService('appManager', 'install', { appPath }),
-            uninstall: async (appId) => this.callService('appManager', 'uninstall', { appId }),
-            kill: async (appId) => this.callService('appManager', 'kill', { appId }),
-            restart: async (appId) => this.callService('appManager', 'restart', { appId }),
-            setActive: async (appId) => this.callService('appManager', 'setActive', { appId }),
-            getActive: async () => this.callService('appManager', 'getActive', {}),
-            onLaunched: (callback) => this.addEventListener('appManager', 'launched', callback),
-            onClosed: (callback) => this.addEventListener('appManager', 'closed', callback),
-            onInstalled: (callback) => this.addEventListener('appManager', 'installed', callback)
-        };
-    }
-
-    /**
      * POWER API
      */
     get power() {
@@ -425,27 +404,46 @@ class GeckoOSAPIBridge {
 }
 
 // Create global instance
-const geckoOS = new GeckoOSAPIBridge();
+const pyxis = new GeckoOSAPIBridge();
 
 // Auto-initialize when script loads
 window.addEventListener('load', async () => {
     try {
         console.log('[GeckoOS Bridge] Starting initialization...');
-        await geckoOS.init();
+        await pyxis.init();
         console.log('✓ GeckoOS API bridge initialized successfully');
 
         // Dispatch custom event for apps that want to know when it's ready
-        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: geckoOS }));
+        window.dispatchEvent(new CustomEvent('pyxisReady', { detail: pyxis }));
+        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: pyxis })); // legacy name
     } catch (error) {
         console.error('✗ Failed to initialize GeckoOS API bridge:', error);
     }
 });
 
 // Expose globally
-window.navigator.geckoOS = geckoOS;
-window.geckoOS = geckoOS;
+window.navigator.pyxis = pyxis;
+window.pyxis = pyxis;
+
+// window.geckoOS is the pre-rename name: the same object, logged once on the
+// first read in a document (PYXIS-LEGACY).
+(function () {
+    let logged = false;
+    const legacy = {
+        get() {
+            if (!logged) {
+                logged = true;
+                console.warn(`PYXIS-LEGACY window.geckoOS used by ${window.location.origin}`);
+            }
+            return pyxis;
+        },
+        configurable: true
+    };
+    Object.defineProperty(window, 'geckoOS', legacy);
+    Object.defineProperty(window.navigator, 'geckoOS', legacy);
+})();
 
 // Also support CommonJS exports
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = geckoOS;
+    module.exports = pyxis;
 }
