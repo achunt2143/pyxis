@@ -1097,19 +1097,6 @@ const BRIDGE_CAPABILITIES = {
     ListSurfaceSessions: "appManager:manage",
     SubscribeAppLifecycle: "appManager:manage",
   },
-  // The pre-AppHost shim over the same lifecycle.
-  appManager: {
-    launch: "appManager:manage",
-    close: "appManager:manage",
-    list: "appManager:manage",
-    getInfo: "appManager:manage",
-    kill: "appManager:manage",
-    restart: "appManager:manage",
-    setActive: "appManager:manage",
-    getActive: "appManager:manage",
-    install: "appManager:install",
-    uninstall: "appManager:install",
-  },
   installer: {
     ListAvailable: "appManager:install",
     Inspect: "appManager:install",
