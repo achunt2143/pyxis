@@ -176,7 +176,7 @@ description = "Linux application compatibility layer"
 features = ["elf-loading", "wayland"]
 
 [workspace.metadata.puppis]
-description = "Gecko native-app lifecycle management (extracted from the old gaia crate)"
+description = "Gecko native-app lifecycle management (extracted from the old legacy shell crate)"
 features = ["gecko-app-launcher"]
 
 # Build settings for Gecko (special handling for C++ integration)

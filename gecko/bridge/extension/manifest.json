@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "GeckoOS System Integration",
+  "name": "Pyxis System Integration",
   "version": "1.0.0",
-  "description": "Firefox extension that bridges Gaia web apps to GeckoOS Echo IPC bus",
+  "description": "Firefox extension that bridges Pyxis web apps to Pyxis Echo IPC bus",
   "permissions": [
     "nativeMessaging"
   ],
@@ -22,13 +22,13 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["gaia-bridge.js"],
+      "resources": ["pyxis-bridge.js"],
       "matches": ["<all_urls>"]
     }
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "geckoos-bridge@geckoos.local",
+      "id": "bridge@pyxis.local",
       "strict_min_version": "109.0"
     }
   }

@@ -1,14 +1,14 @@
 /**
- * GeckoOS Extension - Background Script (FIXED v2)
+ * Pyxis Extension - Background Script (FIXED v2)
  * 
  * Properly handles native messaging protocol with correct message flow
  */
 
-console.log('[GeckoOS Background] Background script loaded');
+console.log('[Pyxis Background] Background script loaded');
 
 // Configuration
 const CONFIG = {
-    NATIVE_HOST: 'com.geckoOS.extension',
+    NATIVE_HOST: 'org.pyxis.bridge',
     CONNECT_TIMEOUT: 10000,
     CALL_TIMEOUT: 30000,
     MAX_RETRIES: 5,
@@ -16,7 +16,7 @@ const CONFIG = {
 };
 
 /**
- * Native messaging bridge to communicate with GeckoOS daemon
+ * Native messaging bridge to communicate with Pyxis daemon
  */
 class NativeMessagingBridge {
     constructor() {
@@ -39,7 +39,7 @@ class NativeMessagingBridge {
      */
     async initialize() {
         if (this.connecting || this.connected) {
-            console.log('[GeckoOS Background] Already connected or connecting');
+            console.log('[Pyxis Background] Already connected or connecting');
             return;
         }
 
@@ -47,33 +47,33 @@ class NativeMessagingBridge {
         this.retryCount = 0;
 
         try {
-            console.log('[GeckoOS Background] Initializing native host connection...');
+            console.log('[Pyxis Background] Initializing native host connection...');
             await this.connectToNativeHost();
             this.connected = true;
             this.connecting = false;
-            console.log('[GeckoOS Background] ✓ Successfully connected to native host');
+            console.log('[Pyxis Background] ✓ Successfully connected to native host');
 
             // Broadcast connection status
             this.broadcastToAllTabs({
-                type: 'GECKOOSPBRIDGE_STATUS',
+                type: 'PYXISPBRIDGE_STATUS',
                 status: 'connected'
             });
         } catch (error) {
             this.connecting = false;
-            console.error('[GeckoOS Background] Failed to initialize native host:', error);
+            console.error('[Pyxis Background] Failed to initialize native host:', error);
 
             // Retry connection with exponential backoff
             if (this.retryCount < CONFIG.MAX_RETRIES) {
                 this.retryCount++;
                 const delay = CONFIG.RETRY_DELAY * this.retryCount;
-                console.log(`[GeckoOS Background] Retrying connection in ${delay}ms (attempt ${this.retryCount}/${CONFIG.MAX_RETRIES})`);
+                console.log(`[Pyxis Background] Retrying connection in ${delay}ms (attempt ${this.retryCount}/${CONFIG.MAX_RETRIES})`);
                 setTimeout(() => {
                     this.initialize();
                 }, delay);
             } else {
-                console.error('[GeckoOS Background] Max connection retries exceeded');
+                console.error('[Pyxis Background] Max connection retries exceeded');
                 this.broadcastToAllTabs({
-                    type: 'GECKOOSPBRIDGE_STATUS',
+                    type: 'PYXISPBRIDGE_STATUS',
                     status: 'disconnected',
                     error: error.message
                 });
@@ -87,7 +87,7 @@ class NativeMessagingBridge {
     async connectToNativeHost() {
         return new Promise((resolve, reject) => {
             try {
-                console.log(`[GeckoOS Background] Connecting to native host: ${CONFIG.NATIVE_HOST}`);
+                console.log(`[Pyxis Background] Connecting to native host: ${CONFIG.NATIVE_HOST}`);
 
                 // Use connectNative for persistent connection
                 this.port = browser.runtime.connectNative(CONFIG.NATIVE_HOST);
@@ -96,15 +96,15 @@ class NativeMessagingBridge {
                     throw new Error('Failed to create native port');
                 }
 
-                console.log('[GeckoOS Background] Native port created successfully');
+                console.log('[Pyxis Background] Native port created successfully');
 
                 // Setup disconnect listener FIRST
                 this.port.onDisconnect.addListener(this.handleNativeDisconnect);
-                console.log('[GeckoOS Background] Disconnect listener attached');
+                console.log('[Pyxis Background] Disconnect listener attached');
 
                 // Setup message listener BEFORE sending handshake
                 this.port.onMessage.addListener(this.handleNativeMessage);
-                console.log('[GeckoOS Background] Permanent message listener attached');
+                console.log('[Pyxis Background] Permanent message listener attached');
 
                 // Set timeout for handshake
                 const handshakeTimeout = setTimeout(() => {
@@ -116,7 +116,7 @@ class NativeMessagingBridge {
                 // Store timeout ID for later cleanup
                 this._handshakeTimeout = handshakeTimeout;
 
-                console.log('[GeckoOS Background] Sending handshake to native host...');
+                console.log('[Pyxis Background] Sending handshake to native host...');
 
                 // Send handshake
                 this.port.postMessage({
@@ -142,7 +142,7 @@ class NativeMessagingBridge {
                 };
 
             } catch (error) {
-                console.error('[GeckoOS Background] Connection error:', error);
+                console.error('[Pyxis Background] Connection error:', error);
                 reject(error);
             }
         });
@@ -152,11 +152,11 @@ class NativeMessagingBridge {
      * Handle incoming messages from native host
      */
     handleNativeMessage(message) {
-        console.log('[GeckoOS Background] [RCV]', message.type, JSON.stringify(message, null, 2));
+        console.log('[Pyxis Background] [RCV]', message.type, JSON.stringify(message, null, 2));
 
         // Handle handshake ack
         if (message.type === 'HANDSHAKEACK') {
-            console.log('[GeckoOS Background] ✓ Native host handshake acknowledged');
+            console.log('[Pyxis Background] ✓ Native host handshake acknowledged');
             if (this._connectResolve) {
                 this._connectResolve();
                 delete this._connectResolve;
@@ -168,7 +168,7 @@ class NativeMessagingBridge {
         // Handle service responses
         if (message.type === 'SUCCESS' || message.type === 'ERROR') {
             const requestId = String(message.request_id ?? message.requestId);
-            console.log(`[GeckoOS Background] Service response for requestId: ${requestId}`);
+            console.log(`[Pyxis Background] Service response for requestId: ${requestId}`);
 
             const pending = this.pendingRequests.get(requestId);
             if (pending) {
@@ -176,32 +176,32 @@ class NativeMessagingBridge {
                 this.pendingRequests.delete(requestId);
 
                 if (message.type === 'ERROR') {
-                    console.error(`[GeckoOS Background] ✗ Service error: ${message.error}`);
+                    console.error(`[Pyxis Background] ✗ Service error: ${message.error}`);
                     pending.reject(new Error(message.error || 'Unknown error'));
                 } else {
-                    console.log(`[GeckoOS Background] ✓ Service success`);
+                    console.log(`[Pyxis Background] ✓ Service success`);
                     pending.resolve(message.result);
                 }
             } else {
-                console.warn(`[GeckoOS Background] ⚠️ Received response for unknown requestId: ${requestId}`);
+                console.warn(`[Pyxis Background] ⚠️ Received response for unknown requestId: ${requestId}`);
             }
             return;
         }
 
         // Handle PONG (keep-alive response)
         if (message.type === 'PONG') {
-            console.log('[GeckoOS Background] PONG received (connection alive)');
+            console.log('[Pyxis Background] PONG received (connection alive)');
             return;
         }
 
-        console.warn(`[GeckoOS Background] Unknown message type: ${message.type}`);
+        console.warn(`[Pyxis Background] Unknown message type: ${message.type}`);
     }
 
     /**
      * Handle native host disconnect
      */
     handleNativeDisconnect() {
-        console.error('[GeckoOS Background] Native host disconnected');
+        console.error('[Pyxis Background] Native host disconnected');
         this.connected = false;
         this.port = null;
 
@@ -221,7 +221,7 @@ class NativeMessagingBridge {
 
         // Broadcast disconnection
         this.broadcastToAllTabs({
-            type: 'GECKOOSPBRIDGE_STATUS',
+            type: 'PYXISPBRIDGE_STATUS',
             status: 'disconnected'
         });
 
@@ -249,14 +249,14 @@ class NativeMessagingBridge {
                 timestamp: Date.now()
             };
 
-            console.log(`[GeckoOS Background] Sending service call: ${service}.${method} (requestId: ${requestId})`);
+            console.log(`[Pyxis Background] Sending service call: ${service}.${method} (requestId: ${requestId})`);
 
             return new Promise((resolve, reject) => {
                 const timeoutId = setTimeout(() => {
                     if (this.pendingRequests.has(requestId)) {
                         this.pendingRequests.delete(requestId);
                         const errorMsg = `Service call timeout (${service}.${method})`;
-                        console.error(`[GeckoOS Background] ✗ ${errorMsg}`);
+                        console.error(`[Pyxis Background] ✗ ${errorMsg}`);
                         reject(new Error(errorMsg));
                     }
                 }, CONFIG.CALL_TIMEOUT);
@@ -279,7 +279,7 @@ class NativeMessagingBridge {
                 }
             });
         } catch (error) {
-            console.error(`[GeckoOS Background] Failed to call service: ${error.message}`);
+            console.error(`[Pyxis Background] Failed to call service: ${error.message}`);
             return {
                 requestId: requestId,
                 result: null,
@@ -329,12 +329,12 @@ nativeBridge.initialize();
  * Handle messages from content script
  */
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    console.log(`[GeckoOS Background] [MSG] Received from tab ${sender.tab?.id}: ${message.type}`);
+    console.log(`[Pyxis Background] [MSG] Received from tab ${sender.tab?.id}: ${message.type}`);
 
     // Handle bridge status request
-    if (message.type === 'GECKOOSPBRIDGE_GET_STATUS') {
+    if (message.type === 'PYXISPBRIDGE_GET_STATUS') {
         sendResponse({
-            type: 'GECKOOSPBRIDGE_STATUS',
+            type: 'PYXISPBRIDGE_STATUS',
             status: nativeBridge.connected ? 'connected' : 'disconnected',
             details: nativeBridge.getStatus()
         });
@@ -344,7 +344,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Handle service calls
     if (message.type === 'ECHO_SERVICE_CALL') {
         const requestId = String(message.requestId || ++nativeBridge.requestId);
-        console.log(`[GeckoOS Background] [MSG] Service call for ${message.service}.${message.method} with requestId: ${requestId}`);
+        console.log(`[Pyxis Background] [MSG] Service call for ${message.service}.${message.method} with requestId: ${requestId}`);
 
         nativeBridge.callService(
             message.service,
@@ -352,27 +352,27 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             message.params || {},
             requestId
         ).then(response => {
-            console.log(`[GeckoOS Background] [MSG] Service call completed`);
+            console.log(`[Pyxis Background] [MSG] Service call completed`);
 
             // Send response back to content script
             browser.tabs.sendMessage(sender.tab.id, {
-                type: 'GECKOOSPBRIDGE_RESPONSE',
+                type: 'PYXISPBRIDGE_RESPONSE',
                 requestId: requestId,
                 result: response || null,
                 error: null
             }).catch(error => {
-                console.error('[GeckoOS Background] [MSG] Failed to send response to tab:', error);
+                console.error('[Pyxis Background] [MSG] Failed to send response to tab:', error);
             });
 
         }).catch(error => {
-            console.error('[GeckoOS Background] [MSG] Service call error:', error);
+            console.error('[Pyxis Background] [MSG] Service call error:', error);
             browser.tabs.sendMessage(sender.tab.id, {
-                type: 'GECKOOSPBRIDGE_RESPONSE',
+                type: 'PYXISPBRIDGE_RESPONSE',
                 requestId: requestId,
                 result: null,
                 error: error.message
             }).catch(err => {
-                console.error('[GeckoOS Background] [MSG] Failed to send error to tab:', err);
+                console.error('[Pyxis Background] [MSG] Failed to send error to tab:', err);
             });
         });
 
@@ -387,7 +387,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // Handle unsubscribe requests
     if (message.type === 'ECHO_UNSUBSCRIBE') {
-        console.log(`[GeckoOS Background] Unsubscribing from ${message.service} events`);
+        console.log(`[Pyxis Background] Unsubscribing from ${message.service} events`);
         sendResponse({ success: true });
         return true;
     }
@@ -399,7 +399,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
  * Handle extension startup
  */
 browser.runtime.onStartup.addListener(() => {
-    console.log('[GeckoOS Background] Extension started, initializing native host');
+    console.log('[Pyxis Background] Extension started, initializing native host');
     nativeBridge.initialize();
 });
 
@@ -408,10 +408,10 @@ browser.runtime.onStartup.addListener(() => {
  */
 browser.runtime.onInstalled.addListener((details) => {
     if (details.reason === 'install') {
-        console.log('[GeckoOS Background] Extension installed');
+        console.log('[Pyxis Background] Extension installed');
         nativeBridge.initialize();
     } else if (details.reason === 'update') {
-        console.log('[GeckoOS Background] Extension updated');
+        console.log('[Pyxis Background] Extension updated');
         nativeBridge.initialize();
     }
 });
@@ -427,10 +427,10 @@ setInterval(() => {
                 timestamp: Date.now()
             });
         } catch (error) {
-            console.error('[GeckoOS Background] Keep-alive ping failed:', error);
+            console.error('[Pyxis Background] Keep-alive ping failed:', error);
             nativeBridge.handleNativeDisconnect();
         }
     }
 }, 30000); // Every 30 seconds
 
-console.log('[GeckoOS Background] Background script initialized');
+console.log('[Pyxis Background] Background script initialized');

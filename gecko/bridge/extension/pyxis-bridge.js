@@ -1,13 +1,13 @@
 /**
- * GeckoOS System API Bridge
+ * Pyxis System API Bridge
  *
- * Provides Gaia web apps access to system services through Echo IPC bus.
+ * Provides Pyxis web apps access to system services through Echo IPC bus.
  * Similar to Firefox OS Open Web APIs and webOS Luna SysCalls.
  *
- * Injected into privileged Gaia context by GeckoOS extension.
+ * Injected into privileged Pyxis context by Pyxis extension.
  */
 
-class GeckoOSAPIBridge {
+class PyxisAPIBridge {
     constructor() {
         this.requestId = 0;
         this.pendingRequests = new Map();
@@ -29,8 +29,8 @@ class GeckoOSAPIBridge {
                 // Create a one-time listener for handshake ONLY
                 const handshakeListener = (event) => {
                     if (event.source !== window) return;
-                    if (event.data.type === 'GECKOOSPBRIDGE_INIT_RESPONSE') {
-                        console.log('[GeckoOS Bridge] ✓ Got GECKOOSPBRIDGE_INIT_RESPONSE');
+                    if (event.data.type === 'PYXISPBRIDGE_INIT_RESPONSE') {
+                        console.log('[Pyxis Bridge] ✓ Got PYXISPBRIDGE_INIT_RESPONSE');
                         
                         // Remove the temporary handshake listener
                         window.removeEventListener('message', handshakeListener);
@@ -40,12 +40,12 @@ class GeckoOSAPIBridge {
                             try {
                                 this.handleMessage(event);
                             } catch (error) {
-                                console.error('[GeckoOS Bridge] Error in handleMessage:', error);
+                                console.error('[Pyxis Bridge] Error in handleMessage:', error);
                             }
                         });
                         
                         this.initialized = true;
-                        console.log('[GeckoOS Bridge] ✓ Message listener registered, initialization complete');
+                        console.log('[Pyxis Bridge] ✓ Message listener registered, initialization complete');
                         resolve();
                     }
                 };
@@ -55,23 +55,23 @@ class GeckoOSAPIBridge {
                 window.addEventListener('error', (event) => this.handleError(event.error));
 
                 // Request initialization from extension
-                console.log('[GeckoOS Bridge] Sending GECKOOSPBRIDGE_INIT_REQUEST to extension');
+                console.log('[Pyxis Bridge] Sending PYXISPBRIDGE_INIT_REQUEST to extension');
                 window.postMessage({
-                    type: 'GECKOOSPBRIDGE_INIT_REQUEST',
-                    source: 'gaia'
+                    type: 'PYXISPBRIDGE_INIT_REQUEST',
+                    source: 'pyxis'
                 }, '*');
 
                 // Timeout after 5 seconds
                 setTimeout(() => {
                     if (!this.initialized) {
                         window.removeEventListener('message', handshakeListener);
-                        reject(new Error('GeckoOS bridge initialization timeout'));
+                        reject(new Error('Pyxis bridge initialization timeout'));
                     }
                 }, 5000);
 
             } catch (error) {
                 reject(error);
-                console.error('✗ Failed to initialize GeckoOS API bridge:', error);
+                console.error('✗ Failed to initialize Pyxis API bridge:', error);
                 this.handleError(error);
             }
         });
@@ -86,12 +86,12 @@ class GeckoOSAPIBridge {
      */
     async callService(service, method, params = {}) {
         if (!this.initialized) {
-            throw new Error('GeckoOS bridge not initialized. Call init() first.');
+            throw new Error('Pyxis bridge not initialized. Call init() first.');
         }
 
         const requestId = String(++this.requestId);
         const message = {
-            type: 'GECKOOSPBRIDGE_CALL',
+            type: 'PYXISPBRIDGE_CALL',
             requestId: requestId,
             service: service,
             method: method,
@@ -99,15 +99,15 @@ class GeckoOSAPIBridge {
             timestamp: Date.now()
         };
 
-        console.log(`[GeckoOS Bridge] Calling service: ${service}.${method} (requestId: ${requestId})`);
+        console.log(`[Pyxis Bridge] Calling service: ${service}.${method} (requestId: ${requestId})`);
 
         return new Promise((resolve, reject) => {
             // Store pending request with timeout
             const timeoutId = setTimeout(() => {
                 if (this.pendingRequests.has(requestId)) {
                     this.pendingRequests.delete(requestId);
-                    const errorMsg = `GeckoOS service call timeout (${service}.${method})`;
-                    console.error(`[GeckoOS Bridge] ✗ ${errorMsg}`);
+                    const errorMsg = `Pyxis service call timeout (${service}.${method})`;
+                    console.error(`[Pyxis Bridge] ✗ ${errorMsg}`);
                     reject(new Error(errorMsg));
                 }
             }, 30000); // 30 second timeout for service calls
@@ -122,7 +122,7 @@ class GeckoOSAPIBridge {
             });
 
             // Send message to extension
-            console.log(`[GeckoOS Bridge] Posting message to extension:`, message);
+            console.log(`[Pyxis Bridge] Posting message to extension:`, message);
             window.postMessage(message, '*');
         });
     }
@@ -133,29 +133,29 @@ class GeckoOSAPIBridge {
     handleMessage(event) {
         // Security check: only accept messages from window itself
         if (event.source !== window) {
-            console.warn('[GeckoOS Bridge] Received message from non-window source, ignoring');
+            console.warn('[Pyxis Bridge] Received message from non-window source, ignoring');
             return;
         }
 
         const { data } = event;
 
-        if (data.type === 'GECKOOSPBRIDGE_CALL') {
-    console.log('[GeckoOS Bridge] Filtering out echo of our own GECKOOSPBRIDGE_CALL message');
+        if (data.type === 'PYXISPBRIDGE_CALL') {
+    console.log('[Pyxis Bridge] Filtering out echo of our own PYXISPBRIDGE_CALL message');
     return;
 }
 
         // Validate data exists
         if (!data || typeof data !== 'object') {
-            console.warn('[GeckoOS Bridge] Received invalid message data (not an object)');
+            console.warn('[Pyxis Bridge] Received invalid message data (not an object)');
             return;
         }
 
-        console.log(`[GeckoOS Bridge] Received message of type: ${data.type}`);
+        console.log(`[Pyxis Bridge] Received message of type: ${data.type}`);
 
         // Handle service response
-        if (data.type === 'GECKOOSPBRIDGE_RESPONSE') {
+        if (data.type === 'PYXISPBRIDGE_RESPONSE') {
             const { requestId, result, error } = data;
-            console.log(`[GeckoOS Bridge] Processing GECKOOSPBRIDGE_RESPONSE for requestId: ${requestId}`);
+            console.log(`[Pyxis Bridge] Processing PYXISPBRIDGE_RESPONSE for requestId: ${requestId}`);
             console.log('data', data);
             
             const pending = this.pendingRequests.get(requestId);
@@ -166,22 +166,22 @@ class GeckoOSAPIBridge {
                 this.pendingRequests.delete(requestId);
                 
                 if (error) {
-                    console.error(`[GeckoOS Bridge] ✗ Service error for ${pending.service}.${pending.method}: ${error}`);
+                    console.error(`[Pyxis Bridge] ✗ Service error for ${pending.service}.${pending.method}: ${error}`);
                     pending.reject(new Error(error));
                 } else {
-                    console.log(`[GeckoOS Bridge] ✓ Service success for ${pending.service}.${pending.method} (${duration}ms)`);
+                    console.log(`[Pyxis Bridge] ✓ Service success for ${pending.service}.${pending.method} (${duration}ms)`);
                     pending.resolve(result);
                 }
             } else {
-                console.warn(`[GeckoOS Bridge] ⚠️ Received response for unknown requestId: ${requestId}`);
+                console.warn(`[Pyxis Bridge] ⚠️ Received response for unknown requestId: ${requestId}`);
             }
             return;
         }
 
         // Handle service events/signals
-        if (data.type === 'GECKOOSPBRIDGE_EVENT') {
+        if (data.type === 'PYXISPBRIDGE_EVENT') {
             const { service, method: eventName, data: eventData } = data;
-            console.log(`[GeckoOS Bridge] Event from ${service}: ${eventName}`);
+            console.log(`[Pyxis Bridge] Event from ${service}: ${eventName}`);
             
             const listeners = this.eventListeners.get(`${service}:${eventName}`) || [];
             if (listeners.length > 0) {
@@ -189,24 +189,24 @@ class GeckoOSAPIBridge {
                     try {
                         callback(eventData);
                     } catch (error) {
-                        console.error(`Error in GeckoOS event listener for ${service}:${eventName}:`, error);
+                        console.error(`Error in Pyxis event listener for ${service}:${eventName}:`, error);
                     }
                 });
             } else {
-                console.log(`[GeckoOS Bridge] No listeners registered for ${service}:${eventName}`);
+                console.log(`[Pyxis Bridge] No listeners registered for ${service}:${eventName}`);
             }
             return;
         }
 
         // Handle status messages
-        if (data.type === 'GECKOOSPBRIDGE_STATUS') {
-            console.log(`[GeckoOS Bridge] Status update:`, data);
+        if (data.type === 'PYXISPBRIDGE_STATUS') {
+            console.log(`[Pyxis Bridge] Status update:`, data);
             return;
         }
 
         // Unknown message type
-        if (data.type && data.type !== 'GECKOOSPBRIDGE_INIT_RESPONSE') {
-            console.warn(`[GeckoOS Bridge] Unknown message type: ${data.type}`);
+        if (data.type && data.type !== 'PYXISPBRIDGE_INIT_RESPONSE') {
+            console.warn(`[Pyxis Bridge] Unknown message type: ${data.type}`);
         }
     }
 
@@ -214,10 +214,10 @@ class GeckoOSAPIBridge {
      * Handle errors from service calls
      */
     handleError(error) {
-        console.error('[GeckoOS Bridge] Error:', error);
+        console.error('[Pyxis Bridge] Error:', error);
         
         // Dispatch error event for apps that want to listen
-        window.dispatchEvent(new CustomEvent('geckoOSError', {
+        window.dispatchEvent(new CustomEvent('pyxisError', {
             detail: {
                 message: error.message || String(error),
                 timestamp: Date.now()
@@ -235,7 +235,7 @@ class GeckoOSAPIBridge {
         }
 
         this.eventListeners.get(key).push(callback);
-        console.log(`[GeckoOS Bridge] Registered listener for ${key}`);
+        console.log(`[Pyxis Bridge] Registered listener for ${key}`);
 
         // Return unsubscribe function
         return () => {
@@ -243,7 +243,7 @@ class GeckoOSAPIBridge {
             const index = listeners.indexOf(callback);
             if (index > -1) {
                 listeners.splice(index, 1);
-                console.log(`[GeckoOS Bridge] Unregistered listener for ${key}`);
+                console.log(`[Pyxis Bridge] Unregistered listener for ${key}`);
             }
         };
     }
@@ -404,20 +404,20 @@ class GeckoOSAPIBridge {
 }
 
 // Create global instance
-const pyxis = new GeckoOSAPIBridge();
+const pyxis = new PyxisAPIBridge();
 
 // Auto-initialize when script loads
 window.addEventListener('load', async () => {
     try {
-        console.log('[GeckoOS Bridge] Starting initialization...');
+        console.log('[Pyxis Bridge] Starting initialization...');
         await pyxis.init();
-        console.log('✓ GeckoOS API bridge initialized successfully');
+        console.log('✓ Pyxis API bridge initialized successfully');
 
         // Dispatch custom event for apps that want to know when it's ready
         window.dispatchEvent(new CustomEvent('pyxisReady', { detail: pyxis }));
-        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: pyxis })); // legacy name
+        window.dispatchEvent(new CustomEvent('geckoOSReady', { detail: pyxis })); // legacy alias through beta 1
     } catch (error) {
-        console.error('✗ Failed to initialize GeckoOS API bridge:', error);
+        console.error('✗ Failed to initialize Pyxis API bridge:', error);
     }
 });
 
@@ -425,7 +425,7 @@ window.addEventListener('load', async () => {
 window.navigator.pyxis = pyxis;
 window.pyxis = pyxis;
 
-// window.geckoOS is the pre-rename name: the same object, logged once on the
+// window.geckoOS is the pre-rename name (legacy alias through beta 1): the same object, logged once on the
 // first read in a document (PYXIS-LEGACY).
 (function () {
     let logged = false;
@@ -439,8 +439,8 @@ window.pyxis = pyxis;
         },
         configurable: true
     };
-    Object.defineProperty(window, 'geckoOS', legacy);
-    Object.defineProperty(window.navigator, 'geckoOS', legacy);
+    Object.defineProperty(window, 'geckoOS', legacy); // legacy alias through beta 1
+    Object.defineProperty(window.navigator, 'geckoOS', legacy); // legacy alias through beta 1
 })();
 
 // Also support CommonJS exports

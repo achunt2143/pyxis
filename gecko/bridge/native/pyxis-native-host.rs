@@ -130,7 +130,7 @@ async fn main() -> Result<()> {
         .with_max_level(tracing::Level::DEBUG)
         .init();
 
-    info!("GeckoOS Native Host starting");
+    info!("Pyxis Native Host starting");
 
     let socket_path = echo_socket_path();
     info!("Echo socket path: {}", socket_path.display());
@@ -501,9 +501,9 @@ async fn recv_echo_message(read: &mut tokio::net::unix::OwnedReadHalf) -> Result
 
 fn echo_socket_path() -> PathBuf {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        PathBuf::from(runtime_dir).join("geckoOS/echo.sock")
+        PathBuf::from(runtime_dir).join("pyxis/echo.sock")
     } else {
-        PathBuf::from("/tmp/geckoOS/echo.sock")
+        PathBuf::from("/tmp/pyxis/echo.sock")
     }
 }
 

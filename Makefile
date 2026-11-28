@@ -63,7 +63,7 @@ help:
 	@echo "  stage3: Package filesystem and create disk image"
 	@echo ""
 	@echo "$(YELLOW)Note:$(NC) JS/CSS compilation is handled by bloom (pyxis-experience)"
-	@echo "  make pyxis-build    - Pull & build Pyxis shell from bloom into gaia/static"
+	@echo "  make pyxis-build    - Pull & build Pyxis shell from bloom into the shell's dist/ (packaged by create-rootfs.sh)"
 	@echo "  make pyxis-dev      - Start bloom dev server"
 	@echo "  make gecko-build    - Build vela (from-source Gecko) via ./mach build"
 	@echo ""
@@ -149,8 +149,8 @@ PYXIS_NPM_CI ?= 0
 # runs `npm run build` itself. So `make build-release` silently packaged
 # whatever was already sitting in dist/ from whenever it was last built by
 # hand, with no indication anything was stale. Also removed the old
-# `rm -rf gaia/static; cp -r dist gaia/static` step this target used to
-# do -- gaia is retired in favor of Bloom (see CLAUDE.md), and
+# `rm -rf <legacy dir>; cp -r dist <legacy dir>` step this target used to
+# do -- the old legacy shell is retired in favor of Bloom (see CLAUDE.md), and
 # create-rootfs.sh reads directly from pyxis-experience/dist/ now, so that
 # copy was to a target nothing consumes anymore.
 #

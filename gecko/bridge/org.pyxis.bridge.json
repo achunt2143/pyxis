@@ -1,0 +1,9 @@
+{
+  "name": "org.pyxis.bridge",
+  "description": "Pyxis native messaging host for the Synergy bridge extension",
+  "path": "/home/andrew/geckos/geckos/gecko/bridge/native/native-host.sh",
+  "type": "stdio",
+  "allowed_extensions": [
+    "bridge@pyxis.local"
+  ]
+}

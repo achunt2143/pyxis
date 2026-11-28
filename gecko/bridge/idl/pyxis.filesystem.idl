@@ -1,4 +1,4 @@
-// GeckoOS Filesystem API
+// Pyxis Filesystem API
 // Provides access to the filesystem on the system
 
 interface FilesystemEntry {

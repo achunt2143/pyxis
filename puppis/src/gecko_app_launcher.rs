@@ -11,10 +11,10 @@ use std::time::{SystemTime, Duration};
 
 /// Request to launch a native application, keyed by app name.
 ///
-/// Moved here directly (2026-07-07) from the old `gaia` crate's
+/// Moved here directly (2026-07-07) from the old legacy shell crate's
 /// `ui_server.rs` (an actix-web request-body type this module `pub use`'d
 /// across a crate boundary that no longer exists) — this was the ONLY
-/// coupling between the genuinely-used launcher logic below and `gaia`'s
+/// coupling between the genuinely-used launcher logic below and the old crate's
 /// otherwise-dead HTTP/WebSocket server, so moving the type here instead of
 /// bringing the whole server across was enough to fully decouple this
 /// module.

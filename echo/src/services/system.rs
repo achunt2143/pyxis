@@ -5,7 +5,7 @@
 //! `getSystemInfo()` -> `system.getInfo`, and `listServices()` ->
 //! `system.listServices` (see
 //! `gecko/patches/pyxis/toolkit/actors/PyxisBridgeChild.sys.mjs` and its
-//! dev-time twin `gecko/bridge/extension/gaia-bridge.js`). Both were part of
+//! dev-time twin `gecko/bridge/extension/pyxis-bridge.js`). Both were part of
 //! the advertised surface long before anything answered them: until this
 //! module existed, calling either one from an app returned
 //! `Service not registered: org.pyxis.system`, while every other namespace
