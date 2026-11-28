@@ -11,3 +11,8 @@ CLAUDE.md
 scripts/brand-lint.sh
 scripts/brand-lint.allow
 docs/identity/names.md
+# Compat shims and records of the old names.
+echo/src/legacy_names.rs
+PROJECT_STATUS.md
+AUDIT_2026-*.md
+gecko/BUILD_RUNBOOK.md

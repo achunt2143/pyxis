@@ -85,8 +85,8 @@
 //     service)` the same way) — so this file does the same
 //     transformation from the bridge's plain `service` string (e.g.
 //     "filesystem", "power") before sending.
-//   - Socket path: $XDG_RUNTIME_DIR/geckoOS/echo.sock, falling back to
-//     /tmp/geckoOS/echo.sock (echo/src/lib.rs's get_socket_path /
+//   - Socket path: $XDG_RUNTIME_DIR/pyxis/echo.sock, falling back to
+//     /tmp/pyxis/echo.sock (echo/src/lib.rs's get_socket_path /
 //     EchoClient::default_socket_path) — mirrored in _echoSocketPath()
 //     below.
 //   - Handshake: echo/src/bin/daemon.rs's handle_connection special-cases
@@ -215,10 +215,10 @@ function echoSocketPath() {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   if (runtimeDir) {
     file.initWithPath(runtimeDir);
-    file.append("geckoOS");
+    file.append("pyxis");
     file.append("echo.sock");
   } else {
-    file.initWithPath("/tmp/geckoOS/echo.sock");
+    file.initWithPath("/tmp/pyxis/echo.sock");
   }
   return file;
 }

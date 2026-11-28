@@ -86,9 +86,9 @@ fn get_socket_path() -> PathBuf {
     let path = base.join("pyxis");
     std::fs::create_dir_all(&path).ok();
     // Compatibility for one release: a vela built before the rename reads
-    // `<runtime>/geckoOS/echo.sock`. Best effort, and never replaces a real
+    // `<runtime>/geckoOS/echo.sock`. Best effort, and never replaces a real  // brand-lint: allow
     // directory or a link that is already there.
-    let legacy = base.join("geckoOS");
+    let legacy = base.join("geckoOS");  // brand-lint: allow
     if std::fs::symlink_metadata(&legacy).is_err() {
         let _ = std::os::unix::fs::symlink("pyxis", &legacy);
     }

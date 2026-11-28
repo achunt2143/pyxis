@@ -62,6 +62,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Report only for now: the Pyxis -> Pyxis rename has not happened.
-      # This becomes blocking (drop --report) when the rename lane lands.
-      - run: scripts/brand-lint.sh --report
+      # The old names (GeckoOS, gaia, Nightly) fail the build outside
+      # scripts/brand-lint.allow and lines marked `brand-lint: allow`.
+      - run: scripts/brand-lint.sh

@@ -37,9 +37,9 @@ IMAGE_VERSION="$version"
 PYXIS_CHANNEL="$channel"
 EOF
 echo "Pyxis $version ($channel)" > "$out/etc/motd"
-# Compatibility for one release: /usr/share/geckoOS -> pyxis.
+# Compatibility for one release: /usr/share/geckoOS -> pyxis.  # brand-lint: allow
 mkdir -p "$out/usr/share"
-ln -sfn pyxis "$out/usr/share/geckoOS"
+ln -sfn pyxis "$out/usr/share/geckoOS"  # brand-lint: allow
 
 # --- binaries (stage_binaries; keep in step with its list) -----------------
 bins=(echo-daemon echo-cli shift shift-daemon evo gecko-shell

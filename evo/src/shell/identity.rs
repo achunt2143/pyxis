@@ -337,7 +337,7 @@ impl TitleLabel {
 
 /// vela's title template taken off: a `pyxis://<id> - ` prefix and a
 /// ` — <brand>` suffix (`pyxis://notes - Groceries — Pyxis Vela` → `Groceries`,
-/// or ` — Vela` / legacy ` — Nightly`).
+/// or ` — Vela` / legacy ` — Nightly`).  // brand-lint: allow
 pub fn strip_template(title: &str) -> &str {
     let mut t = title.trim();
     if let Some(rest) = t.strip_prefix("pyxis://") {
@@ -490,10 +490,10 @@ mod tests {
     #[test]
     fn the_title_is_the_name_then_what_the_document_adds() {
         let notes = Some("Notes");
-        let l = title_label(notes, "pyxis://notes - Notes \u{2014} Nightly");
+        let l = title_label(notes, "pyxis://notes - Notes \u{2014} Nightly");  // brand-lint: allow
         assert_eq!((l.name.as_deref(), l.doc.as_deref()), (Some("Notes"), None), "template stripped, nothing extra");
         assert_eq!(l.text(), "Notes");
-        let l = title_label(notes, "pyxis://notes - Groceries \u{2014} Nightly");
+        let l = title_label(notes, "pyxis://notes - Groceries \u{2014} Nightly");  // brand-lint: allow
         assert_eq!(l.doc.as_deref(), Some("Groceries"));
         assert_eq!(l.text(), "Notes · Groceries");
         let l = title_label(notes, "pyxis://notes - Notes \u{2014} Pyxis Vela");
@@ -514,9 +514,9 @@ mod tests {
     #[test]
     fn without_an_identity_the_title_is_the_clients_own() {
         // No entry, or an X11 window (the caller passes no name for one).
-        let l = title_label(None, "pyxis://notes - Notes \u{2014} Nightly");
+        let l = title_label(None, "pyxis://notes - Notes \u{2014} Nightly");  // brand-lint: allow
         assert_eq!(l.name, None);
-        assert_eq!(l.text(), "pyxis://notes - Notes \u{2014} Nightly");
+        assert_eq!(l.text(), "pyxis://notes - Notes \u{2014} Nightly");  // brand-lint: allow
         // An app captioning itself as another can't reach the primary label.
         let l = title_label(Some("Weather"), "Files");
         assert_eq!(l.name.as_deref(), Some("Weather"));
@@ -527,7 +527,7 @@ mod tests {
     fn strip_template_leaves_other_titles_alone() {
         assert_eq!(strip_template("A - B"), "A - B");
         assert_eq!(strip_template("pyxis://my app - X"), "pyxis://my app - X");
-        assert_eq!(strip_template("Report \u{2014} draft \u{2014} Nightly"), "Report \u{2014} draft");
+        assert_eq!(strip_template("Report \u{2014} draft \u{2014} Nightly"), "Report \u{2014} draft");  // brand-lint: allow
         assert_eq!(strip_template("Report \u{2014} draft \u{2014} Pyxis Vela"), "Report \u{2014} draft");
         assert_eq!(strip_template("Report \u{2014} draft \u{2014} Vela"), "Report \u{2014} draft");
         assert_eq!(strip_template("pyxis://notes - Groceries \u{2014} Pyxis Vela"), "Groceries");

@@ -147,11 +147,11 @@ const SHELL_RUNTIME_DIR: &str = "/run/user/1000";
 const HOST_SOCKET: &str = "/run/user/1000/wayland-0";
 /// What an app finds under its runtime dir as links into the shell's: the
 /// bridge (compiled into vela) reads `$XDG_RUNTIME_DIR/pyxis/echo.sock`. The
-/// `geckoOS` link is for a vela built before the rename, which reads
-/// `$XDG_RUNTIME_DIR/geckoOS/echo.sock`; drop it after one release.
+/// `geckoOS` link is for a vela built before the rename, which reads  // brand-lint: allow
+/// `$XDG_RUNTIME_DIR/geckoOS/echo.sock`; drop it after one release.  // brand-lint: allow
 const APP_RUNTIME_LINKS: &[(&str, &str)] = &[
     ("pyxis", "/run/user/1000/pyxis"),
-    ("geckoOS", "/run/user/1000/pyxis"),
+    ("geckoOS", "/run/user/1000/pyxis"),  // brand-lint: allow
 ];
 /// Where vela's PulseAudio client finds PipeWire's Pulse server: the second
 /// address it listens on (`10-pyxis-apps.conf`, which `create-rootfs.sh`
@@ -3004,7 +3004,7 @@ mod tar_tests {
                 "--link",
                 "pyxis=/run/user/1000/pyxis",
                 "--link",
-                "geckoOS=/run/user/1000/pyxis",
+                "geckoOS=/run/user/1000/pyxis",  // brand-lint: allow
                 "--",
                 "/usr/bin/app",
                 "--flag",

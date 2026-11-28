@@ -520,10 +520,10 @@ stage_rootfs_dirs() {
     sudo mkdir -p "${ROOTFS_DIR}/usr/local/bin"
     sudo mkdir -p "${ROOTFS_DIR}/usr/share/applications"
     sudo mkdir -p "${ROOTFS_DIR}/usr/share/pyxis"
-    # Compatibility for one release: /usr/share/geckoOS was the apps' and
+    # Compatibility for one release: /usr/share/geckoOS was the apps' and  # brand-lint: allow
     # assets' root before the rename. Drop after alpha 7.
-    sudo rm -rf "${ROOTFS_DIR}/usr/share/geckoOS"
-    sudo ln -s pyxis "${ROOTFS_DIR}/usr/share/geckoOS"
+    sudo rm -rf "${ROOTFS_DIR}/usr/share/geckoOS"  # brand-lint: allow
+    sudo ln -s pyxis "${ROOTFS_DIR}/usr/share/geckoOS"  # brand-lint: allow
     sudo mkdir -p "${ROOTFS_DIR}/usr/share/wayland-sessions"
 
     sudo mkdir -p "${ROOTFS_DIR}/var/cache"
@@ -1450,7 +1450,7 @@ PREFS
     chmod 700 /home/pyxisapp
 
     # pyxis-boot runs as root (started by BusyBox init, itself root), but
-    # Gecko REFUSES to run as root ("Running Nightly as root in a regular
+    # Gecko REFUSES to run as root ("Running <brand> as root in a regular
     # user's session is not supported") -- found via a real boot. Drop to
     # geckouser (uid 1000, the owner of $XDG_RUNTIME_DIR=/run/user/1000
     # per rcS's `chown 1000:1000 /run/user/1000` above) rather than trying
@@ -2091,7 +2091,7 @@ stage_boot_assets() {
 stage_userspace_apps() {
     log_section "Stage 10: Userspace assets"
 
-    # The old gaia/static -> /usr/share/pyxis/static/pyxis staging (served
+    # The old legacy-shell static -> /usr/share/pyxis/static/pyxis staging (served
     # over plain HTTP with no real Echo bridge active, see this file's
     # git history) is gone -- Bloom is now staged as a real pyxis:// app by
     # stage_bloom_app instead, which is what actually gets it a working

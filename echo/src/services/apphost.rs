@@ -335,7 +335,7 @@ impl AppHost {
         if let Some(p) = params.as_ref() {
             cmd.env("PYXIS_LAUNCH_PARAMS", p.to_string());
             // The old name, for apps written against it; dropped after beta 1.
-            cmd.env("GECKOOS_LAUNCH_PARAMS", p.to_string());
+            cmd.env("GECKOOS_LAUNCH_PARAMS", p.to_string());  // brand-lint: allow
         }
 
         self.spawn_and_track(app_id, cmd)
@@ -624,7 +624,7 @@ impl AppHost {
     /// Freeze a running session with `SIGSTOP`, on the whole process group
     /// (a vela that re-exec'd has a different pid). Only an explicit call
     /// does this; nothing freezes an app on minimize. The webOS "card
-    /// backgrounded" freeze/thaw model ported from `gaia`'s
+    /// backgrounded" freeze/thaw model ported from the old legacy shell's
     /// `suspend_app`/`resume_app` (which only flipped an in-memory status
     /// flag with no real process effect) into a genuine OS-level pause:
     /// `SIGSTOP` halts all of the process's threads until `SIGCONT`, which

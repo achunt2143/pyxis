@@ -8,7 +8,9 @@
 # Without --report: print every match and exit 1 if there is any.
 #
 # Banned (case-sensitive): geckoOS GeckoOS GECKOOS geckoos, gaia (as a word),
-# Nightly. Binary files are skipped.
+# Nightly. Binary files are skipped. A line carrying the marker
+# `brand-lint: allow` (a compat shim kept on purpose) is skipped too; whole
+# files go in the allow-list instead.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPORT=0; TARGET=""
@@ -40,7 +42,7 @@ tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
 git ls-files -z | while IFS= read -r -d '' f; do
   [ -f "$f" ] || continue
   allowed "$f" && continue
-  grep -InE -- "$RE" "$f" | sed "s|^|$f:|"
+  grep -InE -- "$RE" "$f" | grep -v 'brand-lint: allow' | sed "s|^|$f:|"
 done > "$tmp"
 
 if [ "$REPORT" = 1 ]; then
