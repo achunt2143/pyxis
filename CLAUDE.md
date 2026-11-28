@@ -2,7 +2,7 @@
 
 Consolidated reference for Claude Code sessions in this repo. This is the *index and current-state summary*; the detailed research/design docs it's built from live at the paths listed in [Source documents](#source-documents) — read one of those directly when you need full depth on that subsystem.
 
-**Public product name:** Pyxis. **Internal/dev codename:** GeckoOS. Both names are used interchangeably across the codebase (crate names use `geckoOS-*`, systemd units and docs say `pyxis`/`Pyxis`).
+**Name:** Pyxis. It was called GeckoOS until the alpha 6 rename (2026-11-27). Crates are `pyxis-*`, bus names `org.pyxis.<svc>`, the bridge global `window.pyxis`, the share root `/usr/share/pyxis`, Echo's socket `$XDG_RUNTIME_DIR/pyxis/echo.sock`. Through beta 1 the old names still work: Echo rewrites `org.pyxis.*` to `org.pyxis.*` before routing and policy, logs each old-name caller once, and copies signals under the old interface to connections that used one (`echo/src/legacy_names.rs`); `window.pyxis` is an alias that logs `PYXIS-LEGACY` once per document; `/usr/share/pyxis` and the `geckoOS` runtime-dir link are symlinks. Every name and whether it may appear in UI text: `docs/identity/names.md`. `scripts/brand-lint.sh` fails CI on the old names outside `scripts/brand-lint.allow` and lines marked `brand-lint: allow`. Older sections below were written before the rename; read `geckoOS` in their file names and prose as today's `pyxis` equivalent.
 
 ## What this project is
 
@@ -18,11 +18,11 @@ A full desktop Linux OS built from scratch, architecturally descended from two r
 | **Echo** | IPC message bus (D-Bus/LS2-style: `destination`+`interface`+`method` routing, service registration) | `echo/` (workspace member) | Real. Routing, registration, forwarding all functional. |
 | **Bloom** | Desktop shell UI (wallpaper/status-bar/dock/launcher/overlay layers) | `pyxis-experience/` (sibling repo; `package.json` name is literally `"bloom"`) | Visually complete, richly interactive, **100% simulated** — see [Bloom status](#bloom-pyxis-experience-status) below. |
 | **Flow** | React component/design-system library for Bloom's 2000s-adjacent aesthetic | — | Aspirational naming only — Bloom currently uses plain MUI + framer-motion, no separate `Flow` library exists yet. |
-| **Synergy** | Native-to-web IPC bridge; equivalent of Firefox OS's `mozApps` / webOS's `window.PalmSystem` | `gecko/bridge/` (native host `geckoOS-native-host.rs` + WebExtension `gaia-bridge.js`/`content.js`) | Real for dev/extension use: genuine Unix-socket client to Echo, full `window.geckoOS` API surface (filesystem, appManager, power, events). Does **not** run on the planned `pyxis://` scheme (WebExtensions don't match custom schemes) — production apps need a compiled-in `JSWindowActor` bridge instead (see scheme plan). |
+| **Synergy** | Native-to-web IPC bridge; equivalent of Firefox OS's `mozApps` / webOS's `window.PalmSystem` | `gecko/bridge/` (native host `pyxis-native-host.rs` + WebExtension `gaia-bridge.js`/`content.js`) | Real for dev/extension use: genuine Unix-socket client to Echo, full `window.pyxis` API surface (filesystem, appManager, power, events). Does **not** run on the planned `pyxis://` scheme (WebExtensions don't match custom schemes) — production apps need a compiled-in `JSWindowActor` bridge instead (see scheme plan). |
 | **Rockhopper** | Hardware abstraction + legacy (FirefoxOS-era) compat layer (formerly "Persephone", then briefly "Shift" — "Shift" is now the system orchestrator's name instead, see below) | `rockhopper/` (workspace member) | Real, substantial (~2,300 lines): `wayland.rs`, `dbus_session.rs`, `elf_loader.rs`, `compatibility.rs`. |
 | **Shift** | System orchestrator: process supervision, boot ordering, power states (formerly "Cronus") | `shift/` (workspace member) | **Real bookkeeping over a simulated process layer** (~1,800 lines). The process table, tree, lifecycle log and limits are real; beneath them `fork_and_exec` spawns nothing, resource sampling returns constants, and the Echo methods (`LaunchProcess`, `TerminateProcess`, …) answer success without acting. `shift-daemon` runs at boot and launches nothing. It used to `kill(2)` its bookkeeping ids as though they were kernel pids; since 2026-09-25 it refuses to signal anything it didn't spawn, which is everything. Wire the Echo stubs to the library **only** after `fork_and_exec` is real. |
 | **Vroom** | **Pyxis SDK/PDK packaging toolchain** — builds/packages/installs web (SDK) and native (PDK) apps as `.ipk` via `pyxis`/`pyxis-sdk`/`pyxis-pdk` CLIs (repurposed 2026-07-25; its previous life as a "GPU acceleration / perf monitoring" layer, formerly "Kratos", was audited and confirmed **100% simulated** — hardcoded dashboard numbers, fake GPU structs, zero consumers — and deleted) | `vroom/` (workspace member; spec `vroom/docs/pyxis-sdk-pdk-spec.md`, schemas `vroom/schemas/`, reference script `vroom/tools/`) | Real: `pyxis.json` project config + validation, `appinfo.json`/`CONTROL/control` generation, staging tree, `.ipk` emission (`opkg-build` when present, built-in root-owned tar.gz writer otherwise), web builders (static/vite/webpack via npm), native builders (cmake/meson/cargo/make/qmake), device profiles + scp/ssh `opkg install`, `new` templates, `doctor`/`lint`/`inspect`. **Phase 3 done 2026-07-25** (`vroom/docs/pyxis-phase3-implementation.md`): service packaging (`pyxis.json` `services[]`, policy-gated activation via `/etc/pyxis/allow-packaged-services`), upgrade-aware maintainer scripts (postinst/prerm/postrm + `packaging/` overrides), and the registry/launcher side — which is **Nova + `pyxis-appctl`** (a thin Echo client in `echo/src/bin/appctl.rs`), deliberately *not* the spec's standalone registry daemon. |
-| **Installer** | `.ipk`/opkg package installation service (`org.geckoOS.installer`): discovery, metadata-without-install, `opkg install`/`remove`, each followed by a Nova registry refresh. Frontend is the Remochi **App Installer** app (`pyxis-experience/packages/apps/installer`, Wizard-based). | `echo/src/services/installer.rs` (in-process in echo-daemon) | Real (added 2026-07-25). Owns the *package* layer only — opkg owns files + status db, Nova owns identity/launch (hence `Nova::uninstall` refusing ipk apps and pointing at `opkg remove`). Install paths are canonicalized and confined to `/var/lib/pyxis/incoming`, `/media` and `/home`, and since 2026-11-16 a package must carry a valid detached signature unless the dev-image marker allows unsigned (see "Wave 2" under Bus permissions). See `vroom/docs/pyxis-phase3-implementation.md` §7. |
+| **Installer** | `.ipk`/opkg package installation service (`org.pyxis.installer`): discovery, metadata-without-install, `opkg install`/`remove`, each followed by a Nova registry refresh. Frontend is the Remochi **App Installer** app (`pyxis-experience/packages/apps/installer`, Wizard-based). | `echo/src/services/installer.rs` (in-process in echo-daemon) | Real (added 2026-07-25). Owns the *package* layer only — opkg owns files + status db, Nova owns identity/launch (hence `Nova::uninstall` refusing ipk apps and pointing at `opkg remove`). Install paths are canonicalized and confined to `/var/lib/pyxis/incoming`, `/media` and `/home`, and since 2026-11-16 a package must carry a valid detached signature unless the dev-image marker allows unsigned (see "Wave 2" under Bus permissions). See `vroom/docs/pyxis-phase3-implementation.md` §7. |
 | **Nova** | App runtime host: manifest/origin/install/launch-composition layer above `appHost` (formerly conceptual "pyxis-hostd") | `echo/src/services/nova.rs` (in-process in echo-daemon, **not** a standalone `nova/` crate) | **Real** (~1,900 lines), registered in `echo/src/bin/daemon.rs` (`register_nova_handlers`). Does `manifest.webapp` discovery/validation, `pyxis://` origin mapping (`origins.map`), native-manifest generation, launch composition (delegates to `appHost`), install/uninstall (sha256 integrity + atomic swap), and Evo-visibility-driven suspend/resume. Built in-process rather than as the standalone daemon `nova-runtime-host-plan.md` §8 specifies (deliberate: reuses the one proven request-dispatch path; standalone-crate extraction is a tracked follow-up per the user's "wire in now, extract later" call). At **reload** it pre-generates each app's native `manifest.json` (a `setpriv`-wrapped `vela` launch that drops to geckouser + grants video/render groups) so `appHost.ListApps`/`LaunchApp` see the full app set. **Since 2026-07-25 it is also the ipk-app registry** (SDK/PDK spec §10): scans `/usr/pyxis/applications/*/appinfo.json` (both `web` and `native` runtimes — native apps get a setpriv-wrapped direct-exec manifest, no vela/profile), writes derived manifests to the Nova-owned `/var/lib/pyxis/nova/native/` (AppHost's third scan root; never into the opkg-owned app dir), maps appinfo's §19 permission vocabulary onto the bridge capabilities (deny-by-default for unmapped ones), and refuses `Uninstall` for opkg-owned apps. Driven from devices by `pyxis-appctl` (rescan/list/info/launch/close/focus). **Every app launch is `pyxis-wlctx`, run as root, which makes the app's own Wayland socket (carrying the app id) and drops to the app user `pyxisapp` (uid 1001) itself** — see [Wayland trust classes](#wayland-trust-classes-evo). |
 | **gecko** | Gecko/Firefox integration + native bridge host process | `gecko/` (workspace member) | Native-messaging host (`native-host.rs`) is real and working. `gecko/src/gecko.rs`'s libxul-FFI-embedding scaffolding is **obsolete direction** — no maintained desktop libxul embedding API exists (GeckoView is Android-only, EmbedLite is Sailfish-only/stale). Superseded by the from-source custom-Gecko-build plan (see below); `gecko.rs` should be repurposed as launcher/supervisor, not an embedder. |
 | **Puppis** | Gecko native-app lifecycle management (launch/suspend/resume/terminate, resource tracking) | `puppis/` (workspace member) | Real (~730 lines), used by Rockhopper's daemon (`GeckoAppLauncher`). Extracted 2026-07-07 from the old `gaia` crate — `gaia` was a full legacy shell (its own actix-web HTTP/WebSocket server serving a static JS UI, long superseded by Bloom, plus several source files that turned out to be entirely orphaned — never even wired into its own module tree). Only `gecko_app_launcher.rs`, the one piece of `gaia` genuinely still in use, was kept; the rest (`ui_server.rs`, static assets, its own now-unused `node_modules/` JS build pipeline) was deleted rather than carried forward under a new name. `suspend_app`/`resume_app` (real webOS-style freeze/thaw logic) already live in this crate — still worth wiring into Nova/appHost per the roadmap below, just not discarded. |
@@ -35,7 +35,7 @@ Apps — web or native — are **independent Wayland clients that Evo composites
 
 **App serving is the biggest newly-scoped workstream.** There is no maintained way to embed Gecko in a native host anymore, so the plan is to **build a customized Gecko from source** (`vela`, pinned to an ESR branch) with three compiled-in additions:
 1. A native `pyxis://<app-id>/<path>` protocol handler (`nsIProtocolHandler`, backed by `nsIStandardURL` so each app gets a real, isolated, secure-context origin — `pyxis://<app-id>` — mapped to `<apps-root>/<app-id>/webroot/`).
-2. A compiled-in `window.geckoOS` bridge via `JSWindowActor` (since WebExtension content scripts can't run on `pyxis://`), matching Synergy's existing API shape exactly.
+2. A compiled-in `window.pyxis` bridge via `JSWindowActor` (since WebExtension content scripts can't run on `pyxis://`), matching Synergy's existing API shape exactly.
 3. A `vela --app=<id>` chromeless kiosk run mode — one Wayland toplevel per app, `WM_CLASS`/title stamped with `PYXIS_APP_ID` so Evo binds it to its AppHost session by app id deterministically.
 
 Full implementation plan: `pyxis-gecko-embedding-plan.md` (why/approach) and `pyxis-scheme-and-kiosk-plan.md` (protocol handler + kiosk mode, file-by-file).
@@ -46,16 +46,16 @@ Full implementation plan: `pyxis-gecko-embedding-plan.md` (why/approach) and `py
 
 Visually complete desktop shell (draggable/resizable windows, taskbar, launcher, terminal/files/settings/browser apps) but **entirely simulated client-side**:
 
-- `src/services/EchoClient.ts` checks for `window.__gecko_ipc`, which nothing in the stack ever sets. Synergy's actual bridge exposes **`window.geckoOS`** (via `postMessage`/custom events in the WebExtension form). Every `EchoClient` call silently falls through to an in-memory mock (`setTimeout`-staged fake sessions, `Math.random()` PIDs). **This is the single most impactful fix** — a rename/adapter task, not new architecture — and it would make Bloom talk to Synergy's already-real bridge today, even before `pyxis://`/Nova exist.
+- `src/services/EchoClient.ts` checks for `window.__gecko_ipc`, which nothing in the stack ever sets. Synergy's actual bridge exposes **`window.pyxis`** (via `postMessage`/custom events in the WebExtension form). Every `EchoClient` call silently falls through to an in-memory mock (`setTimeout`-staged fake sessions, `Math.random()` PIDs). **This is the single most impactful fix** — a rename/adapter task, not new architecture — and it would make Bloom talk to Synergy's already-real bridge today, even before `pyxis://`/Nova exist.
 - `DesktopWindow.tsx`'s `WaylandSurfaceView` is a placeholder `<div>` — per the target model above, this should be **deleted**, not implemented, and replaced with chrome-only card metadata.
 - Known code health issues: the README is still the stock Vite template. Lint is clean (`npx eslint .` → 0) and `npm test` green as of alpha4; keep both there.
 - **The app list is dynamic as of alpha 4** (`src/hooks/useApps.ts`): Nova's `List` is the source of truth for the launcher, drawer, search, and dock, refreshed on `AppInstalled`/`AppUninstalled`/`RegistryChanged`. `PYXIS_APPS` survives only as a *presentation overlay* (Lucide glyph, accent, pin state, default window size for built-ins); an app absent from it still appears, drawn via `AppIcon`'s manifest-icon → generic-glyph fallback. `entryUrlFor` resolves `pyxis://<id>/<entry>` on device and the package's dev-server port off it. Verified in the browser: installing `weather` makes it appear in drawer + search, removing it drops it, with no code change.
 - **Notifications and sound are real as of alpha 5.** The Bell opens a
-  notification centre fed by echo's `org.geckoOS.notification` store and its
+  notification centre fed by echo's `org.pyxis.notification` store and its
   `NotificationShown`/`NotificationClosed` signals, and toasts respect Do Not
   Disturb. The quick-settings volume slider and Settings → Sound drive
-  `org.geckoOS.audio` (PipeWire via `wpctl`). Named system sounds go through
-  `org.geckoOS.sound`, with the files in `system-sounds/` at the repo root.
+  `org.pyxis.audio` (PipeWire via `wpctl`). Named system sounds go through
+  `org.pyxis.sound`, with the files in `system-sounds/` at the repo root.
   The SDK side of each lives in `packages/app-sdk/src/{notifications,audio,useAudio}.ts`,
   and each has a Vitest contract suite that reads its Rust source. Toasts
   draw in Bloom's overlay, above app windows (see [Shell overlay](#shell-overlay-bloom-above-apps)).
@@ -72,7 +72,7 @@ deny-by-default permissions cover web apps; a native app talks Wayland
 directly, and this is the half that covers it.
 
 - **Trusted** = a client on Evo's own socket (`wayland-0`): the shell's vela,
-  root-run tools (the serial harness's `grim`), anything geckoOS-boot starts.
+  root-run tools (the serial harness's `grim`), anything pyxis-boot starts.
   **App** = a client that arrived through a `wp_security_context_v1` socket,
   and XWayland (one client for every X11 window, so never trusted).
 - **Two users** (since 2026-11-07): the shell is **geckouser** (1000), every
@@ -87,13 +87,13 @@ directly, and this is the half that covers it.
 - Nova starts every app as **`pyxis-wlctx` itself, as root** (`echo/src/bin/wlctx.rs`):
   `pyxis-wlctx --app-id ID --uid 1001 --gid 1001 --groups video,render
   --runtime-dir /run/user/1001 --host-socket …/wayland-0 --hide …/wayland-0
-  --link geckoOS=/run/user/1000/geckoOS -- vela …`. As root it (1) connects to
+  --link pyxis=/run/user/1000/pyxis -- vela …`. As root it (1) connects to
   the host socket, (2) makes the app's socket in `/run/pyxis/wl/<app>-<pid>/`
   (parent root-owned 0755, so nothing the app runs can swap a component for a
   symlink under root; the instance dir and socket are chowned to the app only
   once root is done) and hands it to Evo with sandbox engine `pyxis`, the app
   id and an instance id, (3) makes the app's runtime dir `/run/user/1001`
-  (app-owned 0700; root only ever *adds* a missing `geckoOS` link, so Echo's
+  (app-owned 0700; root only ever *adds* a missing `pyxis` link (and the legacy `geckoOS` one), so Echo's
   socket is at the path the bridge reads, and never touches a planted entry),
   (4) `unshare(CLONE_NEWNS)`s and bind-mounts `/dev/null` over the host socket
   for the app only (best effort and said so: the mode already refuses the app,
@@ -119,7 +119,7 @@ directly, and this is the half that covers it.
 - **Everything that assumed one uid** (done): each app's profile
   `/var/lib/pyxis/profiles/<id>` and data dir `/var/lib/pyxis/data/<id>` are
   pyxisapp's, **except the shell's** (`bloom`, plus the ids in
-  `PYXIS_SHELL_APPS`, which geckoOS-boot sets from the boot app): those stay
+  `PYXIS_SHELL_APPS`, which pyxis-boot sets from the boot app): those stay
   geckouser's because the boot script's vela, not Nova, runs them. A dir left
   by an earlier image (geckouser's, with files inside) is taken over, contents
   included, by `chown_tree` (`filesystem/scope.rs`), which never follows a link
@@ -131,7 +131,7 @@ directly, and this is the half that covers it.
   app reads *geckouser's* home). Apps' `HOME` is `/home/pyxisapp`, their
   `XDG_RUNTIME_DIR` `/run/user/1001`, audio is `PULSE_SERVER=unix:/run/pyxis/pulse/native`, a second address PipeWire's
   Pulse server listens on (`10-pyxis-apps.conf`; the socket is 0777, the dir
-  geckouser's 755, made by geckoOS-boot). Not the default
+  geckouser's 755, made by pyxis-boot). Not the default
   `/run/user/1000/pulse/native`: its dir is 0700 and every libpulse client of
   geckouser's puts it back to 0700 on connect, so it can't be loosened for good.
   PipeWire itself stays geckouser's, `wpctl` is echo's. The GPU needs only the `video`/`render` gids,
@@ -248,7 +248,7 @@ plan `docs/internal/pyxis-visual-identity-plan.md`).**
   place; off: each shape's own dark outline (inactive's are quiet ink).
   `ListWindows` entries gain `busy`. `pyxis-wlprobe window APP SECS
   [--no-pong | --pong-after N]` is a mapped, SSD test window.
-- **Title** (`identity.rs`): `org.geckoOS.evo SetAppIdentity {apps:[{app_id,
+- **Title** (`identity.rs`): `org.pyxis.evo SetAppIdentity {apps:[{app_id,
   name, accent, icon}], dark}` → `{ok, apps, icons}` (bridge `windows:manage`,
   **needs a vela rebuild** for Bloom to send it; echo-cli works now). Icons are
   PNG data URLs decoded once and scaled to 20 px; a bad icon or accent is
@@ -333,7 +333,7 @@ React state. The cost is that the bar's `backdrop-filter` blurs nothing (the
 overlay is transparent), so it is a flat translucent bar now.
 
 - **vela** opens it in the shell's own process when passed `--pyxis-overlay
-  overlay.html` (geckoOS-boot does, when the shell ships `overlay.html`). It
+  overlay.html` (pyxis-boot does, when the shell ships `overlay.html`). It
   gets the app id `bloom-overlay` and chrome that paints nothing
   (BrowserContentHandler and browser-init.js patches). It is transparent only
   because the shell profile sets `mozilla.widget.use-argb-visuals`, an alpha
@@ -426,7 +426,7 @@ overlay is transparent), so it is a flat translucent bar now.
   are not kept out from under them and panels get no keyboard. The suite says
   `BRIDGE-OLD-VELA` and stands in for Bloom on that image. Bloom's built shell
   can be laid over a rootfs without a rebuild: `serial-test.py --push
-  ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot` (a directory
+  ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot` (a directory
   pushes its files).
 - The lock screen lives here too (built 2026-11-12; see [Frosted title bar
   and lock screen](#frosted-title-bar-and-lock-screen)). Not done: no IPC to put
@@ -443,7 +443,7 @@ overlay is transparent), so it is a flat translucent bar now.
   change on a BroadcastChannel, which is same-origin: `pyxis://settings` and
   `pyxis://bloom` are different origins, so on a device a wallpaper or theme
   picked in Settings showed only after the shell restarted (it worked in the
-  dev server, one origin, which hid it). Now `org.geckoOS.settings` emits
+  dev server, one origin, which hid it). Now `org.pyxis.settings` emits
   `SettingChanged {key, value, previous, exists}` once per key whose stored
   value actually changed (`value` is what `get` would now answer, so a deleted
   system key reads its default), `BRIDGE_SIGNALS` passes it to any page
@@ -465,7 +465,7 @@ overlay is transparent), so it is a flat translucent bar now.
   (null|`{lat, lon, label, source}`), `pyxis.clock24h`; `pyxis.theme` gained
   `auto` (dark below -6° sun elevation); `pyxis.wallpaper` defaults to
   `daylight`.
-- **Time and place** (`org.geckoOS.time`, `echo/src/services/time.rs`, jiff
+- **Time and place** (`org.pyxis.time`, `echo/src/services/time.rs`, jiff
   over the image's own zone files): `getClock` → `{epoch_ms, timezone,
   utc_offset_minutes, abbreviation, dst, next_transition_ms}`, `listTimezones`
   (`zone1970.tab`, ISO 6709 coordinates), `setTimezone` (`settings:write`;
@@ -708,8 +708,8 @@ echo-cli and Bloom's dist pushed.
     {mode}`, `evo.GetFrostState` → `{mode, program, tiers{id: f0|f1}, updates
     {f1}, last_ms, over_budget, skipped}`.
 - **Lock: Evo owns what is secret, Echo the decision, Bloom the look.**
-  - **Echo** (`echo/src/services/session.rs`, `accounts.rs`): `org.geckoOS.session`
-    `lock`/`unlock`/`getState` and `org.geckoOS.accounts` `list`/`setPassword`/
+  - **Echo** (`echo/src/services/session.rs`, `accounts.rs`): `org.pyxis.session`
+    `lock`/`unlock`/`getState` and `org.pyxis.accounts` `list`/`setPassword`/
     `setProfile`. Passwords are checked against `/etc/shadow` with libxcrypt's
     `crypt_r` (no PAM: the build host has no libpam headers), set with
     `chpasswd`. Rate limit in the daemon (5 tries, then 30 s doubling to 15
@@ -753,7 +753,7 @@ echo-cli and Bloom's dist pushed.
     over black while locked, and the suite drives `session.*` with echo-cli.
   - **Found by the suite, not the lock's:** after `pkill -9` of the shell's
     vela, no shell came back within a minute on the 11-09 image, though
-    geckoOS-boot runs it under `supervise_daemon`. Unexplained; the lock suite
+    pyxis-boot runs it under `supervise_daemon`. Unexplained; the lock suite
     prints it instead of asserting it.
 
 ## Global shortcuts (Evo)
@@ -767,7 +767,7 @@ anywhere live in Evo (`input_handler.rs`, `process_keyboard_shortcut`):
   `Switcher<T>` is a pure state machine (injected time, generic windows); the
   `EvoState` methods wire it to the keyboard. A walk freezes `focus_history`'s
   order at the first Tab and **no step raises or restores anything**. Evo
-  emits `org.geckoOS.evo` `SwitcherChanged {phase, selected, order}` (window
+  emits `org.pyxis.evo` `SwitcherChanged {phase, selected, order}` (window
   ids, MRU first, so `order[0]` is where the walk began; `windows:manage` in
   `BRIDGE_SIGNALS`):
   - `open`: Alt still held 150 ms after the first Tab (`QUICK_TAP`; a
@@ -861,7 +861,7 @@ anywhere live in Evo (`input_handler.rs`, `process_keyboard_shortcut`):
   ran `weston-terminal` as root. All gone. VT switching stays; the debug
   toggles (scale/rotate/tint/preview/decorations) exist only with the `debug`
   feature.
-- **Shell actions** go out as the `org.geckoOS.evo` signal
+- **Shell actions** go out as the `org.pyxis.evo` signal
   `ShortcutTriggered {action, timestamp}`: `launcher` (Super tapped alone),
   `overview` (Super+Tab), `search` (Super+Space), `show-desktop` (Super+D).
   Gated by `windows:manage` in `BRIDGE_SIGNALS`. Bloom reacts in
@@ -926,7 +926,7 @@ module's API for later lanes is the header of `anim/mod.rs`).
   flight `started == completed` and `active == 0`. Hold one forever and the
   suite fails.
 - **Modes**: `EVO_ANIMATIONS=full|reduced|off`, `EVO_ANIMATION_SCALE` (0 =
-  off, 10 = slow motion, max 100; the suite uses 60) at start; `org.geckoOS.evo SetAnimationSettings
+  off, 10 = slow motion, max 100; the suite uses 60) at start; `org.pyxis.evo SetAnimationSettings
   {mode?, scale?}` (bridge `settings:write`) and `GetAnimationState` (bridge
   `null`; mode, scale, `active`, `started{}`/`completed{}` per kind) after.
   Reduced is opacity only, capped at 150 ms; the cap applies before the scale.
@@ -1018,7 +1018,7 @@ module's API for later lanes is the header of `anim/mod.rs`).
     invisible; radius <= half the short side and stretch in bounds for any
     frame, icon, `p` and speed; every quantity continuous in `p`; the arc lifts.
   - **`MinimizeLanded {app_id, window_id, phase: "land"|"rise", timestamp}`**
-    on `org.geckoOS.evo` (bridge `BRIDGE_SIGNALS` `windows:manage`; needs a
+    on `org.pyxis.evo` (bridge `BRIDGE_SIGNALS` `windows:manage`; needs a
     vela rebuild for Bloom to hear it): `land` at 90% of a minimize's run,
     found by scanning the spring when it starts (in reduced, at 90% faded; with
     animation off, at once; show desktop's Recede sends none), `rise` as a
@@ -1327,17 +1327,17 @@ module's API for later lanes is the header of `anim/mod.rs`).
 - `echo/src/services/appmanager.rs` was deleted in alpha 6: Nova supersedes it, and its unverified tarball-install path went with it (packages now need a detached signature, see `echo/src/services/package_sig.rs`).
 - `evo` TODOs: HiDPI scale not read from render surface (`udev.rs`), X11 override-redirect ordering (`shell/x11.rs`). (`GetRenderingStatus` answers with real fps/memory since alpha 5.)
 - `evo` resize (#11) works since alpha 5: an invisible 8 px band **outside** the SSD frame starts the grab (`WindowElement::ssd_resize_band`), because vela never sends `xdg_toplevel.resize` itself. Resize grabs work in **frame** size (header included) and convert to client size only in the configure they send (`grabs.rs::client_size`). Sending the frame size grew every SSD window by 32 px the moment a resize began. `cargo test --workspace` now has no expected failures.
-- `evo`'s Echo broker matches replies by `reply_to`, and it re-registers `org.geckoOS.evo` after any reconnect (alpha 5). It used to take the next frame as a request's reply: a signal, or a call forwarded to Evo, could be eaten and never answered. It also never re-registered, so a dropped connection lost the service for the rest of the session. Its signals are fire-and-forget: a signal never waits on the compositor thread, and a request waits at most 3 s.
+- `evo`'s Echo broker matches replies by `reply_to`, and it re-registers `org.pyxis.evo` after any reconnect (alpha 5). It used to take the next frame as a request's reply: a signal, or a call forwarded to Evo, could be eaten and never answered. It also never re-registered, so a dropped connection lost the service for the rest of the session. Its signals are fire-and-forget: a signal never waits on the compositor thread, and a request waits at most 3 s.
 - `evo.ListWindows` lists the live toplevels (`EvoState::sync_toplevels`), with frame geometry. It used to read a map that held only windows Evo created itself (the old create/claim path, since deleted), so it was empty on every device (the same two-registries trap the window-action handlers once fell into).
 - **A window's place, layout and keyboard focus each have one path** (`evo/src/shell/placement.rs`, since 2026-11-07). Move grabs, maximize, fullscreen, resize and X11 configure all go through `EvoState::place_window` and `set_window_layout`, which write the workspace record and map the element only if the window should be on screen; before, they wrote the Space directly and the record held only a window's birth location, so minimize/restore put windows back where they were born. Nothing may call `space.map_element` for a managed window. `focus_window` is the only way an app takes the keyboard (new windows on their first mapped commit, the dock, xdg-activation, click); closing or minimizing the focused window hands focus to the next app down the stack, else the shell. A minimized window is out of the Space but stays in the workspace and `windows_by_id`: look windows up with `tracked_window_for_surface`/`_toplevel`/`_x11`, not `space.elements()`, or a window closed while minimized leaks. `WindowElement::is_ssd()` is a `Cell` read, never `decoration_state()`, so geometry/hit-testing can't hit the RefCell re-entrancy panic. X11 windows are registered like xdg ones. BindSurface/UnbindSurface are fire-and-forget through the broker (sent once per window, when its app id first appears or changes, with the client's pid); a bind lost to an Echo reconnect is not retried. Minimize sets `xdg_toplevel` `Suspended`: that, not SIGSTOP, is the app's background hint. On-device suite: `scripts/serial-tests/alpha5-windows.txt`.
-- `echo`'s `org.geckoOS.Echo` `ListServices` reads only `ServiceRegistry`, which
+- `echo`'s `org.pyxis.Echo` `ListServices` reads only `ServiceRegistry`, which
   is written solely by the over-the-wire `RegisterService` call — never by the
   in-process services `daemon.rs` installs via `register_handler`, so it answers
   "(no services registered)" on a booted device. **It is kept that way on
   purpose** (external clients may depend on its `service_name`/`service_id`/
   `registered_at` shape), which makes it a trap for new code rather than a bug
   to fix: to find out what is actually on the bus, call
-  `org.geckoOS.system.listServices` (`echo/src/services/system.rs`, added
+  `org.pyxis.system.listServices` (`echo/src/services/system.rs`, added
   2026-09-20), which merges the router's handler table with the registry and
   resolves `reachable` per entry against the live connection table. `echo-cli
   services`/`status` were repointed at it 2026-09-20 and now print
@@ -1431,7 +1431,7 @@ module's API for later lanes is the header of `anim/mod.rs`).
 - **Vela's start page** (2026-11-16): a static page the browser app ships
   (`pyxis-experience/packages/apps/browser/public/start/`, the dashboard's
   pinned sites, a DuckDuckGo box, a clock and a sky that follows the hour),
-  opened as `file:///usr/share/geckoOS/apps/browser/webroot/start/index.html`
+  opened as `file:///usr/share/pyxis/apps/browser/webroot/start/index.html`
   so the browser window gives it no bridge. Nova writes it into the browser
   profile's user.js only (`BROWSER_START_URL`, `browser_start_prefs`) as
   `browser.startup.homepage` and `pyxis.newtab.url`, which the
@@ -1499,7 +1499,7 @@ open:
 - **Echo's socket is mode 0666**, as it must be (apps reach it), but since
   2026-11-16 Echo checks every call and signal by the peer's kernel identity
   (`SO_PEERCRED`): see [Bus permissions](#bus-permissions-and-hardening-wave-1).
-- **Anything root or geckoOS-boot starts that draws a window is trusted**, by
+- **Anything root or pyxis-boot starts that draws a window is trusted**, by
   design. Check new launch paths. The one that looked like a gap, Puppis's
   `GeckoAppLauncher` (reached from Rockhopper), isn't a launch path: it **starts
   no process at all** (it records an app and allocates its own ids; nothing
@@ -1527,20 +1527,20 @@ root hears all of it; nine overlay/Echo suites pass.
 - **Tiers** (`echo/src/security.rs`, from `SO_PEERCRED`, never from the
   message): `Root` (uid 0, the daemon's, system accounts below 1000) passes
   everything; `Shell` (uid 1000, the shell's vela) passes every rule but
-  `RootOnly` (all of `org.geckoOS.process.*`, `Echo.EmitSignal`, and
+  `RootOnly` (all of `org.pyxis.process.*`, `Echo.EmitSignal`, and
   filesystem calls with no `scope`); `User` (1002-9999) and `App` (1001,
   10000+, and any other unplanned uid, `nobody` included) get only what
   `access_rule` grants by capability, checked against the caller's app,
   resolved from its pid (`AppHost::app_id_for_pid`, walking parents to the
-  `pyxis-wlctx` helper) and Nova's manifest grants. Unlisted `org.geckoOS.*`
+  `pyxis-wlctx` helper) and Nova's manifest grants. Unlisted `org.pyxis.*`
   methods are Root/Shell only. `Tier::is_privileged()` is Root or Shell.
-  `org.geckoOS.*` names can be registered by Root only.
+  `org.pyxis.*` names can be registered by Root only.
 - **The bus and the bridge must agree.** A method the bridge forwards to an app
   must be allowed in `access_rule` too, or the app is refused on a device while
   the dev mock answers. When adding a bridge entry, add the rule.
   (`novaBridgeContract.test.ts` pins the SDK's nova calls to the bridge table.)
 - **Signals** (`echo/src/signal_policy.rs`): only Root may emit on an
-  `org.geckoOS.*` interface (a refusal is logged once per connection), and each
+  `org.pyxis.*` interface (a refusal is logged once per connection), and each
   connection hears what `signal_rule` allows: Root and Shell everything (the
   bridge then filters per page), an app only public signals and those its
   capabilities cover, mirroring `BRIDGE_SIGNALS`. Signals not in that table
@@ -1653,7 +1653,7 @@ One theme per alpha:
 **Decisions D1-D10** are in `ROADMAP.md`'s "Decisions to make first".
 **Settled 2026-11-27:** D1 systemd as PID 1 with Shift as the policy layer
 over it; D2 Debian 13 trixie built rootless by mkosi; D4 Pyxis everywhere,
-reverse-DNS prefix **`org.pyxis`** (so `org.geckoOS.<svc>` becomes
+reverse-DNS prefix **`org.pyxis`** (so `org.pyxis.<svc>` becomes
 `org.pyxis.<svc>`); D9 vela on the current ESR. The rest (D3, D5-D8, D10)
 are open: until the user settles one, don't build on an assumed answer.
 Alpha 6's lanes are in `docs/internal/pyxis-alpha6-plan.md`. Two facts that table
@@ -1685,7 +1685,7 @@ serial console. Since alpha 5 it can also **see, click and hear**:
   desktop search.
 - `#!listen <name>` saves what the guest's HDA card played since the last
   listen, and reports `silent` when nothing did.
-- `--push LOCAL:/path` files are laid over the rootfs by geckoOS-boot
+- `--push LOCAL:/path` files are laid over the rootfs by pyxis-boot
   **before any daemon starts** (a read-only virtio disk, serial `pyxisin`), so
   `--push target/release/evo:/usr/bin/evo` tests a new Evo with no sudo
   rebuild. `--pull` brings files out, and `--kernel` boots a new kernel with
@@ -1706,7 +1706,7 @@ screenshots, resize, notifications, audio and the overlay.
 classes](#wayland-trust-classes-evo)): the app uid can't dial `wayland-0`, an app
 runs as `pyxisapp` under the root `pyxis-wlctx`, killing the helper kills the
 app, sound and data work as `pyxisapp`. **It needs a rootfs rebuild for the
-user/group, `/home/pyxisapp`, and geckoOS-boot's runtime-dir modes**; on an old
+user/group, `/home/pyxisapp`, and pyxis-boot's runtime-dir modes**; on an old
 image its first step does those by hand and prints `ROOTFS=stand-in` (a rebuilt
 image prints `ROOTFS=rebuilt`). Any other suite run on an old image must do the
 same stand-in or apps can't reach Echo/PulseAudio (two lines at the top of that
@@ -1718,7 +1718,7 @@ the rebuilt image (09:01, Daylight and live settings included) with no
 `--push`, except `alpha5-wallpaper`, which needs Bloom's window-store fix
 (found by that sweep; see [Daylight wallpaper and live
 settings](#daylight-wallpaper-and-live-settings)) pushed until the next image:
-`--push ../pyxis-experience/dist:/usr/share/geckoOS/apps/bloom/webroot`.
+`--push ../pyxis-experience/dist:/usr/share/pyxis/apps/bloom/webroot`.
 With it, `alpha5-wallpaper` passed three runs of three, and the overlay suites
 (`shell-layering`, `shortcuts-shell`, `thumbnails`, `overlay`, `windows`,
 `settings-live`, `bridge-deny`) pass too. The next image also sets the kernel
@@ -1737,7 +1737,7 @@ frame as one `select!` branch, which is not cancel-safe, so a signal arriving
 while a frame was half read (a thumbnail reply is hundreds of KB) dropped the
 half that was read and put the stream out of step; echo-daemon closed Evo's
 connection, the call in flight failed with "Connection task dropped the
-request", and `org.geckoOS.evo` was unregistered until the broker came back.
+request", and `org.pyxis.evo` was unregistered until the broker came back.
 Both now read frames in a task of their own and wait on its channel
 (`UnixSocketTransport::recv_message` says so; test
 `broker_keeps_a_frame_split_by_its_own_signal`). `alpha5-app-uid` reports `ROOTFS=rebuilt`, `alpha5-echo-restart`
@@ -1747,7 +1747,7 @@ their `BRIDGE-OK` lines (the rebuilt vela). `system-service` prints a
 registered-but-unreachable entry), not an assertion. If one of these fails on a
 fresh image, it is a regression. Check first that the image is current: an
 older one needs `--push` of the binaries, and an app can only reach Echo while
-`geckoOS-boot` leaves `/run/user/1000` at 711 (it once reset it to 700).
+`pyxis-boot` leaves `/run/user/1000` at 711 (it once reset it to 700).
 `alpha5-shortcuts-shell` covers Super, Super+Space and Super+Tab opening the
 launcher, search and overview over a running app.
 
