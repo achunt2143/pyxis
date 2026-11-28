@@ -2,19 +2,57 @@
 //!
 //! Provides power control and battery status information.
 //!
-//! Every action here targets **BusyBox init**, which is PID 1 on Pyxis
-//! (`scripts/create-rootfs.sh`). There is no systemd and no `util-linux`
-//! `shutdown` that init would understand, so the previous implementation --
-//! `shutdown -h` / `systemctl suspend` -- could not succeed on any Pyxis
-//! machine. `busybox poweroff`/`reboot` signal BusyBox init directly
-//! (SIGUSR2 / SIGTERM per its signal table), which is the supported path.
+//! Targets systemd (`systemctl poweroff` / `systemctl reboot`) when PID 1 is
+//! systemd (`/run/systemd/system` exists), and keeps `busybox poweroff`/
+//! `reboot` as fallback outside systemd (for legacy or container runs).
 
 use serde_json::{json, Value};
 use anyhow::{Result, anyhow};
+use std::path::Path;
 use std::process::Command;
 
 /// Kernel entry point for suspend-to-RAM.
 const POWER_STATE: &str = "/sys/power/state";
+const SYSTEMD_BOOTED_MARKER: &str = "/run/systemd/system";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HaltCommandSpec {
+    program: &'static str,
+    args: Vec<String>,
+}
+
+fn is_systemd_booted() -> bool {
+    Path::new(SYSTEMD_BOOTED_MARKER).exists()
+}
+
+fn halt_command_spec(action: &str, delay: Option<u64>, systemd: bool) -> HaltCommandSpec {
+    if systemd {
+        let mut args = Vec::new();
+        if let Some(secs) = delay.filter(|d| *d > 0) {
+            args.push("-c".to_string());
+            args.push(format!("sleep {secs} && systemctl {action}"));
+            return HaltCommandSpec {
+                program: "sh",
+                args,
+            };
+        }
+        args.push(action.to_string());
+        HaltCommandSpec {
+            program: "systemctl",
+            args,
+        }
+    } else {
+        let mut args = vec![action.to_string()];
+        if let Some(secs) = delay.filter(|d| *d > 0) {
+            args.push("-d".to_string());
+            args.push(secs.to_string());
+        }
+        HaltCommandSpec {
+            program: "busybox",
+            args,
+        }
+    }
+}
 
 pub struct PowerService;
 
@@ -28,7 +66,7 @@ impl PowerService {
                 closed
             );
         }
-        busybox_halt("poweroff", delay)?;
+        run_halt("poweroff", delay)?;
 
         Ok(json!({
             "success": true,
@@ -46,7 +84,7 @@ impl PowerService {
                 closed
             );
         }
-        busybox_halt("reboot", delay)?;
+        run_halt("reboot", delay)?;
 
         Ok(json!({
             "success": true,
@@ -227,29 +265,28 @@ impl PowerService {
     }
 }
 
-/// Ask BusyBox init to halt or reboot.
-///
-/// `action` is `poweroff` or `reboot`. BusyBox's applets take `-d SECS` for a
-/// delay, so the caller's delay is honoured rather than dropped.
-///
-/// Invoked as `busybox <action>` explicitly: the bare `poweroff`/`reboot`
-/// names may not be symlinked into PATH in a minimal rootfs, but `busybox`
-/// always is.
-fn busybox_halt(action: &str, delay: Option<u64>) -> Result<()> {
-    let mut command = Command::new("busybox");
-    command.arg(action);
-    if let Some(delay) = delay.filter(|d| *d > 0) {
-        command.args(["-d", &delay.to_string()]);
+/// Ask systemd (when PID 1) or BusyBox init (fallback) to halt or reboot.
+fn run_halt(action: &str, delay: Option<u64>) -> Result<()> {
+    let spec = halt_command_spec(action, delay, is_systemd_booted());
+    let mut command = Command::new(spec.program);
+    command.args(&spec.args);
+
+    if spec.program == "sh" {
+        command
+            .spawn()
+            .map_err(|e| anyhow!("Failed to schedule delayed `{}`: {}", action, e))?;
+        return Ok(());
     }
 
     let output = command
         .output()
-        .map_err(|e| anyhow!("Failed to run `busybox {}`: {}", action, e))?;
+        .map_err(|e| anyhow!("Failed to run `{} {}`: {}", spec.program, spec.args.join(" "), e))?;
 
     if !output.status.success() {
         return Err(anyhow!(
-            "`busybox {}` failed: {}",
-            action,
+            "`{} {}` failed: {}",
+            spec.program,
+            spec.args.join(" "),
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
@@ -322,4 +359,52 @@ fn read_battery_from_sysfs() -> Option<(u32, bool)> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn halt_command_spec_uses_systemctl_under_systemd() {
+        assert_eq!(
+            halt_command_spec("poweroff", None, true),
+            HaltCommandSpec {
+                program: "systemctl",
+                args: vec!["poweroff".into()],
+            }
+        );
+        assert_eq!(
+            halt_command_spec("reboot", Some(0), true),
+            HaltCommandSpec {
+                program: "systemctl",
+                args: vec!["reboot".into()],
+            }
+        );
+        assert_eq!(
+            halt_command_spec("reboot", Some(3), true),
+            HaltCommandSpec {
+                program: "sh",
+                args: vec!["-c".into(), "sleep 3 && systemctl reboot".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn halt_command_spec_uses_busybox_fallback() {
+        assert_eq!(
+            halt_command_spec("poweroff", None, false),
+            HaltCommandSpec {
+                program: "busybox",
+                args: vec!["poweroff".into()],
+            }
+        );
+        assert_eq!(
+            halt_command_spec("poweroff", Some(5), false),
+            HaltCommandSpec {
+                program: "busybox",
+                args: vec!["poweroff".into(), "-d".into(), "5".into()],
+            }
+        );
+    }
 }

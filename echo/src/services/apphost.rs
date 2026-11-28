@@ -56,7 +56,7 @@ const USER_APPS_ROOT: &str = "/var/lib/pyxis/apps";
 /// comment for why those manifests can't live in the app dir itself).
 /// Checked last: system, then user, then ipk-derived.
 const NOVA_NATIVE_ROOT: &str = "/var/lib/pyxis/nova/native";
-const DEFAULT_CGROUP_ROOT: &str = "/sys/fs/cgroup/pyxis.slice";
+const DEFAULT_CGROUP_ROOT: &str = "/sys/fs/cgroup/pyxis.slice/pyxis-echo.service";
 const DEFAULT_MEMORY_HIGH_BYTES: u64 = 768 * 1024 * 1024;
 const DEFAULT_MEMORY_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 const DEFAULT_PIDS_MAX: u32 = 256;
@@ -538,9 +538,10 @@ impl AppHost {
             // `signal_session`); escalation guarantees the app is actually gone
             // rather than merely asked to leave.
             //
-            // A stopped process holds SIGTERM pending and never runs its
-            // handler, so a suspended app is continued first.
+            // A stopped/frozen process holds SIGTERM pending and never runs its
+            // handler, so a suspended app is thawed first.
             if session.state == AppState::Suspended {
+                let _ = set_cgroup_freeze(&Self::cgroup_root(), session_id, false);
                 Self::signal_session(session.pid, Signal::SIGCONT);
             }
             Self::signal_session(session.pid, Signal::SIGTERM);
@@ -593,6 +594,7 @@ impl AppHost {
             // recorded one. Continued first so a stopped group is never left
             // stopped by a kill that lands late.
             if session.state == AppState::Suspended {
+                let _ = set_cgroup_freeze(&Self::cgroup_root(), session_id, false);
                 Self::signal_session(session.pid, Signal::SIGCONT);
             }
             Self::signal_session(session.pid, Signal::SIGKILL);
@@ -1168,9 +1170,15 @@ impl AppHost {
     }
 
     fn cgroup_root() -> PathBuf {
-        std::env::var("PYXIS_CGROUP_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from(DEFAULT_CGROUP_ROOT))
+        if let Ok(explicit) = std::env::var("PYXIS_CGROUP_ROOT") {
+            return PathBuf::from(explicit);
+        }
+        if let Ok(contents) = fs::read_to_string("/proc/self/cgroup") {
+            if let Some(dir) = parse_cgroup_v2_dir(&contents) {
+                return dir;
+            }
+        }
+        PathBuf::from(DEFAULT_CGROUP_ROOT)
     }
 
     /// Signal a session's process group AND any out-of-group descendant PIDs
@@ -1235,22 +1243,64 @@ fn sanitize_cgroup_component(session_id: &str) -> String {
         .collect()
 }
 
+fn parse_cgroup_v2_dir(proc_cgroup: &str) -> Option<PathBuf> {
+    for line in proc_cgroup.lines() {
+        let mut parts = line.splitn(3, ':');
+        let (Some(hier), _, Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if hier != "0" {
+            continue;
+        }
+        let trimmed = path.trim().trim_start_matches('/');
+        if trimmed.is_empty() {
+            continue;
+        }
+        // pyxis-echo.service sets DelegateSubgroup=daemon so echo lives in
+        // <unit>/daemon while app leaves live directly under <unit>.
+        let unit_rel = trimmed.strip_suffix("/daemon").unwrap_or(trimmed);
+        return Some(PathBuf::from("/sys/fs/cgroup").join(unit_rel));
+    }
+    None
+}
+
+fn write_cgroup_file(path: &Path, value: &str) {
+    if let Err(err) = fs::write(path, value) {
+        tracing::warn!("apphost: failed to write {}: {}", path.display(), err);
+    }
+}
+
 /// Create a cgroup v2 leaf under `cgroup_root/app-<session_id>`, apply soft/hard
-/// memory and PID limits, and move `pid` into it. Returns `None` quietly when
-/// cgroupfs is unavailable (e.g. non-root containers or unit tests).
+/// memory and PID limits, and move `pid` into it. Warns once and returns `None`
+/// when `cgroup_root` is missing (e.g. non-root containers or unit tests).
 pub(crate) fn apply_cgroup_limits(cgroup_root: &Path, session_id: &str, pid: u32) -> Option<PathBuf> {
-    if !cgroup_root.exists() && fs::create_dir_all(cgroup_root).is_err() {
+    static MISSING_ROOT_WARNED: std::sync::Once = std::sync::Once::new();
+    if !cgroup_root.exists() {
+        MISSING_ROOT_WARNED.call_once(|| {
+            tracing::warn!(
+                "apphost: cgroup root {} missing; skipping app cgroup isolation",
+                cgroup_root.display()
+            );
+        });
         return None;
+    }
+    let subtree = cgroup_root.join("cgroup.subtree_control");
+    if subtree.exists() {
+        let current = fs::read_to_string(&subtree).unwrap_or_default();
+        if !current.contains("memory") || !current.contains("pids") {
+            write_cgroup_file(&subtree, "+memory +pids");
+        }
     }
     let leaf = cgroup_root.join(format!("app-{}", sanitize_cgroup_component(session_id)));
-    if fs::create_dir_all(&leaf).is_err() {
+    if let Err(err) = fs::create_dir_all(&leaf) {
+        tracing::warn!("apphost: failed to create cgroup {}: {}", leaf.display(), err);
         return None;
     }
-    let _ = fs::write(leaf.join("memory.high"), DEFAULT_MEMORY_HIGH_BYTES.to_string());
-    let _ = fs::write(leaf.join("memory.max"), DEFAULT_MEMORY_MAX_BYTES.to_string());
-    let _ = fs::write(leaf.join("pids.max"), DEFAULT_PIDS_MAX.to_string());
+    write_cgroup_file(&leaf.join("memory.high"), &DEFAULT_MEMORY_HIGH_BYTES.to_string());
+    write_cgroup_file(&leaf.join("memory.max"), &DEFAULT_MEMORY_MAX_BYTES.to_string());
+    write_cgroup_file(&leaf.join("pids.max"), &DEFAULT_PIDS_MAX.to_string());
     if pid > 0 {
-        let _ = fs::write(leaf.join("cgroup.procs"), pid.to_string());
+        write_cgroup_file(&leaf.join("cgroup.procs"), &pid.to_string());
     }
     Some(leaf)
 }
@@ -1267,6 +1317,10 @@ fn set_cgroup_freeze(cgroup_root: &Path, session_id: &str, frozen: bool) -> bool
 
 fn cleanup_cgroup(cgroup_root: &Path, session_id: &str) {
     let leaf = cgroup_root.join(format!("app-{}", sanitize_cgroup_component(session_id)));
+    let kill_file = leaf.join("cgroup.kill");
+    if kill_file.exists() {
+        let _ = fs::write(&kill_file, "1");
+    }
     let _ = fs::remove_dir(leaf);
 }
 
@@ -1774,6 +1828,23 @@ mod tests {
         assert_eq!(fs::read_to_string(leaf.join("cgroup.freeze")).unwrap(), "1");
         assert!(set_cgroup_freeze(dir.path(), "sess/with:chars", false));
         assert_eq!(fs::read_to_string(leaf.join("cgroup.freeze")).unwrap(), "0");
+
+        fs::write(leaf.join("cgroup.kill"), "0").unwrap();
+        cleanup_cgroup(dir.path(), "sess/with:chars");
+        assert_eq!(fs::read_to_string(leaf.join("cgroup.kill")).unwrap(), "1");
+    }
+
+    #[test]
+    fn parse_cgroup_v2_dir_strips_delegate_subgroup() {
+        assert_eq!(
+            parse_cgroup_v2_dir("0::/pyxis.slice/pyxis-echo.service/daemon\n"),
+            Some(PathBuf::from("/sys/fs/cgroup/pyxis.slice/pyxis-echo.service"))
+        );
+        assert_eq!(
+            parse_cgroup_v2_dir("0::/pyxis.slice/pyxis-echo.service\n"),
+            Some(PathBuf::from("/sys/fs/cgroup/pyxis.slice/pyxis-echo.service"))
+        );
+        assert!(apply_cgroup_limits(Path::new("/nonexistent/pyxis/cgroup/root"), "s1", 1).is_none());
     }
 
     #[test]

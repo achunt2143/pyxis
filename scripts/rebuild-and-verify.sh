@@ -96,13 +96,10 @@ step "3/6  acceptance package"
 IPK=$(ls -t "$PKG_DIR"/dist/*.ipk | head -1)
 ok "$IPK"
 
-step "4/6  everything the rootfs copies is here"
-# create-rootfs skips a missing artifact with a log line and keeps the
-# previous build's copy in the reused rootfs, so a gap only shows on device.
-# Catch it now, before root.
+step "4/6  everything mkosi.sync copies is here"
 missing=()
-for bin in $(sed -n '/^    local bins=(/,/^    )/p' scripts/create-rootfs.sh \
-             | sed 's/#.*//' | grep -Eo '^[[:space:]]+[a-z][a-z0-9-]*[[:space:]]*$'); do
+for bin in $(sed -n '/^bins=(/,/)/p' mkosi/mkosi.sync \
+             | sed 's/bins=(//; s/)//; s/#.*//' | tr ' ' '\n' | grep -E '^[a-z][a-z0-9-]+$'); do
     [ -f "target/release/$bin" ] || missing+=("target/release/$bin")
 done
 if [ -d "$EXP" ]; then
@@ -119,25 +116,19 @@ fi
 for f in scripts/serial-tests/identity-icons/notes.png scripts/serial-tests/identity-icons/probe.png; do
     [ -f "$f" ] || missing+=("$f")
 done
+[ -f target/boot/vmlinuz-pyxis ] || missing+=("target/boot/vmlinuz-pyxis")
 [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}"
-ok "binaries, shell, overlay, fonts, 8 apps, test fixtures"
+ok "binaries, shell, overlay, fonts, 8 apps, kernel, test fixtures"
 
-step "5/6  rootfs + image  (needs root — one password, then it is unattended)"
-sudo -v
-# The suites drive the device through the root shell on the serial console.
-PYXIS_DEV_IMAGE=1 bash scripts/create-rootfs.sh --kernel-prebuilt
-ok "rootfs built as a DEV image (PYXIS_DEV_IMAGE=1)"
-# Order matters: the package has to be in the rootfs BEFORE the image is
-# built from it, or the Installer app comes up with nothing to install.
-sudo install -Dm644 "$IPK" "target/build/rootfs/var/lib/pyxis/incoming/$(basename "$IPK")"
-# stdin from /dev/null, NOT `yes |`. package.sh already checks `[ -t 0 ]`
-# and overwrites automatically when stdin is not a terminal, so the pipe was
-# never needed — and it actively broke this script: `yes` dies of SIGPIPE
-# when package.sh exits, and with `pipefail` that non-zero status tripped
-# `set -e`, so the run ended after the image was built and never reached the
-# test suites. Silently, because the image itself was fine.
-bash scripts/package.sh --x86_64-efi < /dev/null
-ok "target/build/images/pyxis.img"
+step "5/6  rootless mkosi dev image (no sudo)"
+rm -f target/mkosi/pyxis target/mkosi/pyxis*.raw target/mkosi/pyxis*.efi target/mkosi/pyxis*.vmlinuz
+PYXIS_DEV_IPK="$IPK" mkosi --directory mkosi --profile=dev build --force --force
+built_raw="$(ls -t target/mkosi/pyxis*.raw 2>/dev/null | head -n1 || true)"
+[ -n "$built_raw" ] && [ -f "$built_raw" ] || die "mkosi build produced no .raw image in target/mkosi/"
+if [ "$(basename "$built_raw")" != "pyxis.raw" ]; then
+    ln -sfn "$(basename "$built_raw")" target/mkosi/pyxis.raw
+fi
+ok "target/mkosi/pyxis.raw -> $(basename "$built_raw")"
 
 if [ "$SKIP_TESTS" = "1" ]; then
     step "6/6  skipped (SKIP_TESTS=1)"

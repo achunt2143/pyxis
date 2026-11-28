@@ -13,8 +13,8 @@ systemctl enable pyxis-test-overlay.service
 # by symlink there) pulls them in for the session user, but enable them
 # globally too so nothing depends on that one target.
 systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service || true
-# resolv.conf: systemd-resolved's stub.
-ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+# Note: /etc/resolv.conf symlink to stub-resolv.conf is set in mkosi.finalize
+# outside the chroot because mkosi bind-mounts host resolv.conf during chroot.
 
 # sudo refuses a sudoers.d file that is not 0440 (git can't store the mode).
 chmod 0440 /etc/sudoers.d/pyxis

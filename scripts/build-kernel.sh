@@ -148,15 +148,25 @@ force_kconfig() {
   # -----------------------------------------------------------------------
   ensure_y CONFIG_BLK_DEV_INITRD
   ensure_y CONFIG_RD_GZIP
+  ensure_y CONFIG_RD_ZSTD
 
   # -----------------------------------------------------------------------
-  # Filesystem: tmpfs
+  # Filesystem: tmpfs, overlay, squashfs, dm-verity
   # Without CONFIG_TMPFS the kernel rejects mount options such as mode=
   # with "Unknown parameter 'mode'" which causes systemd to fail mounting
-  # /run, /dev/shm, and /tmp at startup.
+  # /run, /dev/shm, and /tmp at startup. POSIX ACLs are needed by udev/logind.
   # -----------------------------------------------------------------------
   ensure_y CONFIG_TMPFS
   ensure_y CONFIG_TMPFS_XATTR
+  ensure_y CONFIG_TMPFS_POSIX_ACL
+  ensure_y CONFIG_OVERLAY_FS
+  ensure_y CONFIG_SQUASHFS
+  ensure_y CONFIG_SQUASHFS_XZ
+  ensure_y CONFIG_SQUASHFS_ZSTD
+  ensure_y CONFIG_BLK_DEV_LOOP
+  ensure_y CONFIG_MD
+  ensure_y CONFIG_BLK_DEV_DM
+  ensure_y CONFIG_DM_VERITY
 
   # -----------------------------------------------------------------------
   # Filesystem: autofs

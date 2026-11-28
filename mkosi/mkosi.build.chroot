@@ -15,7 +15,7 @@ cd "$work"
 
 curl -fsSL -o "opkg-${OPKG_VERSION}.tar.gz" "${OPKG_URL_BASE}/opkg-${OPKG_VERSION}.tar.gz"
 echo "${OPKG_SHA256}  opkg-${OPKG_VERSION}.tar.gz" | sha256sum -c -
-tar xzf "opkg-${OPKG_VERSION}.tar.gz"
+tar --no-same-owner -xzf "opkg-${OPKG_VERSION}.tar.gz"
 cd "opkg-${OPKG_VERSION}"
 
 # The tarball ships a populated build/ with a stale CMakeCache.txt.
@@ -29,3 +29,19 @@ cmake -B build-pyxis \
     -DWITH_XZ=ON
 cmake --build build-pyxis -j"$(nproc)"
 DESTDIR="$DESTDIR" cmake --install build-pyxis
+
+# Host-compiled Evo links libdisplay-info.so.3 when built on newer distros
+# (e.g. Ubuntu 26.04), whereas Debian trixie only packages libdisplay-info2.
+# Build pinned libdisplay-info 0.3.0 into the image so Evo resolves cleanly on
+# trixie regardless of host toolchain.
+LDI_VERSION="${LIBDISPLAY_INFO_VERSION:-0.3.0}"
+LDI_SHA256="${LIBDISPLAY_INFO_SHA256:-6ae77cd937f9cf7d1321d35c116062c4911e8447010a6a713ac4286f7a9d5987}"
+cd "$work"
+curl -fsSL -o "libdisplay-info-${LDI_VERSION}.tar.xz" \
+    "https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/${LDI_VERSION}/downloads/libdisplay-info-${LDI_VERSION}.tar.xz"
+echo "${LDI_SHA256}  libdisplay-info-${LDI_VERSION}.tar.xz" | sha256sum -c -
+tar --no-same-owner -xf "libdisplay-info-${LDI_VERSION}.tar.xz"
+cd "libdisplay-info-${LDI_VERSION}"
+meson setup build-pyxis --prefix=/usr --libdir=lib/x86_64-linux-gnu --buildtype=release
+ninja -C build-pyxis -j"$(nproc)"
+DESTDIR="$DESTDIR" ninja -C build-pyxis install

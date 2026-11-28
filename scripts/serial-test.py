@@ -120,7 +120,19 @@ except ImportError:
     sys.exit("pexpect is required: pip install pexpect")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-IMAGE = PROJECT_ROOT / "target/build/images/pyxis.img"
+def _default_image() -> Path:
+    env_img = os.environ.get("PYXIS_IMAGE")
+    if env_img:
+        return Path(env_img)
+    mkosi_raw = PROJECT_ROOT / "target/mkosi/pyxis.raw"
+    if mkosi_raw.exists():
+        return mkosi_raw
+    raws = sorted((PROJECT_ROOT / "target/mkosi").glob("pyxis*.raw"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if raws:
+        return raws[0]
+    return PROJECT_ROOT / "target/build/images/pyxis.img"
+
+IMAGE = _default_image()
 SHOT_DIR = PROJECT_ROOT / "target/serial-shots"
 
 # virtio-blk serials of the two transfer disks, which the guest finds under
@@ -281,6 +293,7 @@ class Guest:
         # host down to 3 GB free, at which point subprocesses started failing
         # outright. The image directory is on real disk and already holds
         # multi-GB artefacts.
+        image = image.resolve()
         scratch = image.parent / ".serial-test"
         scratch.mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="run-", dir=scratch))
@@ -725,7 +738,7 @@ class Guest:
 
     def shutdown(self) -> None:
         if self.child and self.child.isalive():
-            self.child.sendline("busybox poweroff -f")
+            self.child.sendline("poweroff -f")
             try:
                 self.child.expect(pexpect.EOF, timeout=30)
             except (pexpect.TIMEOUT, pexpect.EOF):
@@ -843,8 +856,8 @@ def main() -> int:
         # Any shell answers the probe, including the initramfs's rescue
         # shell after "could not resolve root device". Make sure this is the
         # Pyxis root before a suite runs in the wrong system and "fails".
-        if "PYX-OS" not in guest.run("test -x /usr/sbin/pyxis-boot && echo PYX-OS"):
-            sys.exit("[fail] booted, but not into the Pyxis root: no /usr/sbin/pyxis-boot "
+        if "PYX-OS" not in guest.run("test -x /usr/bin/echo-daemon -o -x /usr/sbin/pyxis-boot && echo PYX-OS"):
+            sys.exit("[fail] booted, but not into the Pyxis root: no echo-daemon or pyxis-boot "
                      "(an initramfs rescue shell? see --transcript)")
         guest.run(GUEST_ENV)
         if args.settle:

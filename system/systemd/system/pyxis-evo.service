@@ -17,8 +17,10 @@ Slice=pyxis.slice
 EnvironmentFile=/etc/pyxis/session.env
 # Runs as root (as it did under pyxis-boot) but inside a logind session on
 # seat0, so libseat's logind backend can take the VT and DRM/input devices.
-# PAMName makes pam_systemd set XDG_RUNTIME_DIR=/run/user/0, hence the env
-# wrapper: Evo's sockets belong in the session user's runtime dir (session-user).
+# PAMName makes pam_systemd set XDG_RUNTIME_DIR=/run/user/0 AFTER unit env is
+# loaded, so ${XDG_RUNTIME_DIR} itself would expand to /run/user/0. Use
+# ${PYXIS_RUNTIME_DIR} from session.env so Evo's sockets always live in the
+# session user's runtime dir (session-user).
 PAMName=pyxis-evo
 TTYPath=/dev/tty1
 TTYReset=yes
@@ -28,10 +30,12 @@ StandardInput=tty-fail
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} LIBSEAT_BACKEND=logind RUST_BACKTRACE=full /usr/bin/evo --tty-udev
-# wayland-0 is the shell's alone (and root's): evo/src/trust.rs treats a client
-# on it as trusted, apps arrive only through their pyxis-wlctx sockets.
-ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/wayland-0 40 geckouser:geckouser 0600
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=${PYXIS_RUNTIME_DIR} LIBSEAT_BACKEND=logind RUST_BACKTRACE=full /usr/bin/evo --tty-udev
+# wayland-0 ownership/mode (geckouser:geckouser 0600) is handed over in
+# pyxis-shell.service ExecStartPre=+ rather than ExecStartPost= here, because
+# PAMName=pyxis-evo opens a logind session on tty1 for every Exec* command in
+# this unit; a short-lived ExecStartPost closing its session would deactivate
+# Evo's own logind seat and revoke DRM/input access.
 StandardOutput=append:/var/log/evo.log
 StandardError=inherit
 Restart=always

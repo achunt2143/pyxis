@@ -1,0 +1,35 @@
+name: Pyxis Nightly CI
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - release/alpha6
+
+jobs:
+  rust-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libinput-dev wayland-protocols libwayland-dev \
+            libgl1-mesa-dev libgbm-dev libudev-dev libasound2-dev libseat-dev pkg-config
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+      - name: Run brand-lint
+        run: bash scripts/brand-lint.sh
+      - name: Check Gecko patch series
+        run: |
+          rc=0
+          bash scripts/regen-gecko-patches.sh --check || rc=$?
+          test "$rc" -eq 0 -o "$rc" -eq 2
+      - name: Validate mkosi configuration
+        run: |
+          python3 -m pip install --user git+https://github.com/systemd/mkosi.git@v25.3
+          ~/.local/bin/mkosi --directory mkosi summary > /dev/null
+          ~/.local/bin/mkosi --directory mkosi --profile=dev summary > /dev/null

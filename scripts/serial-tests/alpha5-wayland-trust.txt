@@ -114,17 +114,17 @@ echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":
 sleep 18
 # Nova starts apps as root through pyxis-wlctx, whose sockets live under /run/pyxis/wl
 # (as do the asapp helper's).
-VPID=$(pgrep -f -- '--pyxis-app files' | tail -1); echo "vela pid=$VPID"
+VPID=$(pgrep -f -- '--pyxis-app org\.pyxis\.files' | tail -1); echo "vela pid=$VPID"
 #!must WAYLAND_DISPLAY=/run/pyxis/wl/org.pyxis.files-
 tr '\0' '\n' < /proc/$VPID/environ | grep WAYLAND_DISPLAY
 #!must SOCKET-MADE
-ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-MADE
+ls /run/pyxis/wl/ | grep -q '^org\.pyxis\.files-' && echo SOCKET-MADE
 #!must "app_id": "org.pyxis.files"
 winlist
 echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' > /dev/null
 sleep 8
 #!must SOCKET-TIDIED
-ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-LEFT || echo SOCKET-TIDIED
+ls /run/pyxis/wl/ | grep -q '^org\.pyxis\.files-' && echo SOCKET-LEFT || echo SOCKET-TIDIED
 
 echo "=== the app lives and dies with its helper ==="
 # appHost records the helper's pid as the session's; a kill aimed at it must

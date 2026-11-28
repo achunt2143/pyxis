@@ -6,10 +6,21 @@
 # Needs no root: every source is a user-readable build output.
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/.." && pwd)"
+if [ -n "${SRCDIR:-}" ] && [ -d "$SRCDIR/pyxis" ]; then
+    root="$(cd "$SRCDIR/pyxis" && pwd)"
+    here="$root/mkosi"
+else
+    here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    root="$(cd "$here/.." && pwd)"
+fi
 out="$here/staging"
-exp="${PYXIS_EXPERIENCE:-$root/../pyxis-experience}"   # sibling repo
+if [ -n "${PYXIS_EXPERIENCE:-}" ]; then
+    exp="$PYXIS_EXPERIENCE"
+elif [ -n "${SRCDIR:-}" ] && [ -d "$SRCDIR/pyxis-experience" ]; then
+    exp="$SRCDIR/pyxis-experience"
+else
+    exp="$root/../pyxis-experience"
+fi
 apps_dir=usr/share/pyxis/apps
 
 rm -rf "$out"
@@ -63,20 +74,58 @@ if [ "${#missing[@]}" -gt 0 ]; then
     done
 fi
 
+copy_tree() {
+    local follow_links="$1" src="$2" dst="$3"
+    mkdir -p "$dst"
+    if command -v rsync >/dev/null 2>&1; then
+        if [ "$follow_links" = "L" ]; then
+            rsync -aL --delete "$src/" "$dst/"
+        else
+            rsync -a "$src/" "$dst/"
+        fi
+    else
+        rm -rf "$dst"
+        mkdir -p "$dst"
+        if [ "$follow_links" = "L" ]; then
+            cp -aL "$src/." "$dst/"
+        else
+            cp -a "$src/." "$dst/"
+        fi
+    fi
+}
+
 # --- vela (stage_gecko) ----------------------------------------------------
-vela_dist="$root/target/gecko-src/gecko-dev/obj-pyxis-webapp/dist/bin"
+if [ -n "${VELA_DIST:-}" ]; then
+    vela_dist="$VELA_DIST"
+elif [ -x "$root/target/gecko-src/esr153/obj-vela-esr153/dist/bin/vela" ]; then
+    vela_dist="$root/target/gecko-src/esr153/obj-vela-esr153/dist/bin"
+else
+    vela_dist="$root/target/gecko-src/gecko-dev/obj-pyxis-webapp/dist/bin"
+fi
 if [ -x "$vela_dist/vela" ]; then
-    mkdir -p "$out/usr/lib/pyxis-gecko"
     # -L: dist/bin holds symlinks out of the objdir that would dangle (see
     # create-rootfs.sh stage_gecko for the "Couldn't load XPCOM" story).
-    rsync -aL --delete "$vela_dist/" "$out/usr/lib/pyxis-gecko/"
-    log "stripping vela's ELF files"
-    find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
-        while IFS= read -r -d '' f; do
-            file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
-        done
+    copy_tree L "$vela_dist" "$out/usr/lib/pyxis-gecko"
+    if command -v strip >/dev/null 2>&1 && command -v file >/dev/null 2>&1; then
+        log "stripping vela's ELF files"
+        find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
+            while IFS= read -r -d '' f; do
+                file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
+            done
+    fi
 else
     log "no vela build at $vela_dist: image will have no shell (gecko/BUILD_RUNBOOK.md)"
+fi
+
+# --- acceptance / incoming ipks (for dev/test images, no sudo) ---------------
+dev_ipk="${PYXIS_DEV_IPK:-}"
+if [ -z "$dev_ipk" ]; then
+    dev_ipk="$(ls -t "$root"/scripts/serial-tests/hello-pyxis/dist/*.ipk 2>/dev/null | head -n1 || true)"
+fi
+if [ -n "$dev_ipk" ] && [ -f "$dev_ipk" ]; then
+    mkdir -p "$out/var/lib/pyxis/incoming"
+    install -m 0644 "$dev_ipk" "$out/var/lib/pyxis/incoming/$(basename "$dev_ipk")"
+    log "staged incoming ipk: $(basename "$dev_ipk")"
 fi
 
 # --- Bloom and the apps (stage_bloom_app, _stage_pyxis_app) ----------------
@@ -88,8 +137,7 @@ stage_app() {  # id short name category display permissions-json-list
         log "no $id build at $src (npm run build), skipping"
         return
     fi
-    mkdir -p "$dest/webroot"
-    rsync -a "$src/" "$dest/webroot/"
+    copy_tree a "$src" "$dest/webroot"
     if [ -f "$pkg/manifest.webapp" ]; then
         cp "$pkg/manifest.webapp" "$dest/manifest.webapp"
     else
@@ -112,8 +160,7 @@ EOF
 # Bloom has no package manifest: its manifest is written here (verbatim from
 # create-rootfs.sh stage_bloom_app).
 if [ -d "$exp/dist" ]; then
-    mkdir -p "$out/$apps_dir/org.pyxis.bloom/webroot"
-    rsync -a "$exp/dist/" "$out/$apps_dir/org.pyxis.bloom/webroot/"
+    copy_tree a "$exp/dist" "$out/$apps_dir/org.pyxis.bloom/webroot"
     cat > "$out/$apps_dir/org.pyxis.bloom/manifest.webapp" <<'EOF'
 {
   "id": "org.pyxis.bloom",
@@ -155,11 +202,37 @@ stage_app org.pyxis.installer installer "App Installer" system    windowed  '"ap
 
 # --- system sounds (stage_system_sounds): opt-in -----------------------------
 # The files are webOS samples with unconfirmed licensing (CLAUDE.md): they are
-# staged only when asked, so no image leaves with them by accident.
+# staged only when asked, so no release image leaves with them by accident.
+# For dev test images (--profile=dev), synthesize tiny original sine-wave chimes
+# so pyxis-boot-sound and audio serial suites exercise end-to-end playback.
 if [ "${PYXIS_INCLUDE_SOUNDS:-0}" = "1" ] && [ -d "$root/system-sounds" ]; then
     mkdir -p "$out/usr/share/sounds/pyxis"
     cp "$root/system-sounds/"* "$out/usr/share/sounds/pyxis/"
     chmod 0644 "$out/usr/share/sounds/pyxis/"*
+elif [[ " ${PROFILES:-} " == *" dev "* ]] && command -v python3 >/dev/null 2>&1; then
+    mkdir -p "$out/usr/share/sounds/pyxis"
+    python3 - "$out/usr/share/sounds/pyxis" <<'PYEOF'
+import math, os, struct, sys, wave
+
+out_dir = sys.argv[1]
+rate = 22050
+for name, freqs in [("boot.wav", [440.0, 554.37, 659.25]), ("notification.wav", [587.33, 880.0])]:
+    path = os.path.join(out_dir, name)
+    with wave.open(path, "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        n = int(rate * 0.25)
+        frames = bytearray()
+        for f in freqs:
+            for i in range(n):
+                env = min(1.0, i / 400.0, (n - i) / 400.0)
+                val = int(12000 * env * math.sin(2.0 * math.pi * f * i / rate))
+                frames += struct.pack("<h", val)
+        w.writeframes(frames)
+PYEOF
+    chmod 0644 "$out/usr/share/sounds/pyxis/"*.wav
+    log "synthesized dev chimes in /usr/share/sounds/pyxis"
 else
     log "system sounds not staged (set PYXIS_INCLUDE_SOUNDS=1 for a private build)"
 fi
@@ -176,12 +249,17 @@ fi
 kimg="$root/target/boot/vmlinuz-pyxis"
 kbuild="$(ls -d "$root"/target/kernel/linux-* 2>/dev/null | head -n1 || true)"
 if [ -f "$kimg" ] && [ -n "$kbuild" ]; then
-    krel="$(make -s -C "$kbuild" kernelrelease)"
-    mkdir -p "$out/usr/lib/modules/$krel"
-    cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
-    if [ -d "$root/target/kernel-modules/lib/modules/$krel" ]; then
-        rsync -a "$root/target/kernel-modules/lib/modules/$krel/" "$out/usr/lib/modules/$krel/"
+    if [ -f "$kbuild/include/config/kernel.release" ]; then
+        krel="$(tr -d '[:space:]' < "$kbuild/include/config/kernel.release")"
+    else
+        krel="$(make -s -C "$kbuild" kernelrelease)"
     fi
+    mkdir -p "$out/usr/lib/modules/$krel"
+    if [ -d "$root/target/kernel-modules/lib/modules/$krel" ]; then
+        copy_tree a "$root/target/kernel-modules/lib/modules/$krel" "$out/usr/lib/modules/$krel"
+        rm -f "$out/usr/lib/modules/$krel/build"
+    fi
+    cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
     log "kernel $krel staged"
 else
     log "ERROR: no custom kernel (run scripts/build-kernel.sh): $kimg"

@@ -16,7 +16,7 @@ EnvironmentFile=/etc/pyxis/session.env
 ExecStart=/usr/bin/env PYXIS_SHELL_APPS=${PYXIS_SHELL_APP} /usr/bin/echo-daemon
 # The socket is created root-owned on every bind: wait for it, then hand it and
 # its directory to the session user (what pyxis-boot did after echo.sock appeared).
-ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/pyxis/echo.sock 20 geckouser:geckouser 0755 --parent
+ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/pyxis/echo.sock 20 geckouser:geckouser 0666 --parent
 # AppHost's cgroups: systemd does not support Delegate= on a slice, so echo owns
 # a delegated subtree. DelegateSubgroup puts echo's own process in
 # <unit>/daemon, which leaves the unit's cgroup itself free for AppHost's
@@ -26,7 +26,9 @@ ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/pyxis/echo.sock 20 geck
 # echo kills the leaves with the unit (control-group KillMode), so no app
 # outlives the AppHost that tracked it.
 Slice=pyxis.slice
-Delegate=yes
+MemoryAccounting=yes
+TasksAccounting=yes
+Delegate=cpu io memory pids
 DelegateSubgroup=daemon
 Environment=PYXIS_CGROUP_ROOT=/sys/fs/cgroup/pyxis.slice/pyxis-echo.service
 StandardOutput=append:/var/log/echo.log

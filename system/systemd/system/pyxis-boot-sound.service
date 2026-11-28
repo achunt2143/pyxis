@@ -1,9 +1,10 @@
 [Unit]
 Description=Pyxis boot sound
-After=pyxis-shell.service
+After=pyxis-echo.service pyxis-shell.service
 
 [Service]
 Type=oneshot
+EnvironmentFile=/etc/pyxis/session.env
 # Through echo's sound service, the one path every system sound takes. Never
 # fatal and never in the way of the boot.
 ExecStartPre=/usr/bin/sleep 3

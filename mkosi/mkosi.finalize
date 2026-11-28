@@ -1,0 +1,6 @@
+#!/bin/bash
+# Runs outside the chroot after mkosi.postinst.chroot so /etc/resolv.conf
+# isn't a live bind mount inside $BUILDROOT.
+set -euo pipefail
+
+ln -sf ../run/systemd/resolve/stub-resolv.conf "${BUILDROOT}/etc/resolv.conf"

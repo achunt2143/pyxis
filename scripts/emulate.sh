@@ -3,9 +3,18 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="${PROJECT_ROOT}/target/build"
-IMAGE_DIR="${BUILD_DIR}/images"
-IMAGE_FILE="${IMAGE_DIR}/pyxis.img"
+MKOSI_IMAGE="${PROJECT_ROOT}/target/mkosi/pyxis.raw"
+LEGACY_IMAGE="${PROJECT_ROOT}/target/build/images/pyxis.img"
+if [ -n "${PYXIS_IMAGE:-}" ]; then
+    IMAGE_FILE="${PYXIS_IMAGE}"
+elif [ -f "${MKOSI_IMAGE}" ]; then
+    IMAGE_FILE="${MKOSI_IMAGE}"
+elif latest_raw="$(ls -t "${PROJECT_ROOT}"/target/mkosi/pyxis*.raw 2>/dev/null | head -n1 || true)" && [ -n "$latest_raw" ]; then
+    IMAGE_FILE="$latest_raw"
+else
+    IMAGE_FILE="${LEGACY_IMAGE}"
+fi
+IMAGE_DIR="$(dirname "${IMAGE_FILE}")"
 
 RELEASE_MODE="${1:-debug}"
 # 2048 was the default through alpha 3 and is not enough for the desktop as

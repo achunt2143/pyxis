@@ -3168,20 +3168,27 @@ mod tar_tests {
 
     #[test]
     fn the_context_helper_is_configured_with_what_the_rootfs_makes() {
-        // create-rootfs.sh must make the user, group, home and runtime-dir
+        // system/ manifests must make the user, group, home and runtime-dir
         // permissions these constants name: the drop is a fatal error
         // otherwise, and so is an app that can't reach Echo.
-        let script = include_str!("../../../scripts/create-rootfs.sh");
-        assert!(script.contains(&format!("pyxisapp:x:{APP_UID}:{APP_GID}:")));
-        assert!(script.contains(&format!("pyxisapp:x:{APP_GID}:")));
-        assert!(script.contains(APP_HOME));
+        let sysusers = include_str!("../../../system/sysusers.d/pyxis.conf");
+        let tmpfiles = include_str!("../../../system/tmpfiles.d/pyxis.conf");
+        let runtime_dropin = include_str!("../../../system/systemd/system/user-runtime-dir@1000.service.d/10-pyxis.conf");
+        let pipewire_conf = include_str!("../../../system/pipewire/pipewire-pulse.conf.d/10-pyxis-apps.conf");
+        let evo_unit = include_str!("../../../system/systemd/system/pyxis-evo.service");
+        let shell_unit = include_str!("../../../system/systemd/system/pyxis-shell.service");
+
+        assert!(sysusers.contains(&format!("g pyxisapp {APP_GID}")));
+        assert!(sysusers.contains(&format!("u pyxisapp {APP_UID}:{APP_GID}")));
+        assert!(sysusers.contains(APP_HOME));
         for group in APP_GROUPS.split(',') {
-            assert!(script.contains(&format!("\n{group}:x:")), "group {group}");
+            assert!(sysusers.contains(&format!(" {group}")), "group {group} in sysusers");
         }
-        assert!(script.contains("chmod 711 /run/user/1000"));
-        assert!(script.contains("\"unix:/run/pyxis/pulse/native\""));
-        assert!(script.contains("mkdir -p /run/pyxis/pulse"));
-        assert!(script.contains("chmod 600 \"${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}\""));
+        assert!(runtime_dropin.contains("chmod 0711 /run/user/1000"));
+        assert!(pipewire_conf.contains("\"unix:/run/pyxis/pulse/native\""));
+        assert!(tmpfiles.contains("/run/pyxis/pulse"));
+        assert!(evo_unit.contains("XDG_RUNTIME_DIR=${PYXIS_RUNTIME_DIR}"));
+        assert!(shell_unit.contains("/run/user/1000/wayland-0 40 geckouser:geckouser 0600"));
     }
 
     #[test]
@@ -3192,7 +3199,7 @@ mod tar_tests {
         let source = include_str!("nova.rs");
         let body = &source[source.find("fn write_profile_prefs").unwrap()..];
         assert!(body[..body.find("\n    }\n").unwrap()].contains(pref), "app profiles");
-        assert!(include_str!("../../../scripts/create-rootfs.sh").contains(pref), "the shell's profile");
+        assert!(include_str!("../../../system/share/shell-user.js").contains(pref), "the shell's profile");
     }
 
     #[test]
