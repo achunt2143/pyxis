@@ -1,17 +1,17 @@
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use parking_lot::Mutex;
 use chrono::{DateTime, Utc};
 use libc;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 
-/// Represents a running process
+/// Represents a process tracked by Shift (backed by a systemd transient unit).
 pub struct Process {
-    /// Shift's own bookkeeping id, from `allocate_pid()`'s counter (starts at
-    /// 1000). NOT a kernel pid -- never pass it to kill(2).
+    /// Shift's own bookkeeping id (starts at 1000). Never pass to kill(2) directly.
     pub pid: u32,
-    /// The kernel pid, once there is one. `None` for every process today:
-    /// `Shift::fork_and_exec` does not spawn anything yet.
-    pub os_pid: Option<u32>,
+    /// Real kernel PID (systemd unit `MainPID`), when live.
+    pub os_pid: Mutex<Option<u32>>,
+    /// Backing systemd transient unit name (e.g. `pyxis-proc-app-1000.service`).
+    pub unit_name: Option<String>,
     pub app_id: String,
     pub executable: String,
     pub state: Mutex<ProcessState>,
@@ -28,10 +28,16 @@ pub enum ProcessState {
 }
 
 impl Process {
-    pub fn new(pid: u32, os_pid: Option<u32>, config: crate::ProcessLaunchConfig) -> Result<Self> {
+    pub fn new(
+        pid: u32,
+        os_pid: Option<u32>,
+        unit_name: Option<String>,
+        config: crate::ProcessLaunchConfig,
+    ) -> Result<Self> {
         Ok(Process {
             pid,
-            os_pid,
+            os_pid: Mutex::new(os_pid),
+            unit_name,
             app_id: config.app_id,
             executable: config.executable,
             state: Mutex::new(ProcessState::Created),
@@ -39,9 +45,19 @@ impl Process {
         })
     }
 
+    pub fn kernel_pid(&self) -> Option<u32> {
+        *self.os_pid.lock()
+    }
+
+    pub fn set_kernel_pid(&self, os_pid: Option<u32>) {
+        *self.os_pid.lock() = os_pid;
+    }
+
     pub fn get_info(&self) -> ProcessInfo {
         ProcessInfo {
             pid: self.pid,
+            os_pid: self.kernel_pid(),
+            unit_name: self.unit_name.clone(),
             app_id: self.app_id.clone(),
             executable: self.executable.clone(),
             state: *self.state.lock(),
@@ -51,18 +67,10 @@ impl Process {
     }
 
     /// Signal the OS process behind this entry, refusing if there is none.
-    ///
-    /// This used to `kill(self.pid, ...)` -- and `self.pid` is the bookkeeping
-    /// id, not a kernel pid, so terminate/suspend/resume signalled whatever
-    /// unrelated process held OS pid 1000, 1001, ... (as root, on device).
-    /// Found 2026-09-25: `test_launch_and_terminate` failed with "Failed to
-    /// send signal 15 to process 1000", and only *failed* because nothing
-    /// happened to hold pid 1000 on the machine it ran on.
     pub fn send_signal(&self, signal: i32) -> Result<()> {
-        let Some(os_pid) = self.os_pid else {
+        let Some(os_pid) = self.kernel_pid() else {
             anyhow::bail!(
-                "process {} ({}) has no OS process to signal: Shift does not spawn \
-                 real processes yet, and its ids are not kernel pids",
+                "process {} ({}) has no OS process to signal",
                 self.pid,
                 self.app_id
             );
@@ -100,6 +108,8 @@ impl Process {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessInfo {
     pub pid: u32,
+    pub os_pid: Option<u32>,
+    pub unit_name: Option<String>,
     pub app_id: String,
     pub executable: String,
     pub state: ProcessState,
@@ -130,7 +140,7 @@ mod tests {
             executable: "/usr/bin/test".to_string(),
             ..Default::default()
         };
-        let process = Process::new(1001, None, config).unwrap();
+        let process = Process::new(1001, None, None, config).unwrap();
         assert_eq!(process.pid, 1001);
         assert_eq!(process.app_id, "test-app");
         assert_eq!(process.get_state(), ProcessState::Created);
@@ -143,7 +153,7 @@ mod tests {
             executable: "/usr/bin/test".to_string(),
             ..Default::default()
         };
-        let process = Process::new(1001, None, config).unwrap();
+        let process = Process::new(1001, None, None, config).unwrap();
         process.update_state(ProcessState::Running);
         assert_eq!(process.get_state(), ProcessState::Running);
         process.update_state(ProcessState::Suspended);

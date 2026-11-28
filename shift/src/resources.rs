@@ -1,13 +1,23 @@
-use anyhow::Result;
-use dashmap::DashMap;
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{Context, Result};
+use dashmap::DashMap;
+use procfs::{KernelStats, Meminfo};
+use serde::{Deserialize, Serialize};
 use tracing;
 
 /// Resource management for processes
 pub struct ResourceManager {
     limits: Arc<DashMap<u32, ResourceLimit>>,
     usage: Arc<DashMap<u32, ResourceUsage>>,
+    cpu_samples: Arc<DashMap<u32, CpuSample>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CpuSample {
+    pub total_ticks: u64,
+    pub sampled_at: Instant,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +60,7 @@ impl ResourceManager {
         Ok(ResourceManager {
             limits: Arc::new(DashMap::new()),
             usage: Arc::new(DashMap::new()),
+            cpu_samples: Arc::new(DashMap::new()),
         })
     }
 
@@ -76,22 +87,17 @@ impl ResourceManager {
     pub fn cleanup_process(&self, pid: u32) -> Result<()> {
         self.limits.remove(&pid);
         self.usage.remove(&pid);
+        self.cpu_samples.remove(&pid);
 
         tracing::debug!("Resource cleanup for process {}", pid);
         Ok(())
     }
 
     pub fn set_limits(&self, pid: u32, limits: ResourceLimit) -> Result<()> {
-        // In production, this would:
-        // 1. Apply cgroup limits
-        // 2. Set CPU shares
-        // 3. Set memory limit
-        // 4. Configure I/O scheduler
-
         self.limits.insert(pid, limits.clone());
 
         tracing::info!(
-            "Resource limits set for process {}: memory_mb={}, cpu_shares={}",
+            "Resource limits recorded for process {}: memory_mb={}, cpu_shares={}",
             pid,
             limits.memory_limit_mb,
             limits.cpu_shares
@@ -115,12 +121,59 @@ impl ResourceManager {
         Ok(())
     }
 
-    pub fn sample_usage(&self) -> Vec<ResourceUsage> {
-        // In production, this would:
-        // 1. Read /proc for each process
-        // 2. Parse memory, CPU, I/O stats
-        // 3. Calculate percentages
+    /// Sample real resource statistics from `/proc/<os_pid>` and update cached usage.
+    pub fn sample_os_process(&self, pid: u32, os_pid: u32) -> Result<ResourceUsage> {
+        let proc = procfs::process::Process::new(os_pid as i32)
+            .with_context(|| format!("open /proc/{os_pid}"))?;
+        let stat = proc.stat().with_context(|| format!("read /proc/{os_pid}/stat"))?;
 
+        let ticks_per_sec = procfs::ticks_per_second().max(1);
+        let total_ticks = stat.utime.saturating_add(stat.stime);
+        let cpu_time_ms = (total_ticks.saturating_mul(1000)) / ticks_per_sec;
+
+        let now = Instant::now();
+        let cpu_percent = if let Some(prev) = self.cpu_samples.get(&pid) {
+            let elapsed_secs = now.duration_since(prev.sampled_at).as_secs_f64();
+            if elapsed_secs > 0.0 {
+                let delta_ticks = total_ticks.saturating_sub(prev.total_ticks) as f64;
+                ((delta_ticks / ticks_per_sec as f64) / elapsed_secs * 100.0) as f32
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+        self.cpu_samples.insert(
+            pid,
+            CpuSample {
+                total_ticks,
+                sampled_at: now,
+            },
+        );
+
+        let memory_mb = (stat.rss_bytes() / (1024 * 1024)) as u32;
+        let num_threads = stat.num_threads.max(0) as u32;
+        let num_fds = proc.fd_count().unwrap_or(0) as u32;
+        let (io_read_bytes, io_write_bytes) = match proc.io() {
+            Ok(io) => (io.read_bytes, io.write_bytes),
+            Err(_) => (0, 0),
+        };
+
+        let usage = ResourceUsage {
+            pid,
+            memory_mb,
+            cpu_percent,
+            cpu_time_ms,
+            io_read_bytes,
+            io_write_bytes,
+            num_threads,
+            num_fds,
+        };
+        self.usage.insert(pid, usage.clone());
+        Ok(usage)
+    }
+
+    pub fn sample_usage(&self) -> Vec<ResourceUsage> {
         self.usage
             .iter()
             .map(|entry| entry.value().clone())
@@ -129,7 +182,9 @@ impl ResourceManager {
 
     pub fn check_limits(&self, pid: u32) -> Result<LimitStatus> {
         let usage = self.get_usage(pid)?;
-        let limits = self.get_limits(pid).ok_or_else(|| anyhow::anyhow!("Limits not found"))?;
+        let limits = self
+            .get_limits(pid)
+            .ok_or_else(|| anyhow::anyhow!("Limits not found"))?;
 
         let memory_ok = usage.memory_mb <= limits.memory_limit_mb;
         let threads_ok = usage.num_threads <= limits.max_threads;
@@ -146,6 +201,39 @@ impl ResourceManager {
     pub fn all_processes_usage(&self) -> Vec<ResourceUsage> {
         self.sample_usage()
     }
+}
+
+/// Read host-wide memory and CPU snapshot from `/proc/meminfo` and `/proc/stat`.
+pub fn sample_system_resources() -> Result<serde_json::Value> {
+    let mem = Meminfo::new().context("read /proc/meminfo")?;
+    let total_mb = mem.mem_total / (1024 * 1024);
+    let available_mb = mem.mem_available.unwrap_or(mem.mem_free) / (1024 * 1024);
+    let used_mb = total_mb.saturating_sub(available_mb);
+
+    let kstat = KernelStats::new().context("read /proc/stat")?;
+    let cpu = &kstat.total;
+    let cpu_cores = kstat.cpu_time.len();
+    let loadavg = std::fs::read_to_string("/proc/loadavg")
+        .ok()
+        .and_then(|s| {
+            let mut parts = s.split_whitespace();
+            let one = parts.next()?.parse::<f64>().ok()?;
+            let five = parts.next()?.parse::<f64>().ok()?;
+            let fifteen = parts.next()?.parse::<f64>().ok()?;
+            Some([one, five, fifteen])
+        })
+        .unwrap_or([0.0, 0.0, 0.0]);
+
+    Ok(serde_json::json!({
+        "memory_total_mb": total_mb,
+        "memory_available_mb": available_mb,
+        "memory_used_mb": used_mb,
+        "cpu_cores": cpu_cores,
+        "cpu_user_ticks": cpu.user,
+        "cpu_system_ticks": cpu.system,
+        "cpu_idle_ticks": cpu.idle,
+        "load_avg": loadavg,
+    }))
 }
 
 #[derive(Debug, Clone)]
@@ -192,5 +280,21 @@ mod tests {
 
         let status = rm.check_limits(1001).unwrap();
         assert!(status.all_ok);
+    }
+
+    #[test]
+    fn samples_real_proc_stats_for_current_process() {
+        let rm = ResourceManager::new().unwrap();
+        rm.account_process(1).unwrap();
+        let usage = rm.sample_os_process(1, std::process::id()).unwrap();
+        assert!(usage.num_threads >= 1);
+        assert!(usage.num_fds >= 1);
+    }
+
+    #[test]
+    fn samples_system_resources_from_proc() {
+        let sys = sample_system_resources().unwrap();
+        assert!(sys["memory_total_mb"].as_u64().unwrap() > 0);
+        assert!(sys["cpu_cores"].as_u64().unwrap() >= 1);
     }
 }

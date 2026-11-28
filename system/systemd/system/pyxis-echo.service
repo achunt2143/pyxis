@@ -5,8 +5,7 @@ Documentation=file:///usr/share/doc/pyxis/README
 # (session-user). Echo must start after the mount or its directory is hidden.
 Requires=user-runtime-dir@1000.service
 After=user-runtime-dir@1000.service systemd-tmpfiles-setup.service systemd-udevd.service pyxis-test-overlay.service pyxis.slice
-Wants=pyxis-shift.service pyxis.slice
-After=pyxis-shift.service
+Wants=pyxis.slice
 StartLimitIntervalSec=120
 StartLimitBurst=10
 

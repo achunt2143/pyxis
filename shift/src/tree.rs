@@ -19,6 +19,12 @@ pub struct ProcessNode {
     pub depth: u32,
 }
 
+impl Default for ProcessTree {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProcessTree {
     pub fn new() -> Self {
         ProcessTree {
@@ -56,7 +62,7 @@ impl ProcessTree {
             self.parent_map.insert(pid, ppid);
 
             // Update children map
-            self.children_map.entry(ppid).or_insert_with(Vec::new).push(pid);
+            self.children_map.entry(ppid).or_default().push(pid);
 
             // Update parent node's children list
             if let Some(parent) = self.tree.get_mut(&ppid) {
@@ -101,7 +107,7 @@ impl ProcessTree {
     pub fn get_children(&self, pid: u32) -> Vec<u32> {
         self.children_map
             .get(&pid)
-            .map(|v| v.clone())
+            .cloned()
             .unwrap_or_default()
     }
 

@@ -29,6 +29,12 @@ pub struct LifecycleEventRecord {
     pub details: Option<String>,
 }
 
+impl Default for ProcessLifecycle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProcessLifecycle {
     pub fn new() -> Self {
         ProcessLifecycle {
@@ -45,7 +51,7 @@ impl ProcessLifecycle {
 
         self.events
             .entry(pid)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(record);
 
         tracing::debug!("Lifecycle event recorded for process {}: {:?}", pid, event);
@@ -66,7 +72,7 @@ impl ProcessLifecycle {
 
         self.events
             .entry(pid)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(record);
 
         tracing::debug!(
