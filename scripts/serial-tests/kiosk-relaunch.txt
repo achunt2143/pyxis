@@ -26,16 +26,16 @@
 
 echo "=== LAUNCH 1 ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must windowclass=files
 grep -a 'PYXIS-DIAG' /var/log/echo.log | tail -6
-WID=$(echo-cli call org.geckoOS.nova Focus --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
+WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
 VELA1=$(pgrep -f '[-]-pyxis-app files' | head -1); echo "vela1=$VELA1"
 
 echo "=== CLOSE VIA THE WINDOW, as the titlebar X does ==="
 #!must "success": true
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$WID}"
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$WID}"
 sleep 12
 
 # Did the process actually exit, or is it lingering with no windows? A
@@ -43,13 +43,13 @@ sleep 12
 # session for it — which sends the next Launch down the single-instance
 # raise path instead of a fresh spawn.
 echo "vela1 still alive: $(kill -0 $VELA1 2>/dev/null && echo YES || echo no)"
-echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | grep -cE '"appId": "files"'
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -cE '"appId": "files"'
 ls /var/lib/pyxis/profiles/files/.parentlock 2>&1
 ls -la /var/lib/pyxis/profiles/files/sessionstore-backups/ 2>&1 | tail -2
 
 wc -l < /var/log/echo.log > /tmp/mk
 echo "=== LAUNCH 2 — the reported failure ==="
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 20
 
 echo "--- what the handler saw on launch 2 ---"
@@ -68,7 +68,7 @@ grep -a 'ack_configure' /var/log/evo.log | tail -2
 
 echo "--- processes and sessions ---"
 pgrep -af '[-]-pyxis-app files' | head -3
-echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | grep -A4 surfaces
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -A4 surfaces
 
 # ---------- the actual root cause: Evo never removed destroyed windows ----
 # Found 2026-09-21 from a user session's logs. `remove_window_from_workspace`
@@ -84,15 +84,15 @@ echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHos
 #
 # Three close/relaunch cycles. The count must come back down, not climb.
 echo "=== cycle A ==="
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
-WA=$(echo-cli call org.geckoOS.nova Focus --interface org.geckoOS.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$WA}" >/dev/null; sleep 10
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
+WA=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$WA}" >/dev/null; sleep 10
 echo "=== cycle B ==="
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
-WB=$(echo-cli call org.geckoOS.nova Focus --interface org.geckoOS.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$WB}" >/dev/null; sleep 10
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 16
+WB=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"terminal"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$WB}" >/dev/null; sleep 10
 echo "=== cycle C ==="
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"terminal"}' >/dev/null; sleep 18
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"terminal"}' >/dev/null; sleep 18
 
 # Removal must actually happen — this line was absent from an entire session.
 #!must Removed window from workspace
@@ -111,11 +111,11 @@ grep -a 'Removed window from workspace' /var/log/evo.log | tail -3
 # browser-chrome window, an unstamped vela-default) makes it three.
 # Sentinels under 8 characters: the stripper ate WINDOW-COUNT-SANE (17) and
 # this assertion failed on every passing run until 2026-09-25.
-appwins() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep '"app_id"' | grep -vc '"bloom'; }
+appwins() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"' | grep -vc '"bloom'; }
 #!must SANE
 n=$(appwins); [ "$n" -le 2 ] && echo SANE || echo "LEAK: $n app windows"
 echo "app windows: $(appwins)"
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep '"app_id"'
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"'
 
 # And no unstamped leftovers should still be mapped at the end.
 # Assert the count itself rather than a sentinel -- ONLY-EXPECTED-WINDOWS (21
@@ -128,10 +128,10 @@ echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}
 # is what actually catches the thing this guards against: a stray unstamped
 # session surviving a relaunch would make the count 3.
 #!must 2
-echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | grep -c '"appId"'
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -c '"appId"'
 #!must files
 #!must terminal
-echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | grep '"appId"' | sort
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep '"appId"' | sort
 
 # ---------- the actual root cause, found 2026-09-25 --------------------------
 # Everything above measures WINDOWS. The bug was never a window: it was the one
@@ -160,18 +160,18 @@ echo "=== chrome-late: three launches, closing the window each time ==="
 # The sections above leave `files` running, and nova's single-instance policy
 # would raise that window rather than spawn a new one -- no new chrome-late
 # line, and every assertion below would pass vacuously.
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' >/dev/null; sleep 8
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 8
 wc -l < /var/log/echo.log > /tmp/klmk
 
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' >/dev/null; sleep 24
-K=$(echo-cli call org.geckoOS.nova Focus --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
+K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
 
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' >/dev/null; sleep 24
-K=$(echo-cli call org.geckoOS.nova Focus --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
+K=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*')
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$K}" >/dev/null; sleep 10
 
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' >/dev/null; sleep 24
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' >/dev/null; sleep 24
 
 # The diagnostic has to be there at all, or every assertion below is vacuous.
 #!must chrome-late

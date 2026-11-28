@@ -17,7 +17,7 @@
 //! awaited and returns the terminal result, so a caller always gets a
 //! definitive answer even if it missed a signal; alongside that it emits
 //! `InstallProgress`/`InstallCompleted`/`InstallFailed` on
-//! `org.geckoOS.installer` so a wizard UI can show live phase updates
+//! `org.pyxis.installer` so a wizard UI can show live phase updates
 //! rather than a spinner with no detail.
 
 use anyhow::{anyhow, Context, Result};
@@ -33,7 +33,7 @@ use crate::services::nova::{forget_app_state, AppTier, Nova, APP_EXIT_LIMIT};
 use crate::IPCBus;
 
 /// Interface name for installer IPC + signals.
-pub const INSTALLER_IFACE: &str = "org.geckoOS.installer";
+pub const INSTALLER_IFACE: &str = "org.pyxis.installer";
 
 /// Directories scanned for installable `.ipk` files, in order. `/tmp` is
 /// included because that is where `pyxis install` (Vroom's device install,

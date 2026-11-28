@@ -24,24 +24,24 @@
 # what Evo does when its window goes, not about how it went.
 
 # "x y w h id focused" of the first window whose app_id is $1.
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"]; exit } on = 0 }'; }
 # The edges Bloom has reserved for its top bar and dock, as "top bottom"
 # ("0 0" while Bloom has reported none): a maximized frame starts below the
 # first and ends above the second (see alpha5-shell-layering.txt).
-wa() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
-winact() { echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
+wa() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
+winact() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
 
 # Bloom reports the work area through the vela bridge. On a vela built before
 # SetWorkArea was allowed there, it cannot, so say it for Bloom: this suite
 # drags windows by their title bars and resize bands, and a window under the
 # bar's input region can't be reached. (Does nothing once Bloom has reported.)
-read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || echo-cli call org.geckoOS.evo SetWorkArea --interface org.geckoOS.evo --args '{"top":44,"bottom":76}' | grep -c success
+read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":44,"bottom":76}' | grep -c success
 
 echo "=== a new app window takes the keyboard without a click ==="
 # A first-run window opens maximized on this 1280x800 VM (see alpha5-resize).
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 read X Y W H ID FOC <<< "$(geom files)"; echo "files: $X,$Y ${W}x$H id=$ID focused=$FOC"
 #!must FILES-FOCUSED
@@ -84,7 +84,7 @@ grep -aq 'Signal emitted: WindowMoved' /var/log/evo.log && echo MOVED-SIGNALLED 
 winact MinimizeWindow $ID | grep -q 1 && echo MIN-OK || echo MIN-FAILED
 sleep 2
 # Minimized, it is hidden and does not hold the keyboard.
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -A8 '"files"' | grep -E 'focused|visible'
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -A8 '"files"' | grep -E 'focused|visible'
 read NX NY NW NH ID NFOC <<< "$(geom files)"
 #!must NOT-FOCUSED
 test "$NFOC" = false && echo NOT-FOCUSED || echo STILL-FOCUSED
@@ -130,22 +130,22 @@ test "$UX" = "$MX" -a "$UY" = "$MY" && echo BACK-WHERE-MOVED || echo "ELSEWHERE 
 echo "=== a window closed while minimized leaves no ghost ==="
 winact MinimizeWindow $ID | grep -q 1
 sleep 2
-echo "before: $(echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -c '"files"') window(s) for files"
+echo "before: $(echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -c '"files"') window(s) for files"
 #!must "files" in the list
-test "$(echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -c '"files"')" -ge 1 && echo '"files" in the list' || echo "files-not-listed"
+test "$(echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -c '"files"')" -ge 1 && echo '"files" in the list' || echo "files-not-listed"
 # The session's pid is the app's main process; its content processes die with it.
-FPID=$(echo-cli call org.geckoOS.appHost ListSurfaceSessions --interface org.geckoOS.appHost --args '{}' | awk '/"appId": "files"/ { f = 1 } f && /"pid"/ { gsub(/[^0-9]/, "", $2); print $2; exit }')
+FPID=$(echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}' | awk '/"appId": "files"/ { f = 1 } f && /"pid"/ { gsub(/[^0-9]/, "", $2); print $2; exit }')
 echo "files pid=$FPID"
 #!must HAVE-PID
 test -n "$FPID" && echo HAVE-PID || echo NO-PID
 kill -9 $FPID
 sleep 4
 #!must-not "files"
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep '"files"'
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"files"'
 # appHost was told to let go of the surface (UnbindSurface), so no session
 # still holds a window for files.
 #!must-not "appId": "files"
-echo-cli call org.geckoOS.appHost ListSurfaceSessions --interface org.geckoOS.appHost --args '{}'
+echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}'
 # And the keyboard has gone back to the desktop rather than nowhere.
 read BX BY BW BH BID BFOC <<< "$(geom bloom)"
 #!must SHELL-HAS-KEYBOARD
@@ -153,4 +153,4 @@ test "$BFOC" = true && echo SHELL-HAS-KEYBOARD || echo "SHELL-NOT-FOCUSED"
 #!shot windows-closed
 
 echo "=== clean up ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'

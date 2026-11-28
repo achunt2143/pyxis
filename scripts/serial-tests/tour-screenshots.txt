@@ -46,15 +46,15 @@
 #
 # Run time is long (about an hour): idle lock is turned off at the start.
 
-evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "$a"; }
+evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "$a"; }
 ostate() { evo GetOverlayState | tr -d ' \n'; }
 orects() { ostate | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
 geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"]; exit } on = 0 }'; }
 wid() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
-winact() { echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
-sset() { echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
-fscall() { echo-cli call org.geckoOS.filesystem "$1" --interface org.geckoOS.filesystem --args "$2" 2>&1; }
-setanim() { echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args "$1" | grep -c '"mode"'; }
+winact() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
+sset() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
+fscall() { echo-cli call org.pyxis.filesystem "$1" --interface org.pyxis.filesystem --args "$2" 2>&1; }
+setanim() { echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args "$1" | grep -c '"mode"'; }
 act() { evo GetAnimationState | tr -d ' \n' | grep -o '"active":[0-9]*' | head -1 | cut -d: -f2; }
 wait_idle() { local i=0; while [ $i -lt $1 ]; do [ "$(act)" = 0 ] && return 0; sleep 1; i=$((i + 1)); done; echo "STILL-ANIMATING"; return 1; }
 blstate() { evo GetLumenState | tr -d ' \n'; }
@@ -63,27 +63,27 @@ lpr() { blstate | grep -o '"last_progress":{[^}]*}' | grep -o "\"$1\":[0-9.eE+-]
 # wlp EFFECT FRAMES-BEFORE TENTHS THRESHOLD: wait until EFFECT has drawn a frame beyond the count and reached the progress.
 wlp() { local i=0; while [ $i -lt $3 ]; do if [ "$(lfr $1)" -gt "$2" ] && awk -v p="$(lpr $1)" -v w="$4" 'BEGIN { exit !(p + 0 >= w) }'; then echo "$1-REACHED $4 at $(lpr $1)"; return 0; fi; sleep 0.1; i=$((i + 1)); done; echo "$1-MISSED $4 at $(lpr $1)"; return 1; }
 bgone() { local i=0; while [ $i -lt 60 ]; do pgrep -f "profiles/$1( |$)" > /dev/null || return 0; sleep 0.5; i=$((i + 1)); done; echo "STILL-RUNNING $1"; return 1; }
-bbound() { echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | tr -d ' \n' | grep -o "\"appId\":\"$1\"[^}]*" | grep -q '"surfaces":\[[0-9]'; }
+bbound() { echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | tr -d ' \n' | grep -o "\"appId\":\"$1\"[^}]*" | grep -q '"surfaces":\[[0-9]'; }
 bmapped() { local i=0; while [ $i -lt 80 ]; do [ -n "$(wid $1)" ] && bbound $1 && return 0; sleep 0.5; i=$((i + 1)); done; echo "NOT-MAPPED $1"; return 1; }
-blaunch() { echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$1\"}" | grep -E 'sessionId|Error'; }
+blaunch() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" | grep -E 'sessionId|Error'; }
 # lstart: a first run (profile state cleared, so it opens maximized); lopen: launch as it is; lretry: launch again only if the first never mapped.
 lstart() { rm -f /var/lib/pyxis/profiles/$1/xulstore.json /var/lib/pyxis/profiles/$1/sessionstore.jsonlz4; blaunch $1; bmapped $1 && echo "UP $1"; }
 lopen() { blaunch $1; bmapped $1 && echo "UP $1"; }
-lretry() { if [ -n "$(wid $1)" ] && bbound $1; then echo "ALREADY-UP $1"; else echo "RETRY $1"; echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$1\"}" > /dev/null 2>&1; bgone $1; blaunch $1; bmapped $1 && echo "UP $1"; fi; }
+lretry() { if [ -n "$(wid $1)" ] && bbound $1; then echo "ALREADY-UP $1"; else echo "RETRY $1"; echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" > /dev/null 2>&1; bgone $1; blaunch $1; bmapped $1 && echo "UP $1"; fi; }
 # flt: float a window (unmaximize); cwin: close it by its own X (its floating place is remembered) and wait for it to be gone.
 flt() { winact UnmaximizeWindow $(wid $1) > /dev/null; sleep 3; echo "$1 floats at: $(geom $1)"; }
 cwin() { winact CloseWindow $(wid $1) > /dev/null; bgone $1; sleep 2; }
 # seed APP STORE JSON: write a document into the app's own storage, as the app would have saved it.
 seed() { local esc; esc=$(printf '%s' "$3" | sed 's/\\/\\\\/g; s/"/\\"/g'); fscall writeFile "{\"path\":\"~/$2.json\",\"content\":\"$esc\",\"scope\":\"app:$1\"}" | grep -E 'success|rror' | head -2; }
-clear_notes() { for NID in $(echo-cli call org.geckoOS.notification list --interface org.geckoOS.notification --args '{}' | grep -o '"id": "[^"]*"' | cut -d'"' -f4); do echo-cli call org.geckoOS.notification close --interface org.geckoOS.notification --args "{\"notificationId\":\"$NID\"}" | grep -c '"success": true'; done; }
+clear_notes() { for NID in $(echo-cli call org.pyxis.notification list --interface org.pyxis.notification --args '{}' | grep -o '"id": "[^"]*"' | cut -d'"' -f4); do echo-cli call org.pyxis.notification close --interface org.pyxis.notification --args "{\"notificationId\":\"$NID\"}" | grep -c '"success": true'; done; }
 # Lock and root-dialog helpers (from alpha5-lock.txt and alpha5-root-dialog.txt).
 lst() { evo GetLockState | tr -d ' \n'; }
 lf() { lst | sed 's/"frames":{[^}]*}//' | grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
 lwait() { local i=0; while [ $i -lt $3 ]; do [ "$(lf $1)" = "$2" ] && { echo "LOCK-$1=$2"; return 0; }; sleep 0.1; i=$((i + 1)); done; echo "LOCK-$1-NOT-$2 ($(lst))"; return 1; }
-unlock() { echo-cli call org.geckoOS.session unlock --interface org.geckoOS.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; }
-priv() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.privilege "$1" --interface org.geckoOS.privilege --args "$a"; }
+unlock() { echo-cli call org.pyxis.session unlock --interface org.pyxis.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; }
+priv() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.privilege "$1" --interface org.pyxis.privilege --args "$a"; }
 asgeck() { su -s /bin/sh geckouser -c "XDG_RUNTIME_DIR=/run/user/1000 $1"; }
-bg_install() { rm -f "$1"; ( asgeck "echo-cli call org.geckoOS.installer Install --interface org.geckoOS.installer --args '{\"packagePath\":\"$PKG\"}'"; echo "EXIT=$?" ) > "$1" 2>&1 & }
+bg_install() { rm -f "$1"; ( asgeck "echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args '{\"packagePath\":\"$PKG\"}'"; echo "EXIT=$?" ) > "$1" 2>&1 & }
 waitfor() { local i=0; while [ $i -lt $3 ]; do grep -qF -- "$2" "$1" 2>/dev/null && return 0; sleep 0.5; i=$((i + 1)); done; return 1; }
 rid() { tr -d ' \n' < "$1" | grep -o '"requestId":"[^"]*"' | tail -1 | cut -d'"' -f4; }
 start_watch() { rm -f "$1"; echo-cli watch --signal PrivilegeRequested --seconds 40 > "$1" 2>&1 & sleep 1; }
@@ -141,8 +141,8 @@ echo "STATE quick settings open"
 sleep 2
 
 echo "=== 4. notifications: a toast, then the centre ==="
-echo-cli call org.geckoOS.notification show --interface org.geckoOS.notification --args '{"title":"Backup finished","body":"Documents and Photos were backed up to the external drive.","timeout":0}' | grep -c success
-echo-cli call org.geckoOS.notification show --interface org.geckoOS.notification --args '{"title":"Standup in 10 min","body":"Room 4, or join from the calendar.","timeout":0}' | grep -c success
+echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args '{"title":"Backup finished","body":"Documents and Photos were backed up to the external drive.","timeout":0}' | grep -c success
+echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args '{"title":"Standup in 10 min","body":"Room 4, or join from the calendar.","timeout":0}' | grep -c success
 sleep 3
 echo "STATE toast stack at the bottom right (rects: $(orects | tr '\n' ';'))"
 #!shot tour-notification-toast
@@ -411,7 +411,7 @@ sleep 4
 echo "=== 12. the lock screen ==="
 # A password, so the lock page asks for one (set once; the root dialog below uses it too).
 #!must "ok": true
-echo-cli call org.geckoOS.accounts setPassword --interface org.geckoOS.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
+echo-cli call org.pyxis.accounts setPassword --interface org.pyxis.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
 cwin files
 cwin notes
 sleep 2
@@ -440,7 +440,7 @@ HDIR=/var/lib/pyxis/incoming
 PKG=$(ls $HDIR/com.pyxis.hello_*.ipk 2>/dev/null | head -1); echo "PKG=$PKG"
 #!must allow-unsigned-packages
 ls /etc/pyxis/allow-unsigned-packages 2>&1
-opkg list-installed | grep -q com.pyxis.hello && echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo cleaned
+opkg list-installed | grep -q com.pyxis.hello && echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo cleaned
 start_watch /root/pr.log
 bg_install /root/install1.log
 waitfor /root/pr.log 'package.install' 40 && echo REQUESTED || echo NOT-REQUESTED

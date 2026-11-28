@@ -8,7 +8,7 @@
 //!   reverse and runs on the window itself, as soon as it is back in the
 //!   Space, so it is drawn at its real z-position.
 //! - **Targets.** Bloom's dock reports each running app's icon rect
-//!   (`org.geckoOS.evo SetMinimizeTargets`, output-logical pixels, relative to
+//!   (`org.pyxis.evo SetMinimizeTargets`, output-logical pixels, relative to
 //!   the output's origin). A window with no target goes to the bottom centre
 //!   of its output. Targets are forgotten when the overlay window is destroyed,
 //!   like the work area, so a dead Bloom can't aim windows at icons nobody

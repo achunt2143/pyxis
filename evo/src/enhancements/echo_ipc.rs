@@ -440,9 +440,9 @@ impl EchoMessage {
             header: EchoMessageHeader {
                 message_id: Uuid::new_v4().to_string(),
                 message_type: "METHOD_RETURN".to_string(),
-                sender: Some("org.geckoOS.evo".to_string()),
+                sender: Some("org.pyxis.evo".to_string()),
                 destination: String::new(),
-                interface: "org.geckoOS.evo".to_string(),
+                interface: "org.pyxis.evo".to_string(),
                 method: String::new(),
                 signature: String::new(),
                 reply_to: Some(reply_to),
@@ -457,9 +457,9 @@ impl EchoMessage {
             header: EchoMessageHeader {
                 message_id: Uuid::new_v4().to_string(),
                 message_type: "ERROR".to_string(),
-                sender: Some("org.geckoOS.evo".to_string()),
+                sender: Some("org.pyxis.evo".to_string()),
                 destination: String::new(),
-                interface: "org.geckoOS.evo".to_string(),
+                interface: "org.pyxis.evo".to_string(),
                 method: String::new(),
                 signature: String::new(),
                 reply_to: Some(reply_to),
@@ -484,8 +484,8 @@ impl EchoMessage {
                 message_id: Uuid::new_v4().to_string(),
                 message_type: "HANDSHAKE".to_string(),
                 sender: None,
-                destination: "org.geckoOS.Echo".to_string(),
-                interface: "org.geckoOS.Echo".to_string(),
+                destination: "org.pyxis.Echo".to_string(),
+                interface: "org.pyxis.Echo".to_string(),
                 method: "HANDSHAKE".to_string(),
                 signature: String::new(),
                 reply_to: None,
@@ -699,7 +699,7 @@ impl GeckoEchoService {
     info!("✓ Echo broker spawned in background runtime");
 
     Ok(GeckoEchoService {
-        service_name: "org.geckoOS.evo".to_string(),
+        service_name: "org.pyxis.evo".to_string(),
         ready,
         toplevels,
         command_tx,
@@ -722,7 +722,7 @@ impl GeckoEchoService {
         let runtime_handle = runtime.handle().clone();
         let (command_tx, command_rx) = mpsc::channel::<EchoCommand>(128);
         let service = GeckoEchoService {
-            service_name: "org.geckoOS.evo".to_string(),
+            service_name: "org.pyxis.evo".to_string(),
             ready: Arc::new(RwLock::new(false)),
             toplevels: Arc::new(RwLock::new(Vec::new())),
             command_tx,
@@ -901,8 +901,8 @@ impl GeckoEchoService {
     pub fn bind_surface_remote(&self, app_id: &str, surface_id: u32, pid: Option<u32>) -> Result<()> {
         self.notify(
             EchoMessage::method_call(
-                "org.geckoOS.appHost".to_string(),
-                "org.geckoOS.appHost".to_string(),
+                "org.pyxis.appHost".to_string(),
+                "org.pyxis.appHost".to_string(),
                 "BindSurface".to_string(),
                 bind_surface_body(app_id, surface_id, pid),
             ),
@@ -933,8 +933,8 @@ impl GeckoEchoService {
     pub fn unbind_surface_remote(&self, surface_id: u32) -> Result<()> {
         self.notify(
             EchoMessage::method_call(
-                "org.geckoOS.appHost".to_string(),
-                "org.geckoOS.appHost".to_string(),
+                "org.pyxis.appHost".to_string(),
+                "org.pyxis.appHost".to_string(),
                 "UnbindSurface".to_string(),
                 json!({ "surfaceId": surface_id }),
             ),
@@ -1174,7 +1174,7 @@ impl GeckoEchoService {
     // The interface last registered, replayed after every reconnect.
     // echo-daemon drops a connection's service names when the connection
     // closes (IPCBus::remove_connection). A broker that reconnected without
-    // re-registering therefore left `org.geckoOS.evo` gone for the rest of
+    // re-registering therefore left `org.pyxis.evo` gone for the rest of
     // the session, and every nova.Focus and window action failed with
     // "Service not registered".
     let mut registration: Option<ServiceInterface> = None;
@@ -1331,7 +1331,7 @@ impl GeckoEchoService {
 
 
     /// A signal off the bus. Echo sends every connection every signal, so
-    /// this is where Evo hears `org.geckoOS.session` `LockChanged`: the one
+    /// this is where Evo hears `org.pyxis.session` `LockChanged`: the one
     /// way the screen locks from Echo and, with a mac that verifies, unlocks
     /// (shell/lock.rs). Any other signal is not Evo's business.
     fn handle_signal(msg: &EchoMessage) {
@@ -1957,8 +1957,8 @@ impl GeckoEchoService {
             }
             EchoCommand::EmitSignal { signal_name, args } => (
                 EchoMessage::method_call(
-                    "org.geckoOS.Echo".to_string(),
-                    "org.geckoOS.evo".to_string(),
+                    "org.pyxis.Echo".to_string(),
+                    "org.pyxis.evo".to_string(),
                     "EmitSignal".to_string(),
                     json!({
                         "signal_name": signal_name,
@@ -1977,11 +1977,11 @@ impl GeckoEchoService {
 
     fn register_message(interface: &ServiceInterface) -> EchoMessage {
         EchoMessage::method_call(
-            "org.geckoOS.Echo".to_string(),
-            "org.geckoOS.Echo".to_string(),
+            "org.pyxis.Echo".to_string(),
+            "org.pyxis.Echo".to_string(),
             "RegisterService".to_string(),
             json!({
-                "name": "org.geckoOS.evo",
+                "name": "org.pyxis.evo",
                 "interface": serde_json::to_value(interface).unwrap_or_default()
             }),
         )
@@ -2746,7 +2746,7 @@ mod tests {
     /// dropped the connection on any frame it could not parse. It also
     /// never re-registered after reconnecting. So a daemon that interleaved
     /// traffic, which is exactly what a busy bus does, left Evo's calls
-    /// unanswered and, sooner or later, `org.geckoOS.evo` unregistered.
+    /// unanswered and, sooner or later, `org.pyxis.evo` unregistered.
     #[tokio::test]
     async fn broker_matches_replies_and_survives_a_busy_bus() {
         // A regression here shows up as a hang (a reply that never comes),
@@ -2778,7 +2778,7 @@ mod tests {
         write_frame(&mut daemon, &frame("METHOD_RETURN", json!({}))).await;
 
         let interface: ServiceInterface = serde_json::from_value(json!({
-            "name": "org.geckoOS.evo", "methods": [], "signals": [], "properties": []
+            "name": "org.pyxis.evo", "methods": [], "signals": [], "properties": []
         }))
         .unwrap();
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
@@ -2791,10 +2791,10 @@ mod tests {
         let register_id = register["header"]["message_id"].clone();
 
         // Everything a busy bus can put in front of the reply.
-        write_frame(&mut daemon, &frame("SIGNAL", json!({ "interface": "org.geckoOS.nova", "method": "RegistryChanged" }))).await;
+        write_frame(&mut daemon, &frame("SIGNAL", json!({ "interface": "org.pyxis.nova", "method": "RegistryChanged" }))).await;
         daemon.write_u32_le(9).await.unwrap();
         daemon.write_all(b"not json!").await.unwrap();
-        let list = frame("METHOD_CALL", json!({ "destination": "org.geckoOS.evo", "interface": "org.geckoOS.evo", "method": "ListWindows" }));
+        let list = frame("METHOD_CALL", json!({ "destination": "org.pyxis.evo", "interface": "org.pyxis.evo", "method": "ListWindows" }));
         let list_id = list["header"]["message_id"].clone();
         write_frame(&mut daemon, &list).await;
         write_frame(&mut daemon, &frame("METHOD_RETURN", json!({ "reply_to": register_id }))).await;
@@ -2818,7 +2818,7 @@ mod tests {
         // The restarted daemon's appHost has no bindings: the broker asks the
         // compositor thread to replay them, and only after a *re*connect.
         assert!(rebind.swap(false, Ordering::AcqRel), "no rebind request after reconnect");
-        assert_eq!(again["body"]["name"], "org.geckoOS.evo");
+        assert_eq!(again["body"]["name"], "org.pyxis.evo");
     }
 
     /// The broker hears `LockChanged` off the bus: a lock locks, a forged
@@ -2860,7 +2860,7 @@ mod tests {
         let signal = |body: Value| {
             let mut f = frame(
                 "SIGNAL",
-                json!({ "interface": "org.geckoOS.session", "method": "LockChanged" }),
+                json!({ "interface": "org.pyxis.session", "method": "LockChanged" }),
             );
             f["body"] = body;
             f
@@ -2885,7 +2885,7 @@ mod tests {
         assert!(lock::input_locked(), "a forged unlock leaves it locked");
 
         // Another interface's LockChanged is nobody's business.
-        let mut other = frame("SIGNAL", json!({ "interface": "org.geckoOS.other", "method": "LockChanged" }));
+        let mut other = frame("SIGNAL", json!({ "interface": "org.pyxis.other", "method": "LockChanged" }));
         other["body"] = json!({ "locked": false, "seq": 100, "mac": "00" });
         write_frame(&mut daemon, &other).await;
 
@@ -2924,7 +2924,7 @@ mod tests {
             write_frame(&mut daemon, &frame("METHOD_RETURN", json!({}))).await;
 
             // A ListWindows call, written as its length and first half...
-            let list = frame("METHOD_CALL", json!({ "destination": "org.geckoOS.evo", "interface": "org.geckoOS.evo", "method": "ListWindows" }));
+            let list = frame("METHOD_CALL", json!({ "destination": "org.pyxis.evo", "interface": "org.pyxis.evo", "method": "ListWindows" }));
             let list_id = list["header"]["message_id"].clone();
             let data = serde_json::to_vec(&list).unwrap();
             let (first, rest) = data.split_at(data.len() / 2);

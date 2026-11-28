@@ -50,7 +50,7 @@ as_shell() { setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DI
 app_uid() { sed -n "s/.*\"$1\": *\([0-9]*\).*/\1/p" /var/lib/pyxis/uids.json; }
 uid_of() { awk '/^Uid:/ { print $2; exit }' /proc/$1/status 2>/dev/null; }
 ppid_of() { awk '/^PPid:/ { print $2; exit }' /proc/$1/status 2>/dev/null; }
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 # The app's own vela (not the root helper, whose command line carries the same words) and the helper.
 vela_of() { for p in $(pgrep -f "[-]-pyxis-app $1"); do [ "$(awk '/^Uid:/ { print $2; exit }' /proc/$p/status 2>/dev/null)" != 0 ] && { echo $p; return; }; done; }
 helper_of() { pgrep -f "[p]yxis-wlctx --app-id $1 " | head -1; }
@@ -113,7 +113,7 @@ pyxis-wlctx --app-id probe.closed --uid 1001 --gid 1001 --host-socket /run/user/
 echo "=== a Nova-launched app runs as pyxisapp, under the root helper, and renders ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 20
 FV=$(vela_of files); WL=$(helper_of files)
 FU=$(app_uid files)
@@ -165,7 +165,7 @@ for i in $(seq 1 15); do [ "$(app_procs $FU)" = 0 ] && break; sleep 1; done; ech
 [ "$(app_procs $FU)" = 0 ] && echo NO-APP-PROCESSES || ps | grep -v grep | grep -E "vela|wlctx" | head
 
 echo "=== SIGTERM to the helper reaches the app, and the helper's directory is removed ==="
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -c sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -c sessionId
 sleep 15
 FV=$(vela_of files); WL=$(helper_of files)
 #!must CONTEXT-DIR-OWNED
@@ -179,15 +179,15 @@ ls -d /run/pyxis/wl/files-* > /dev/null 2>&1 && echo CONTEXT-DIR-LEFT || echo CO
 
 echo "=== hello-pyxis: sound, and its own data, as the app user ==="
 # Do Not Disturb keeps the app's launch notification's chime out of the recording.
-echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args '{"key":"pyxis.dnd","value":true}' | grep -c success
+echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args '{"key":"pyxis.dnd","value":true}' | grep -c success
 PKG=$(ls /var/lib/pyxis/incoming/com.pyxis.hello_*.ipk 2>/dev/null | head -1); echo "PKG=$PKG"
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo removed-if-present
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo removed-if-present
 #!must registeredApps
-echo-cli call org.geckoOS.installer Install --interface org.geckoOS.installer --args "{\"packagePath\":\"$PKG\"}" | grep -E 'registeredApps|Error'
+echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args "{\"packagePath\":\"$PKG\"}" | grep -E 'registeredApps|Error'
 rm -f /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt
 #!listen appuid-before-hello
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
 sleep 15
 for i in $(seq 1 45); do ls /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt > /dev/null 2>&1 && break; sleep 1; done; echo "proof waited ${i}s more"
 HV=$(vela_of com.pyxis.hello)
@@ -219,11 +219,11 @@ cat /var/lib/pyxis/data/com.pyxis.hello/nested/deep/a.txt; echo
 
 echo "=== a data directory left by geckouser is taken over, contents and all, without following links ==="
 # What an image from before apps had a user of their own leaves behind.
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep -c success
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep -c success
 sleep 3
 D=/var/lib/pyxis/data/com.pyxis.hello; chown -R 1000:1000 $D; ln -sfn /etc/os-release $D/escape-link; echo canary > /tmp/pyxis-uid-canary; chmod 644 /tmp/pyxis-uid-canary; chown 0:0 /tmp/pyxis-uid-canary; ln -sfn /tmp/pyxis-uid-canary $D/canary-link
 #!must nested
-echo-cli call org.geckoOS.filesystem readDirectory --interface org.geckoOS.filesystem --args '{"path":"~","scope":"app:com.pyxis.hello"}' 2>&1 | grep -o nested | head -1
+echo-cli call org.pyxis.filesystem readDirectory --interface org.pyxis.filesystem --args '{"path":"~","scope":"app:com.pyxis.hello"}' 2>&1 | grep -o nested | head -1
 # Taken over to the app's own uid (not 1001), links untouched.
 #!must TAKEOVER-TO-OWN-UID
 [ "$(stat -c '%u %g' $D/nested/deep/a.txt)" = "$HU $HU" ] && echo TAKEOVER-TO-OWN-UID || echo "TAKEOVER-WRONG $(stat -c '%u %g' $D/nested/deep/a.txt)"
@@ -232,5 +232,5 @@ echo-cli call org.geckoOS.filesystem readDirectory --interface org.geckoOS.files
 
 echo "=== clean up ==="
 rm -f /tmp/pyxis-uid-canary
-echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args '{"key":"pyxis.dnd","value":false}' | grep success
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' | grep '"package"'
+echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args '{"key":"pyxis.dnd","value":false}' | grep success
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' | grep '"package"'

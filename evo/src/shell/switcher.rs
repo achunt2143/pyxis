@@ -1,6 +1,6 @@
 //! Alt+Tab. Evo keeps the key and the recency order (an app has the
 //! keyboard, so only Evo sees Alt+Tab); Bloom draws the switcher, in its
-//! overview, from the `org.geckoOS.evo` signal `SwitcherChanged`.
+//! overview, from the `org.pyxis.evo` signal `SwitcherChanged`.
 //!
 //! `Switcher` is the pure state machine (time is injected, windows are
 //! generic) and `EvoState`'s methods below wire it to the keyboard, the

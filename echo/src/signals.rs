@@ -99,10 +99,10 @@ mod tests {
             // Ok(Message::signal("test", "test", serde_json::json!({}))?) => {}
         // });
 
-        // bus.subscribe("org.geckoOS.Process", "sub1".to_string(), handler)
+        // bus.subscribe("org.pyxis.Process", "sub1".to_string(), handler)
         //     .await
         //     .unwrap();
 
-        assert_eq!(bus.subscriber_count("org.geckoOS.Process"), 0);
+        assert_eq!(bus.subscriber_count("org.pyxis.Process"), 0);
     }
 }

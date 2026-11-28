@@ -4,7 +4,7 @@
 //!
 //! `pyxis.*` keys are the system's own and are checked against `schema`; any
 //! other key is an app's and is stored as given. Every change is signalled
-//! (`SettingChanged` on `org.geckoOS.settings`, one per changed key), because
+//! (`SettingChanged` on `org.pyxis.settings`, one per changed key), because
 //! the Settings app and the shell are different origins: the signal is the
 //! only way a change made in one reaches the other while both are open.
 
@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub const SETTINGS_IFACE: &str = "org.geckoOS.settings";
+pub const SETTINGS_IFACE: &str = "org.pyxis.settings";
 pub const SIGNAL_SETTING_CHANGED: &str = "SettingChanged";
 
 pub struct SettingsService;

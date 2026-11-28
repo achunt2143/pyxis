@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn test_service_registration() {
         println!("Testing service registration");
-        // Test registering org.geckoOS.* services
+        // Test registering org.pyxis.* services
     }
     
     #[test]

@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-pub const NOTIFICATION_IFACE: &str = "org.geckoOS.notification";
+pub const NOTIFICATION_IFACE: &str = "org.pyxis.notification";
 pub const SIGNAL_SHOWN: &str = "NotificationShown";
 pub const SIGNAL_CLOSED: &str = "NotificationClosed";
 

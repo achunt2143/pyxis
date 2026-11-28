@@ -71,8 +71,8 @@ Echo is the nervous system of Pyxis — a persistent daemon that all subsystems 
 - Acts as a broker/proxy: services register themselves with Echo at startup; Echo forwards incoming requests to the correct registered service
 - Handles persistent connections with handshake negotiation
 - Core system service destinations include:
-  - `org.pyxis.Evo` / `org.geckoOS.Gecko` — window manager operations (e.g., `CreateWindow`, `ListWindows`, `FocusWindow`)
-  - `org.geckoOS.appManager` — app lifecycle (e.g., `launch`, `kill`)
+  - `org.pyxis.Evo` / `org.pyxis.Gecko` — window manager operations (e.g., `CreateWindow`, `ListWindows`, `FocusWindow`)
+  - `org.pyxis.appManager` — app lifecycle (e.g., `launch`, `kill`)
   - `org.pyxis.shell` / Bloom shell — notifications, status bar events
   - `org.pyxis.Synergy` — native-to-web IPC bridge messages
 - Emits system-wide signals (e.g., `BatteryLow`, `NetworkChanged`) that any subscriber can consume
@@ -179,7 +179,7 @@ Cronus is the low-level system daemon responsible for process supervision and sy
 | From | To | Channel | Example Messages |
 |------|----|---------|-----------------|
 | Bloom (shell) | Evo | Echo → `org.pyxis.Evo` | `ListWindows`, `FocusWindow`, `SetWorkspace` |
-| Bloom (launcher) | appManager | Echo → `org.geckoOS.appManager` | `launch`, `kill` |
+| Bloom (launcher) | appManager | Echo → `org.pyxis.appManager` | `launch`, `kill` |
 | appManager / Synergy | pyxis-hostd | Echo → `pyxis.app.*` | `pyxis.app.launch`, `pyxis.app.install` |
 | pyxis-hostd | Gecko | Process spawn + env vars | `firefox --wayland <origin-url>` |
 | Gecko (Firefox) | Evo | Wayland protocol | Surface creation, input events |

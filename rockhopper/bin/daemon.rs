@@ -57,7 +57,7 @@ async fn connect_to_shift(_launcher: &Arc<GeckoAppLauncher>) -> Result<(), Box<d
     
     // Define Rockhopper service interface
     let interface = ServiceInterface {
-        name: "org.geckoOS.Rockhopper".to_string(),
+        name: "org.pyxis.Rockhopper".to_string(),
         methods: vec![
             MethodDefinition {
                 name: "LaunchApplication".to_string(),
@@ -90,7 +90,7 @@ async fn connect_to_shift(_launcher: &Arc<GeckoAppLauncher>) -> Result<(), Box<d
     };
     
     // Register on Echo bus
-    let _service_id = echo_client.register_service("org.geckoOS.Rockhopper", interface).await?;
+    let _service_id = echo_client.register_service("org.pyxis.Rockhopper", interface).await?;
     
     info!("✓ Registered Rockhopper on Echo IPC bus");
     Ok(())

@@ -1,4 +1,4 @@
-//! System Service (`org.geckoOS.system`)
+//! System Service (`org.pyxis.system`)
 //!
 //! Backs the two bridge methods that sit at the top level of the
 //! `window.geckoOS` API surface every pyxis:// app sees:
@@ -8,14 +8,14 @@
 //! dev-time twin `gecko/bridge/extension/gaia-bridge.js`). Both were part of
 //! the advertised surface long before anything answered them: until this
 //! module existed, calling either one from an app returned
-//! `Service not registered: org.geckoOS.system`, while every other namespace
+//! `Service not registered: org.pyxis.system`, while every other namespace
 //! on that object worked. Verified on device 2026-09-20.
 //!
 //! ## `getInfo` composes, it does not re-read
 //!
 //! Most of a "system info" blob -- OS, kernel, hostname, memory, CPU -- is
 //! already implemented by [`DeviceInfoService`] and exposed as
-//! `org.geckoOS.deviceInfo`'s per-fact methods. This service deliberately
+//! `org.pyxis.deviceInfo`'s per-fact methods. This service deliberately
 //! calls that code rather than parsing `/proc` a second time, so there is
 //! exactly one implementation per fact and the two services cannot drift
 //! apart. What it adds is the part nothing else reports: the machine's
@@ -33,13 +33,13 @@
 //!
 //! - [`crate::registry::ServiceRegistry`] -- populated *only* by the
 //!   `RegisterService` method call, i.e. by external socket clients such as
-//!   Evo (`org.geckoOS.evo`) and Shift.
+//!   Evo (`org.pyxis.evo`) and Shift.
 //! - `MessageRouter::handlers` -- populated by `register_handler`, which is
 //!   how every in-process service in `echo/src/bin/daemon.rs`'s
 //!   `register_all_services` (filesystem, power, nova, installer, ...) is
 //!   installed.
 //!
-//! Nothing writes to both. So the pre-existing `org.geckoOS.Echo`
+//! Nothing writes to both. So the pre-existing `org.pyxis.Echo`
 //! `ListServices` method, which reads the registry alone, reports *none* of
 //! the in-process services -- on a freshly booted device with no external
 //! clients connected it answers `{"services": [], "count": 0}` while a dozen
@@ -64,12 +64,12 @@ use crate::IPCBus;
 /// `callService(service, ...)` passes the short tail (`"filesystem"`), which
 /// `PyxisBridgeParent.sys.mjs` expands back to the full destination -- so a
 /// listing has to report both halves for its output to be actionable.
-const DESTINATION_PREFIX: &str = "org.geckoOS.";
+const DESTINATION_PREFIX: &str = "org.pyxis.";
 
 pub struct SystemService;
 
 impl SystemService {
-    /// `org.geckoOS.system.getInfo` -> a single snapshot of the machine.
+    /// `org.pyxis.system.getInfo` -> a single snapshot of the machine.
     pub fn get_info() -> Result<Value> {
         let mut unavailable = Map::new();
 
@@ -103,11 +103,11 @@ impl SystemService {
         Ok(info)
     }
 
-    /// `org.geckoOS.system.ping` -> a round-trip with nothing behind it.
+    /// `org.pyxis.system.ping` -> a round-trip with nothing behind it.
     ///
     /// Exists so that `echo-cli ping` can time the bus rather than timing
     /// whatever work the method it happened to call does. It used to call
-    /// `org.geckoOS.Echo`'s `ListServices` "as a ping", which measured a
+    /// `org.pyxis.Echo`'s `ListServices` "as a ping", which measured a
     /// registry walk; [`Self::list_services`] below would be worse, measuring
     /// a scan of every handler on the bus plus one connection lookup per
     /// external service. A caller that wants a liveness probe wants neither.
@@ -115,7 +115,7 @@ impl SystemService {
         json!({ "pong": true })
     }
 
-    /// `org.geckoOS.system.listServices` -> every service the bus can route
+    /// `org.pyxis.system.listServices` -> every service the bus can route
     /// to, merged from the router's handler table and the service registry.
     pub async fn list_services(bus: &IPCBus) -> Result<Value> {
         let mut services: BTreeMap<String, ServiceEntry> = BTreeMap::new();
@@ -165,7 +165,7 @@ impl SystemService {
     }
 }
 
-/// One merged service, keyed by full destination (`org.geckoOS.filesystem`).
+/// One merged service, keyed by full destination (`org.pyxis.filesystem`).
 #[derive(Default)]
 struct ServiceEntry {
     /// Methods the router will dispatch in-process, right now.
@@ -269,7 +269,7 @@ fn read_boot_time() -> Option<String> {
 /// `/proc/loadavg` is "<1min> <5min> <15min> <runnable>/<total> <last pid>".
 /// The task counts are the cheapest honest process count available -- the
 /// kernel already maintains them, so there is no reason to walk `/proc` the
-/// way `org.geckoOS.process`'s `list` does.
+/// way `org.pyxis.process`'s `list` does.
 fn read_load_average() -> Result<Value> {
     let raw = std::fs::read_to_string("/proc/loadavg")
         .map_err(|e| anyhow!("Failed to read /proc/loadavg: {}", e))?;
@@ -353,7 +353,7 @@ mod tests {
         .unwrap();
 
         bus.register_handler(
-            "org.geckoOS.system",
+            "org.pyxis.system",
             "getInfo",
             handler(move |msg: Message| {
                 Box::pin(
@@ -367,10 +367,10 @@ mod tests {
         let services = listed["services"].as_array().unwrap();
 
         // The regression this guards: reading the registry alone (as
-        // org.geckoOS.Echo's ListServices does) would report zero here.
+        // org.pyxis.Echo's ListServices does) would report zero here.
         let system = services
             .iter()
-            .find(|s| s["destination"] == "org.geckoOS.system")
+            .find(|s| s["destination"] == "org.pyxis.system")
             .expect("in-process handler must be listed");
 
         assert_eq!(system["name"], "system");
@@ -396,10 +396,10 @@ mod tests {
             signals: vec![],
             properties: vec![],
         };
-        bus.register_service("org.geckoOS.crashy", iface, None)
+        bus.register_service("org.pyxis.crashy", iface, None)
             .await
             .unwrap();
-        bus.register_external_service("org.geckoOS.crashy", "conn-crash")
+        bus.register_external_service("org.pyxis.crashy", "conn-crash")
             .await;
 
         let listed = SystemService::list_services(&bus).await.unwrap();
@@ -407,7 +407,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s["destination"] == "org.geckoOS.crashy")
+            .find(|s| s["destination"] == "org.pyxis.crashy")
             .expect("a registered service is listed");
         assert_eq!(entry["reachable"], true);
 
@@ -418,7 +418,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .all(|s| s["destination"] != "org.geckoOS.crashy"));
+            .all(|s| s["destination"] != "org.pyxis.crashy"));
         assert!(bus.list_services().await.unwrap().is_empty());
     }
 }

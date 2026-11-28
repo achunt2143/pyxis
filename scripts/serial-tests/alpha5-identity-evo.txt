@@ -50,13 +50,13 @@ export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0
 # Mirrors Nova's launch: root, dropping to the app user inside pyxis-wlctx, so
 # the window's app id is the security context's.
 asapp() { id=$1; shift; pyxis-wlctx --app-id "$id" --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 -- "$@"; }
-lw() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}'; }
+lw() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}'; }
 # Field $2 of the first window whose app_id is $1 (echo-cli prints one key a line).
 wf() { lw | awk -v app="$1" -v key="$2" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && index($0, "\"" key "\":") { sub(/^[^:]*: */, ""); sub(/,$/, ""); gsub(/^"|"$/, ""); print; exit } /}/ { on = 0 }'; }
 wid() { wf "$1" window_id; }
-setid() { echo-cli call org.geckoOS.evo SetAppIdentity --interface org.geckoOS.evo --args "$(cat "$1")"; }
-setanim() { echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args "$1" | grep -c '"mode"'; }
-idle() { i=0; while [ $i -lt 20 ]; do echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | grep -q '"active": 0' && return 0; sleep 0.5; i=$((i + 1)); done; return 1; }
+setid() { echo-cli call org.pyxis.evo SetAppIdentity --interface org.pyxis.evo --args "$(cat "$1")"; }
+setanim() { echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args "$1" | grep -c '"mode"'; }
+idle() { i=0; while [ $i -lt 20 ]; do echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | grep -q '"active": 0' && return 0; sleep 0.5; i=$((i + 1)); done; return 1; }
 
 echo "=== SetAppIdentity: names, accents, icons; a bad icon costs nothing else ==="
 #!must ICONS-PRESENT
@@ -67,13 +67,13 @@ N=$(base64 -w0 /usr/share/pyxis-test/notes.png); P=$(base64 -w0 /usr/share/pyxis
 #!must "icons": 2
 setid /tmp/ident-light.json
 #!must BAD-BODY-REFUSED
-echo-cli call org.geckoOS.evo SetAppIdentity --interface org.geckoOS.evo --args '{"dark":true}' 2>&1 | grep -qi 'apps must be' && echo BAD-BODY-REFUSED || echo BAD-BODY-ACCEPTED
+echo-cli call org.pyxis.evo SetAppIdentity --interface org.pyxis.evo --args '{"dark":true}' 2>&1 | grep -qi 'apps must be' && echo BAD-BODY-REFUSED || echo BAD-BODY-ACCEPTED
 #!must ANIM-FULL
 test "$(setanim '{"mode":"full","scale":1}')" -ge 1 && echo ANIM-FULL || echo ANIM-NOT-SET
 
 echo "=== a real app: its name, vela's template stripped ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 i=0; while [ $i -lt 40 ] && [ -z "$(wid notes)" ]; do sleep 1; i=$((i + 1)); done; sleep 8; idle; echo "notes window $(wid notes) after ${i}s"
 #!must TITLE-LABEL Notes
 echo "TITLE-LABEL $(wf notes title_label)"
@@ -117,17 +117,17 @@ test "$(wf busyprobe busy)" = false && echo BUSY-CLEARED || echo "STILL-BUSY=$(w
 #!shot identity-recovered
 echo shot
 #!must CLOSED-WHILE-BUSY
-rm -f /tmp/probe2.log; (asapp busyprobe pyxis-wlprobe window busyprobe 60 --no-pong > /tmp/probe2.log 2>&1 &); sleep 4; B=$(lw | grep -c '"busy": true'); P2=$(echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk '/"app_id": "busyprobe"/ { on = 1 } on && /"window_id":/ { gsub(/[",:]/, ""); id = $2 } END { print id }'); echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$P2}" | grep -q '"success": true' && echo "busy=$B CLOSED-WHILE-BUSY"
+rm -f /tmp/probe2.log; (asapp busyprobe pyxis-wlprobe window busyprobe 60 --no-pong > /tmp/probe2.log 2>&1 &); sleep 4; B=$(lw | grep -c '"busy": true'); P2=$(echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/"app_id": "busyprobe"/ { on = 1 } on && /"window_id":/ { gsub(/[",:]/, ""); id = $2 } END { print id }'); echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$P2}" | grep -q '"success": true' && echo "busy=$B CLOSED-WHILE-BUSY"
 
 echo "=== maximized: square ==="
 NID=$(wid notes); echo "notes $NID"
 #!must MAXIMIZED
-echo-cli call org.geckoOS.evo MaximizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -q '"success": true' && echo MAXIMIZED
+echo-cli call org.pyxis.evo MaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -q '"success": true' && echo MAXIMIZED
 sleep 2; idle
 #!shot identity-maximized
 echo shot
-echo-cli call org.geckoOS.evo UnmaximizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -c success; sleep 2; idle
-echo-cli call org.geckoOS.evo FocusWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -c success; sleep 1
+echo-cli call org.pyxis.evo UnmaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c success; sleep 2; idle
+echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c success; sleep 1
 #!shot identity-floating
 echo shot
 
@@ -145,5 +145,5 @@ L=$(wf notes title_label); echo "plain label: $L"; test "$L" = Notes && echo TIT
 #!shot identity-plain
 echo shot
 setid /tmp/ident-light.json | grep -c ok
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
 echo done

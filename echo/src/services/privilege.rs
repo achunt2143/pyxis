@@ -1,4 +1,4 @@
-//! Privileged access grants and audit logging (`org.geckoOS.privilege`).
+//! Privileged access grants and audit logging (`org.pyxis.privilege`).
 //!
 //! An app that holds `filesystem:system` may read the root filesystem, while
 //! writes stay refused until the user explicitly unlocks privilege via the
@@ -34,8 +34,8 @@ use crate::actions::{self, ActionRequest, Policy, FILESYSTEM_SYSTEM_WRITE};
 use crate::services::session::PasswordCheckFailure;
 use crate::IPCBus;
 
-pub const PRIVILEGE_SERVICE: &str = "org.geckoOS.privilege";
-pub const PRIVILEGE_IFACE: &str = "org.geckoOS.privilege";
+pub const PRIVILEGE_SERVICE: &str = "org.pyxis.privilege";
+pub const PRIVILEGE_IFACE: &str = "org.pyxis.privilege";
 pub const DEFAULT_GRANT_SECS: u64 = 300;
 pub const REQUEST_TTL_MS: u64 = 120_000;
 /// How long a held call waits for the user before failing `timeout`.

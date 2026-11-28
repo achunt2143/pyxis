@@ -903,7 +903,7 @@ A few calls need no capability: `system.getInfo`/`ping`/`listServices`,
 `settings.get`/`getAll` (every app reads its theme), and readings such as the
 battery level, the OS version and the root filesystem's free space
 (`deviceInfo.getStorageInfo`). A call the table does not list is refused
-whatever the app declares; `process.*` and the bus's own `org.geckoOS.Echo`
+whatever the app declares; `process.*` and the bus's own `org.pyxis.Echo`
 methods are left out on purpose. Two more tests in `nova.rs` keep the three
 copies of this vocabulary in step: the bridge's table, Nova's, and vroom's
 (`src/config.rs` and both schemas).

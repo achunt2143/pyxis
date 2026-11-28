@@ -32,7 +32,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const TIME_IFACE: &str = "org.geckoOS.time";
+pub const TIME_IFACE: &str = "org.pyxis.time";
 pub const SIGNAL_TIMEZONE_CHANGED: &str = "TimezoneChanged";
 
 /// The settings key holding a location the user set (lane S's schema).

@@ -45,7 +45,7 @@ use crate::services::nova::{GECKO_GID, GECKO_HOME, GECKO_UID};
 use crate::services::session::{current_session_user, SESSION_USER};
 use crate::IPCBus;
 
-pub const TERMINAL_IFACE: &str = "org.geckoOS.terminal";
+pub const TERMINAL_IFACE: &str = "org.pyxis.terminal";
 
 /// How often the ticker looks at every open session for a change `cwd` or
 /// foreground job that no output announced (`cd` in a quiet shell, a job that

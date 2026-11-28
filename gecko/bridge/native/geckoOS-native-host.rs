@@ -91,8 +91,8 @@ impl EchoMessage {
                 message_id: Uuid::new_v4().to_string(),
                 message_type: "HANDSHAKE".to_string(),
                 sender: None,
-                destination: "org.geckoOS.Echo".to_string(),
-                interface: "org.geckoOS.Echo".to_string(),
+                destination: "org.pyxis.Echo".to_string(),
+                interface: "org.pyxis.Echo".to_string(),
                 method: "HANDSHAKE".to_string(),
                 signature: "".to_string(),
                 reply_to: None,
@@ -247,7 +247,7 @@ async fn call_echo_service(
     method: String,
     params: Value,
 ) -> NativeResponse {
-    let destination = format!("org.geckoOS.{}", &service);
+    let destination = format!("org.pyxis.{}", &service);
     let method = method;
 
     let echo_msg = EchoMessage::method_call(destination.clone(), destination, method, params);

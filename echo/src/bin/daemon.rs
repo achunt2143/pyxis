@@ -97,7 +97,7 @@ async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Err
 
     // Handler for service registration
     bus.register_handler(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "RegisterService",
         handler(move |msg| {
             Box::pin({
@@ -148,7 +148,7 @@ async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Err
 
     // Handler for listing services
     bus.register_handler(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "ListServices",
         handler(move |msg| {
             Box::pin({
@@ -185,7 +185,7 @@ async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Err
 
     // Handler for getting service info
     bus.register_handler(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "GetServiceInfo",
         handler(move |msg| {
             Box::pin({
@@ -218,7 +218,7 @@ async fn register_internal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Err
     // NEW: Handler for emitting signals
     let bus_clone = bus.clone();
     bus.register_handler(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "EmitSignal",
         handler(move |msg| {
             Box::pin({
@@ -375,6 +375,26 @@ async fn handle_connection(
 
                 message.header.sender = Some(connection_id.clone());
 
+                // Old (`org.geckoOS.*`) names become new ones here, before any
+                // routing or tier check sees the frame.
+                for old in geckoOS_echo::legacy_names::rewrite_message(&mut message) {
+                    let peer = bus.connection_peer(&connection_id);
+                    bus.legacy_names().observe(
+                        &connection_id,
+                        peer.as_ref(),
+                        || {
+                            let p = peer.as_ref()?;
+                            if p.tier.is_privileged() {
+                                None
+                            } else {
+                                services::AppHost::global().app_id_for_pid(p.pid)
+                            }
+                            .or_else(|| (p.tier == geckoOS_echo::security::Tier::Shell).then(|| "bloom".to_string()))
+                        },
+                        &old,
+                    );
+                }
+
                 debug!(
                     "Received message from {}: type={:?}, dest={}",
                     connection_id, message.header.message_type, message.header.destination
@@ -418,7 +438,7 @@ async fn handle_connection(
                             if !refused_signal_logged {
                                 refused_signal_logged = true;
                                 warn!(
-                                    "SECURITY DENY: connection {} (peer {:?}) emitted signal {}.{}; only root may emit on org.geckoOS.* (further refusals on this connection not logged)",
+                                    "SECURITY DENY: connection {} (peer {:?}) emitted signal {}.{}; only root may emit on org.pyxis.* (further refusals on this connection not logged)",
                                     connection_id,
                                     bus.connection_peer(&connection_id),
                                     message.header.interface,
@@ -573,7 +593,7 @@ async fn handle_connection(
 
                     MessageType::Ping => {
                         // Respond with PONG
-                        let pong = Message::signal("org.geckoOS.Echo", "Pong", json!({}))?;
+                        let pong = Message::signal("org.pyxis.Echo", "Pong", json!({}))?;
                         let pong_data = serde_json::to_vec(&pong)?;
                         UnixSocketTransport::send_message(&mut stream, &pong_data).await?;
                         debug!("PONG sent");
@@ -760,7 +780,7 @@ async fn cleanup(bus: &Arc<IPCBus>) -> Result<(), Box<dyn Error>> {
     // Emit shutdown signal
     if let Err(e) = bus
         .emit_signal(
-            "org.geckoOS.Echo",
+            "org.pyxis.Echo",
             "Shutdown",
             serde_json::json!({ "reason": "daemon_shutdown" }),
         )
@@ -841,7 +861,7 @@ async fn register_filesystem_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     // app's calls carry (services/filesystem/scope.rs).
     for &method in METHODS {
         bus.router().register_handler(
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             method,
             handler(move |msg| {
                 Box::pin(async move {
@@ -1507,7 +1527,7 @@ async fn register_power_handlers(
 
     // shutdown
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "shutdown",
         handler(move |msg| {
             Box::pin(async move {
@@ -1524,7 +1544,7 @@ async fn register_power_handlers(
 
     // reboot
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "reboot",
         handler(move |msg| {
             Box::pin(async move {
@@ -1544,7 +1564,7 @@ async fn register_power_handlers(
     // freezes anything and the screen is locked when it wakes.
     let sleep_bus = bus.clone();
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "sleep",
         handler(move |msg| {
             let bus = sleep_bus.clone();
@@ -1574,7 +1594,7 @@ async fn register_power_handlers(
 
     // wake
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "wake",
         handler(move |msg| {
             Box::pin(async move {
@@ -1589,7 +1609,7 @@ async fn register_power_handlers(
 
     // getBatteryStatus
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "getBatteryStatus",
         handler(move |msg| {
             Box::pin(async move {
@@ -1604,7 +1624,7 @@ async fn register_power_handlers(
 
     // setScreenBrightness
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "setScreenBrightness",
         handler(move |msg| {
             Box::pin(async move {
@@ -1624,7 +1644,7 @@ async fn register_power_handlers(
 
     // getScreenBrightness
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "getScreenBrightness",
         handler(move |msg| {
             Box::pin(async move {
@@ -1639,7 +1659,7 @@ async fn register_power_handlers(
 
     // setScreenTimeout
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "setScreenTimeout",
         handler(move |msg| {
             Box::pin(async move {
@@ -1659,7 +1679,7 @@ async fn register_power_handlers(
 
     // getScreenTimeout
     bus.router().register_handler(
-        "org.geckoOS.power",
+        "org.pyxis.power",
         "getScreenTimeout",
         handler(move |msg| {
             Box::pin(async move {
@@ -1787,7 +1807,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     info!("Registering network service handlers");
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getStatus",
         handler(move |msg| {
             Box::pin(async move {
@@ -1801,7 +1821,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getType",
         handler(move |msg| {
             Box::pin(async move {
@@ -1815,7 +1835,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getInterfaces",
         handler(move |msg| {
             Box::pin(async move {
@@ -1829,7 +1849,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getIPAddress",
         handler(move |msg| {
             Box::pin(async move {
@@ -1844,7 +1864,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getGateway",
         handler(move |msg| {
             Box::pin(async move {
@@ -1858,7 +1878,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "getDNS",
         handler(move |msg| {
             Box::pin(async move {
@@ -1872,7 +1892,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "scanWifi",
         handler(move |msg| {
             Box::pin(async move {
@@ -1886,7 +1906,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "connectWifi",
         handler(move |msg| {
             Box::pin(async move {
@@ -1902,7 +1922,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "disconnectWifi",
         handler(move |msg| {
             Box::pin(async move {
@@ -1916,7 +1936,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "setInterfaceEnabled",
         handler(move |msg| {
             Box::pin(async move {
@@ -1937,7 +1957,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "setDNS",
         handler(move |msg| {
             Box::pin(async move {
@@ -1961,7 +1981,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.network",
+        "org.pyxis.network",
         "setHostname",
         handler(move |msg| {
             Box::pin(async move {
@@ -1984,7 +2004,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     info!("Registering deviceinfo service handlers");
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getOS",
         handler(move |msg| {
             Box::pin(async move {
@@ -1998,7 +2018,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getKernel",
         handler(move |msg| {
             Box::pin(async move {
@@ -2012,7 +2032,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getModel",
         handler(move |msg| {
             Box::pin(async move {
@@ -2026,7 +2046,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getManufacturer",
         handler(move |msg| {
             Box::pin(async move {
@@ -2040,7 +2060,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getSerial",
         handler(move |msg| {
             Box::pin(async move {
@@ -2054,7 +2074,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getHardware",
         handler(move |msg| {
             Box::pin(async move {
@@ -2068,7 +2088,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getUUID",
         handler(move |msg| {
             Box::pin(async move {
@@ -2082,7 +2102,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getHostname",
         handler(move |msg| {
             Box::pin(async move {
@@ -2096,7 +2116,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getMemoryInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2110,7 +2130,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getStorageInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2125,7 +2145,7 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     );
 
     bus.router().register_handler(
-        "org.geckoOS.deviceInfo",
+        "org.pyxis.deviceInfo",
         "getCPUInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2277,7 +2297,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     info!("Registering process service handlers");
 
     bus.router().register_handler(
-        "org.geckoOS.process",
+        "org.pyxis.process",
         "spawn",
         handler(move |msg| {
             Box::pin(async move {
@@ -2303,7 +2323,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.process",
+        "org.pyxis.process",
         "kill",
         handler(move |msg| {
             Box::pin(async move {
@@ -2319,7 +2339,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.process",
+        "org.pyxis.process",
         "killGroup",
         handler(move |msg| {
             Box::pin(async move {
@@ -2335,7 +2355,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.process",
+        "org.pyxis.process",
         "list",
         handler(move |msg| {
             Box::pin(async move {
@@ -2349,7 +2369,7 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     );
 
     bus.router().register_handler(
-        "org.geckoOS.process",
+        "org.pyxis.process",
         "getInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2369,12 +2389,12 @@ async fn register_process_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
 // ==================== SYSTEM SERVICE HANDLERS ====================
 //
-// `org.geckoOS.system` is the destination the compiled-in Gecko bridge has
+// `org.pyxis.system` is the destination the compiled-in Gecko bridge has
 // always pointed its two top-level methods at --
 // `window.geckoOS.getSystemInfo()` and `.listServices()`, see
 // gecko/patches/pyxis/toolkit/actors/PyxisBridgeChild.sys.mjs -- with
 // nothing registered here to answer them, so both failed with
-// "Service not registered: org.geckoOS.system" while every other namespace
+// "Service not registered: org.pyxis.system" while every other namespace
 // on that object worked. The method names below are spelled exactly as the
 // bridge sends them (camelCase, matching filesystem/power/deviceInfo rather
 // than nova's PascalCase); changing their case here silently breaks the
@@ -2383,7 +2403,7 @@ async fn register_system_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
     info!("Registering system service handlers");
 
     bus.router().register_handler(
-        "org.geckoOS.system",
+        "org.pyxis.system",
         "getInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2397,7 +2417,7 @@ async fn register_system_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
     );
 
     bus.router().register_handler(
-        "org.geckoOS.system",
+        "org.pyxis.system",
         "ping",
         handler(move |msg| {
             Box::pin(async move {
@@ -2415,7 +2435,7 @@ async fn register_system_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
     // the bus the way register_internal_handlers' ListServices does.
     let bus_for_list = bus.clone();
     bus.router().register_handler(
-        "org.geckoOS.system",
+        "org.pyxis.system",
         "listServices",
         handler(move |msg| {
             let bus = bus_for_list.clone();
@@ -2438,7 +2458,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     info!("Registering appHost service handlers");
 
     // Wire the bus into the global AppHost so lifecycle transitions can
-    // emit signals on the `org.geckoOS.appHost` interface.
+    // emit signals on the `org.pyxis.appHost` interface.
     services::AppHost::global().set_bus(bus.clone());
     // Start the SIGCHLD reaper so process exits map to AppStopped/AppCrashed
     // signals automatically. Idempotent.
@@ -2446,7 +2466,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // LaunchApp(appId, params?) -> AppSession
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "LaunchApp",
         handler(move |msg| {
             Box::pin(async move {
@@ -2463,7 +2483,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // CloseApp(sessionId) -> AppSession
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "CloseApp",
         handler(move |msg| {
             Box::pin(async move {
@@ -2483,7 +2503,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // KillApp(sessionId) -> AppSession
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "KillApp",
         handler(move |msg| {
             Box::pin(async move {
@@ -2503,7 +2523,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // RestartApp(sessionId) -> AppSession
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "RestartApp",
         handler(move |msg| {
             Box::pin(async move {
@@ -2523,7 +2543,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // ListApps() -> { apps: [...] }
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "ListApps",
         handler(move |msg| {
             Box::pin(async move {
@@ -2538,7 +2558,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // ListRunningApps() -> { sessions: [...] }
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "ListRunningApps",
         handler(move |msg| {
             Box::pin(async move {
@@ -2553,7 +2573,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // GetAppState(sessionId) -> { sessionId, state }
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "GetAppState",
         handler(move |msg| {
             Box::pin(async move {
@@ -2578,7 +2598,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     // synthesises one for foreign-process windows) and emits an
     // `AppSurfaceMapped` signal so the shell can wire its UI slot.
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "BindSurface",
         handler(move |msg| {
             Box::pin(async move {
@@ -2604,7 +2624,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
 
     // UnbindSurface(surfaceId) -> AppSession | { surfaceId, unbound: false }
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "UnbindSurface",
         handler(move |msg| {
             Box::pin(async move {
@@ -2629,7 +2649,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     // compositor surface. Useful for the dock to render "phantom" icons
     // for orphan surfaces.
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "ListSurfaceSessions",
         handler(move |msg| {
             Box::pin(async move {
@@ -2648,7 +2668,7 @@ async fn register_apphost_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
     // signal bus + connection broadcasting); this method exists so shells can
     // explicitly express intent and discover the canonical interface name.
     bus.router().register_handler(
-        "org.geckoOS.appHost",
+        "org.pyxis.appHost",
         "SubscribeAppLifecycle",
         handler(move |msg| {
             Box::pin(async move {
@@ -2688,7 +2708,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // Launch(appId, params?, windowId?) -> { sessionId, appId, raised, windowId? }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Launch",
         handler(move |msg| {
             Box::pin(async move {
@@ -2714,7 +2734,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // Close(appId) -> { appId, sessionId }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Close",
         handler(move |msg| {
             Box::pin(async move {
@@ -2731,7 +2751,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
     // Focus(appId, windowId?) -> { appId, sessionId, windowId } — restore + raise +
     // focus an already-running app's real compositor window.
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Focus",
         handler(move |msg| {
             Box::pin(async move {
@@ -2756,7 +2776,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
     // BrowserApp (which real sites' X-Frame-Options/CSP block). See
     // Nova::open_external_browser's doc comment for the full rationale.
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "OpenExternalBrowser",
         handler(move |msg| {
             Box::pin(async move {
@@ -2772,7 +2792,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // List() -> { apps: [...] }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "List",
         handler(move |msg| {
             Box::pin(async move {
@@ -2787,7 +2807,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // GetInfo(appId) -> manifest projection
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "GetInfo",
         handler(move |msg| {
             Box::pin(async move {
@@ -2803,7 +2823,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // GetAppIcon(id | appId) -> { id, dataUrl, mimeType }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "GetAppIcon",
         handler(move |msg| {
             Box::pin(async move {
@@ -2824,7 +2844,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // GetPermissions(appId?) -> { id, declared, revoked, effective } | { apps: [...] }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "GetPermissions",
         handler(move |msg| {
             Box::pin(async move {
@@ -2844,7 +2864,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // SetPermission(appId, permission, granted) -> { id, declared, revoked, effective }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "SetPermission",
         handler(move |msg| {
             Box::pin(async move {
@@ -2876,7 +2896,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // Install(packagePath) -> { appId, version }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Install",
         handler(move |msg| {
             Box::pin(async move {
@@ -2897,7 +2917,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
     // Uninstall(appId) -> { appId, removed }. The app's data and profile
     // always go with it (`purgeData`, which chose that, is gone).
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Uninstall",
         handler(move |msg| {
             Box::pin(async move {
@@ -2924,7 +2944,7 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 
     // Reload() -> { count }
     bus.router().register_handler(
-        "org.geckoOS.nova",
+        "org.pyxis.nova",
         "Reload",
         handler(move |msg| {
             Box::pin(async move {
@@ -2957,7 +2977,7 @@ async fn register_installer_handlers(
 
     // ListAvailable(dir?) -> { packages: [...], count }
     bus.router().register_handler(
-        "org.geckoOS.installer",
+        "org.pyxis.installer",
         "ListAvailable",
         handler(move |msg| {
             Box::pin(async move {
@@ -2973,7 +2993,7 @@ async fn register_installer_handlers(
 
     // Inspect(packagePath) -> package metadata (no install)
     bus.router().register_handler(
-        "org.geckoOS.installer",
+        "org.pyxis.installer",
         "Inspect",
         handler(move |msg| {
             Box::pin(async move {
@@ -2993,7 +3013,7 @@ async fn register_installer_handlers(
 
     // Install(packagePath, force?) -> { package, version, launchable, ... }
     bus.router().register_handler(
-        "org.geckoOS.installer",
+        "org.pyxis.installer",
         "Install",
         handler(move |msg| {
             Box::pin(async move {
@@ -3022,7 +3042,7 @@ async fn register_installer_handlers(
 
     // Remove(package, purge?) -> { package, registeredApps }
     bus.router().register_handler(
-        "org.geckoOS.installer",
+        "org.pyxis.installer",
         "Remove",
         handler(move |msg| {
             Box::pin(async move {
@@ -3051,7 +3071,7 @@ async fn register_installer_handlers(
 
     // ListInstalled() -> { packages: [...], count }
     bus.router().register_handler(
-        "org.geckoOS.installer",
+        "org.pyxis.installer",
         "ListInstalled",
         handler(move |msg| {
             Box::pin(async move {
@@ -3076,7 +3096,7 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
 
     // Open(cols?, rows?, cwd?) -> { terminalId }
     bus.router().register_handler(
-        "org.geckoOS.terminal",
+        "org.pyxis.terminal",
         "Open",
         handler(move |msg| {
             Box::pin(async move {
@@ -3094,7 +3114,7 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
 
     // Write(terminalId, data) -> { success }
     bus.router().register_handler(
-        "org.geckoOS.terminal",
+        "org.pyxis.terminal",
         "Write",
         handler(move |msg| {
             Box::pin(async move {
@@ -3115,7 +3135,7 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
 
     // Resize(terminalId, cols, rows) -> { success }
     bus.router().register_handler(
-        "org.geckoOS.terminal",
+        "org.pyxis.terminal",
         "Resize",
         handler(move |msg| {
             Box::pin(async move {
@@ -3137,7 +3157,7 @@ async fn register_terminal_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
 
     // Close(terminalId) -> { success }
     bus.router().register_handler(
-        "org.geckoOS.terminal",
+        "org.pyxis.terminal",
         "Close",
         handler(move |msg| {
             Box::pin(async move {
@@ -3180,20 +3200,20 @@ mod hold_tests {
     #[test]
     fn root_never_holds() {
         let b = json!({"path": "/tmp/x.ipk"});
-        assert_eq!(hold_decision(Tier::Root, None, "org.geckoOS.installer", "Install", &b), Hold::None);
+        assert_eq!(hold_decision(Tier::Root, None, "org.pyxis.installer", "Install", &b), Hold::None);
     }
 
     #[test]
     fn shell_holds_as_bloom_and_app_as_its_id() {
         let b = json!({"path": "/tmp/x.ipk"});
-        match hold_decision(Tier::Shell, None, "org.geckoOS.installer", "Install", &b) {
+        match hold_decision(Tier::Shell, None, "org.pyxis.installer", "Install", &b) {
             Hold::Ask(id, req) => {
                 assert_eq!(id, "bloom");
                 assert_eq!(req.action, "package.install");
             }
             other => panic!("{other:?}"),
         }
-        match hold_decision(Tier::App, Some("settings"), "org.geckoOS.installer", "Install", &b) {
+        match hold_decision(Tier::App, Some("settings"), "org.pyxis.installer", "Install", &b) {
             Hold::Ask(id, _) => assert_eq!(id, "settings"),
             other => panic!("{other:?}"),
         }
@@ -3202,7 +3222,7 @@ mod hold_tests {
     #[test]
     fn unresolved_app_is_refused_and_plain_calls_pass() {
         let b = json!({"path": "/tmp/x.ipk"});
-        assert_eq!(hold_decision(Tier::App, None, "org.geckoOS.installer", "Install", &b), Hold::Refuse);
-        assert_eq!(hold_decision(Tier::Shell, None, "org.geckoOS.audio", "setVolume", &json!({})), Hold::None);
+        assert_eq!(hold_decision(Tier::App, None, "org.pyxis.installer", "Install", &b), Hold::Refuse);
+        assert_eq!(hold_decision(Tier::Shell, None, "org.pyxis.audio", "setVolume", &json!({})), Hold::None);
     }
 }

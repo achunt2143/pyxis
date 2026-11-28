@@ -42,7 +42,7 @@ registry the architecture explicitly forbids. Instead:
 ## 2. `pyxis-appctl` — thin Echo client (`echo/src/bin/appctl.rs`)
 
 The device-side CLI the generated maintainer scripts call. Maps directly
-onto the existing `org.geckoOS.nova` interface:
+onto the existing `org.pyxis.nova` interface:
 
 | command | Nova method |
 |---|---|
@@ -145,7 +145,7 @@ root-owned system directory.
 Added 2026-07-25, completing the "install a package on device" story that
 Phase 3 otherwise only supported from a developer host via `pyxis install`.
 
-**Service** (`echo/src/services/installer.rs`, `org.geckoOS.installer`) owns
+**Service** (`echo/src/services/installer.rs`, `org.pyxis.installer`) owns
 the package layer — and only that layer:
 
 | method | behaviour |

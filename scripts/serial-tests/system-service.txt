@@ -1,4 +1,4 @@
-# org.geckoOS.system — the service behind the bridge's getSystemInfo()/
+# org.pyxis.system — the service behind the bridge's getSystemInfo()/
 # listServices(), added 2026-09-20.
 #
 #   scripts/serial-test.py --script scripts/serial-tests/system-service.txt
@@ -11,23 +11,23 @@
 
 # ---------- the service is on the bus at all ----------
 #!must "pong": true
-echo-cli call org.geckoOS.system ping --interface org.geckoOS.system --args '{}'
+echo-cli call org.pyxis.system ping --interface org.pyxis.system --args '{}'
 #!must "uptime"
 #!must "kernel"
 #!must "load"
 #!must-not Error
-echo-cli call org.geckoOS.system getInfo --interface org.geckoOS.system --args '{}'
+echo-cli call org.pyxis.system getInfo --interface org.pyxis.system --args '{}'
 
 # `unavailable` is present only when a sub-fact failed, so an empty grep here
 # is the good outcome — and any hit names what could not be read.
 #!must-not unavailable
-echo-cli call org.geckoOS.system getInfo --interface org.geckoOS.system --args '{}' | grep -A6 unavailable
+echo-cli call org.pyxis.system getInfo --interface org.pyxis.system --args '{}' | grep -A6 unavailable
 
 # ---------- listServices sees in-process services, which the old one did not ----------
-# org.geckoOS.Echo's ListServices reads ServiceRegistry alone and answers
+# org.pyxis.Echo's ListServices reads ServiceRegistry alone and answers
 # "(no services registered)" on a booted device. Both are run here so the
 # difference is on the record rather than asserted.
-echo-cli call org.geckoOS.Echo ListServices --interface Bus --args '{}' | head -12
+echo-cli call org.pyxis.Echo ListServices --interface Bus --args '{}' | head -12
 # The whole reason this service exists: the old handler sees only what
 # registered over the wire, and answers in single digits; this one sees the
 # router too. Phrased as a word because assertions are substring matches,
@@ -39,19 +39,19 @@ echo-cli call org.geckoOS.Echo ListServices --interface Bus --args '{}' | head -
 # and the stripper drops head lines of 8+ characters that match. This assertion
 # therefore failed on every passing run. See serial-test.py's docstring.
 #!must MANY
-test $(echo-cli call org.geckoOS.system listServices --interface org.geckoOS.system --args '{}' | grep -c '"destination"') -gt 8 && echo MANY || echo FEW
-#!must org.geckoOS.nova
-#!must org.geckoOS.filesystem
-#!must org.geckoOS.installer
-#!must org.geckoOS.system
-#!must org.geckoOS.evo
-echo-cli call org.geckoOS.system listServices --interface org.geckoOS.system --args '{}' | grep -o '"destination": "[^"]*"' | sort
+test $(echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -c '"destination"') -gt 8 && echo MANY || echo FEW
+#!must org.pyxis.nova
+#!must org.pyxis.filesystem
+#!must org.pyxis.installer
+#!must org.pyxis.system
+#!must org.pyxis.evo
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -o '"destination": "[^"]*"' | sort
 # Both kinds must be represented: builtin (router handlers) and external
 # (socket clients like Evo). Only one would mean a source was missed.
 #!must builtin
 #!must external
-echo-cli call org.geckoOS.system listServices --interface org.geckoOS.system --args '{}' | grep -o '"kind": "[^"]*"' | sort | uniq -c
-echo-cli call org.geckoOS.system listServices --interface org.geckoOS.system --args '{}' | grep -c '"reachable": true'
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -o '"kind": "[^"]*"' | sort | uniq -c
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -c '"reachable": true'
 
 # ---------- the repointed CLI subcommands ----------
 #!must Total:
@@ -64,11 +64,11 @@ echo-cli ping 2>&1 | tail -4
 # ---------- the actual acceptance test: a third-party app calling it ----------
 # hello-pyxis probes the bridge on load and writes the result to a file.
 # Before this service existed the probe recorded
-#   getSystemInfo=FAILED Error: Method failed: Service not registered: org.geckoOS.system
+#   getSystemInfo=FAILED Error: Method failed: Service not registered: org.pyxis.system
 rm -f /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt
-echo-cli call org.geckoOS.installer Install --interface org.geckoOS.installer --args '{"packagePath":"/var/lib/pyxis/incoming/com.pyxis.hello_0.2.0_all.ipk"}' | grep -E 'registeredApps|launchable'
+echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args '{"packagePath":"/var/lib/pyxis/incoming/com.pyxis.hello_0.2.0_all.ipk"}' | grep -E 'registeredApps|launchable'
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep sessionId
 sleep 15
 # The page writes its proof once every probe has answered, which a
 # freshly built image on a loaded host can take longer than 15 s to do:
@@ -76,7 +76,7 @@ sleep 15
 for i in $(seq 1 45); do ls /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt > /dev/null 2>&1 && break; sleep 1; done; echo "proof waited ${i}s more"
 # The acceptance check: a THIRD-PARTY app calling the new service through
 # the bridge. This line read "getSystemInfo=FAILED ... Service not
-# registered: org.geckoOS.system" before the service existed.
+# registered: org.pyxis.system" before the service existed.
 # The page writes ONE FILE PER LAUNCH, in its own storage since filesystem
 # calls were confined (2026-10-06): /var/lib/pyxis/data/com.pyxis.hello/proof-<ms>.txt,
 # not a fixed name (see hello-pyxis/public/index.html: appendFile wrote nothing at
@@ -92,5 +92,5 @@ cat /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt 2>&1
 ls /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt 2>/dev/null | wc -l
 
 # ---------- clean up so the image is left as it was ----------
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep appId
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' | grep registeredApps
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep appId
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' | grep registeredApps

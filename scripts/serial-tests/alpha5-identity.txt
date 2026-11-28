@@ -40,13 +40,13 @@
 #   -cards        the overview: waterdrop cards, accent title strips
 #   -rail         the launch bar as a left rail, windows kept off it
 
-evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "$a"; }
+evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "$a"; }
 ostate() { evo GetOverlayState | tr -d ' \n'; }
 orects() { ostate | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
 wa() { local w t b; w=$(ostate | grep -o '"workArea":{[^}]*}'); t=$(echo "$w" | grep -o '"top":[0-9]*' | cut -d: -f2); b=$(echo "$w" | grep -o '"bottom":[0-9]*' | cut -d: -f2); echo "${t:-0} ${b:-0}"; }
 fullscreen_rects() { orects | grep -c '^0 0 1280 800$'; }
 geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
-sset() { echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
+sset() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
 
 echo "=== the shell's edges: a 36 px strip and a 64 px launch bar ==="
 sleep 20
@@ -81,11 +81,11 @@ sset pyxis.wallpaper.pinnedTime 1050 > /dev/null; sset pyxis.wallpaper.motion '"
 echo "=== two floating windows, named in their title bars ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 15
 # Launch's reply can come back empty while Files is still starting, though
 # Notes starts: judge by its window instead.
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must NOTES-UP
 test -n "$(geom notes)" && echo NOTES-UP || echo NOTES-NOT-UP
@@ -103,7 +103,7 @@ evo ListWindows | grep -o '"title_label": "Notes[^"]*"' | head -1
 #!must "title_label": "File Manager
 evo ListWindows | grep -o '"title_label": "File Manager[^"]*"' | head -1
 #!must "success": true
-echo-cli call org.geckoOS.notification show --interface org.geckoOS.notification --args '{"title":"Standup in 10 min","body":"Launch bar offsets for bridge-deny","timeout":0}' | grep success
+echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args '{"title":"Standup in 10 min","body":"Launch bar offsets for bridge-deny","timeout":0}' | grep success
 sleep 3
 echo "region: $(orects | tr '\n' ';')"
 # The toast stack rises from the bar's right end: 340 wide, its right edge

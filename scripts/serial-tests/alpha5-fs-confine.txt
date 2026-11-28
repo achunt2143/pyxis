@@ -44,9 +44,9 @@
 HELLO_DATA=/var/lib/pyxis/data/com.pyxis.hello
 fsproof() { cat $HELLO_DATA/proof-*.txt 2>/dev/null; }
 app_uid() { sed -n "s/.*\"$1\": *\([0-9]*\).*/\1/p" /var/lib/pyxis/uids.json; }
-fscall() { echo-cli call org.geckoOS.filesystem "$1" --interface org.geckoOS.filesystem --args "$2" 2>&1; }
+fscall() { echo-cli call org.pyxis.filesystem "$1" --interface org.pyxis.filesystem --args "$2" 2>&1; }
 # x y width height window_id of an app's window (alpha5-resize.txt's helper).
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 
 echo "=== echo: each scope's root, and the user's permissions ==="
 #!must "~/.config"
@@ -89,9 +89,9 @@ n=$(for t in /proc/$P/task/*; do awk '/^Uid:/ { print $2 $3 $4 $5 }' "$t/status"
 
 echo "=== hello-pyxis, and the links its probes aim through ==="
 PKG=$(ls /var/lib/pyxis/incoming/com.pyxis.hello_*.ipk 2>/dev/null | head -1); echo "PKG=$PKG"
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo removed-if-present
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo removed-if-present
 #!must registeredApps
-echo-cli call org.geckoOS.installer Install --interface org.geckoOS.installer --args "{\"packagePath\":\"$PKG\"}" | grep -E 'registeredApps|Error'
+echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args "{\"packagePath\":\"$PKG\"}" | grep -E 'registeredApps|Error'
 rm -rf /var/lib/pyxis/profiles/com.pyxis.hello/startupCache /tmp/pyxis-fs-escape-*; echo cleared
 # The app's directory as echo makes it, with the links planted inside: two
 # absolute (a world-readable file, a world-writable directory) and one
@@ -101,7 +101,7 @@ mkdir -p $HELLO_DATA && chown 1001:1001 $HELLO_DATA && chmod 700 $HELLO_DATA && 
 #!must canary-set
 echo canary > /tmp/pyxis-fs-canary && chmod 644 /tmp/pyxis-fs-canary && echo canary-set
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
 # The page writes its proof once every probe has answered, which takes
 # longer than a fixed sleep on a loaded host: wait for it (a minute at most),
 # and a second more so the write has finished.
@@ -154,41 +154,41 @@ ls /tmp
 
 echo "=== the privileged filesystem capabilities go to the apps that declare them ==="
 #!must "filesystem:user"
-echo-cli call org.geckoOS.nova GetInfo --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -o '"filesystem:user"'
+echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"filesystem:user"'
 #!must "filesystem:system"
-echo-cli call org.geckoOS.nova GetInfo --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -o '"filesystem:system"'
+echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"files"}' | grep -o '"filesystem:system"'
 #!must "filesystem:apps"
-echo-cli call org.geckoOS.nova GetInfo --interface org.geckoOS.nova --args '{"appId":"bloom"}' | grep -o '"filesystem:apps"'
+echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"bloom"}' | grep -o '"filesystem:apps"'
 #!must-not nova:
 grep -a "withheld\|unknown permission\|skipping invalid" /var/log/echo.log | head -5
 
 echo "=== the Files app lists the home ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'success|Error'
-R0=$(grep -ac 'Routing message to org.geckoOS.filesystem (readDirectory)' /var/log/echo.log); echo "readDirectory calls so far: $R0"
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'success|Error'
+R0=$(grep -ac 'Routing message to org.pyxis.filesystem (readDirectory)' /var/log/echo.log); echo "readDirectory calls so far: $R0"
 rm -rf /var/lib/pyxis/profiles/files/startupCache; echo cleared
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must FILES-LISTED
-[ "$(grep -ac 'Routing message to org.geckoOS.filesystem (readDirectory)' /var/log/echo.log)" -gt "$R0" ] && echo FILES-LISTED || echo NOT-LISTED
+[ "$(grep -ac 'Routing message to org.pyxis.filesystem (readDirectory)' /var/log/echo.log)" -gt "$R0" ] && echo FILES-LISTED || echo NOT-LISTED
 #!shot fs-files-home
 # The File System place lists /, read-only: Files' system scope. The window
 # opens maximized on some images and not on others, so aim from its frame.
-R1=$(grep -ac 'Routing message to org.geckoOS.filesystem (readDirectory)' /var/log/echo.log); echo "readDirectory calls so far: $R1"
+R1=$(grep -ac 'Routing message to org.pyxis.filesystem (readDirectory)' /var/log/echo.log); echo "readDirectory calls so far: $R1"
 read FX FY FW FH FID <<< "$(geom files)"; FSX=$((FX + 112)); FSY=$((FY + 618)); echo "files at $FX,$FY ${FW}x$FH; File System at $FSX,$FSY"
 #!pointer click $FSX $FSY
 sleep 4
 #!shot fs-files-system
 #!must SYSTEM-LISTED
-[ "$(grep -ac 'Routing message to org.geckoOS.filesystem (readDirectory)' /var/log/echo.log)" -gt "$R1" ] && echo SYSTEM-LISTED || echo NOT-LISTED
+[ "$(grep -ac 'Routing message to org.pyxis.filesystem (readDirectory)' /var/log/echo.log)" -gt "$R1" ] && echo SYSTEM-LISTED || echo NOT-LISTED
 #!must-not capability denied: app 'files'
 grep -a "capability denied: app 'files'" /var/log/echo.log | head -3
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 
 echo "=== the Notes app saves into its own storage, as the user ==="
 rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4 /var/lib/pyxis/data/notes/notes.json; echo fresh
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 18
 # "+ Note" sits 75 px in from the window's right edge, below the header.
 read NX NY NW NH NID <<< "$(geom notes)"; NBX=$((NX + NW - 75)); NBY=$((NY + 71)); echo "notes at $NX,$NY ${NW}x$NH; + Note at $NBX,$NBY"
@@ -203,14 +203,14 @@ grep -q '"notes": \[' /var/lib/pyxis/data/notes/notes.json 2>/dev/null && grep -
 NU=$(app_uid notes); [ -n "$NU" ] && [ "$NU" -ge 10000 ] && [ "$(stat -c '%u %g' /var/lib/pyxis/data/notes/notes.json)" = "$NU $NU" ] && echo NOTES-OWNED-BY-ITS-UID || echo "NOTES-WRONG-OWNER uid=$NU $(stat -c '%u %g' /var/lib/pyxis/data/notes/notes.json)"
 #!must-not capability denied: app 'notes'
 grep -a "capability denied: app 'notes'" /var/log/echo.log | head -3
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== Bloom's desktop search reads the Notes app's documents (filesystem:apps) ==="
 # A note in the Notes app's own storage, as Notes would have saved it.
 #!must seeded
 mkdir -p /var/lib/pyxis/data/notes && printf '{"notes":[{"id":"zebra1","title":"Zebra crossing plan","body":"seeded by alpha5-fs-confine","category":"General","updatedAt":1}]}' > /var/lib/pyxis/data/notes/notes.json && chown -R 1001:1001 /var/lib/pyxis/data/notes && chmod 700 /var/lib/pyxis/data/notes && echo seeded
-F0=$(grep -ac 'Routing message to org.geckoOS.filesystem (readFile)' /var/log/echo.log); echo "readFile calls so far: $F0"
+F0=$(grep -ac 'Routing message to org.pyxis.filesystem (readFile)' /var/log/echo.log); echo "readFile calls so far: $F0"
 # The search field at the left of the top bar; opening it loads the
 # documents, and typing filters them.
 #!pointer click 180 21
@@ -221,7 +221,7 @@ sleep 3
 # Each app's documents were read in that app's own storage: reading
 # Contacts' (there are none) made its directory.
 #!must SEARCH-READ
-[ "$(grep -ac 'Routing message to org.geckoOS.filesystem (readFile)' /var/log/echo.log)" -ge $((F0 + 3)) ] && [ -d /var/lib/pyxis/data/contacts ] && echo SEARCH-READ || echo NO-SEARCH-READ
+[ "$(grep -ac 'Routing message to org.pyxis.filesystem (readFile)' /var/log/echo.log)" -ge $((F0 + 3)) ] && [ -d /var/lib/pyxis/data/contacts ] && echo SEARCH-READ || echo NO-SEARCH-READ
 # Not counted: the five calls and signals a vela from before the latest bridge
 # patch refuses Bloom (SetWorkArea, SetOverlayFocus, GetOverlayState,
 # OverlayFocusChanged, SwitcherChanged, ShortcutTriggered). alpha5-shell-layering reports that
@@ -235,12 +235,12 @@ echo "=== removing an .ipk, while it runs, deletes its data and profile ==="
 # Running, so Remove has to stop it first: a vela still shutting down
 # writes its profile on the way out, which Remove must wait for.
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}' | grep -E 'sessionId|Error'
 sleep 12
 #!must PROFILE-THERE
 [ -d /var/lib/pyxis/profiles/com.pyxis.hello ] && echo PROFILE-THERE || echo NO-PROFILE
 #!must "dataRemoved":["com.pyxis.hello"]
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}' | tr -d ' \n' | grep -o '"dataRemoved":\[[^]]*\]'
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' | tr -d ' \n' | grep -o '"dataRemoved":\[[^]]*\]'
 #!must-not --pyxis-app com.pyxis.hello
 pgrep -af -- '--pyxis-app com.pyxis.hello'
 # Look again later, in case something wrote them back.
@@ -252,16 +252,16 @@ rm -f /tmp/pyxis-fs-canary; echo cleaned
 echo "=== uninstalling a tarball app, while it runs, deletes its data and profile ==="
 UT=/var/lib/pyxis/incoming/pyxis-usertest; rm -rf $UT $UT.tar; mkdir -p $UT/webroot && echo '<!doctype html><title>usertest</title><p>usertest</p>' > $UT/webroot/index.html && printf '{"id":"com.pyxis.usertest","name":"User Test","version":"0.1.0","entry":"index.html","permissions":["filesystem:read","filesystem:write"]}' > $UT/manifest.webapp && tar -cf $UT.tar -C $UT . && echo built
 #!must "appId": "com.pyxis.usertest"
-echo-cli call org.geckoOS.nova Install --interface org.geckoOS.nova --args "{\"packagePath\":\"$UT.tar\"}" | grep -E '"appId"|Error'
+echo-cli call org.pyxis.nova Install --interface org.pyxis.nova --args "{\"packagePath\":\"$UT.tar\"}" | grep -E '"appId"|Error'
 #!must "success": true
 fscall writeFile '{"path":"~/kept.txt","content":"kept","scope":"app:com.pyxis.usertest"}' | grep -o '"success": true'
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.usertest"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.usertest"}' | grep -E 'sessionId|Error'
 sleep 12
 #!must BOTH-THERE
 [ -f /var/lib/pyxis/data/com.pyxis.usertest/kept.txt ] && [ -d /var/lib/pyxis/profiles/com.pyxis.usertest ] && echo BOTH-THERE || ls -la /var/lib/pyxis/data /var/lib/pyxis/profiles
 #!must "removed":["data","profile"]
-echo-cli call org.geckoOS.nova Uninstall --interface org.geckoOS.nova --args '{"appId":"com.pyxis.usertest"}' | tr -d ' \n' | grep -o '"removed":\[[^]]*\]'
+echo-cli call org.pyxis.nova Uninstall --interface org.pyxis.nova --args '{"appId":"com.pyxis.usertest"}' | tr -d ' \n' | grep -o '"removed":\[[^]]*\]'
 #!must-not --pyxis-app com.pyxis.usertest
 pgrep -af -- '--pyxis-app com.pyxis.usertest'
 sleep 5

@@ -26,7 +26,7 @@ It encodes the gotchas that each cost real time to find:
     split (`echo PYX''BEGIN`) so the echoed line cannot match.
   * `echo-cli` needs XDG_RUNTIME_DIR=/run/user/1000 (else it looks in /tmp and
     reports "Failed to connect" while the daemon is fine) and the FULL
-    destination name (`org.geckoOS.nova`, not `nova`, which returns the very
+    destination name (`org.pyxis.nova`, not `nova`, which returns the very
     misleading "Service not registered").
 
 By default the guest runs on a qcow2 overlay, so the pristine image is never

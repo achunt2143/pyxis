@@ -45,18 +45,18 @@
 # 10.8 s), slow enough for the guest's shell and the screenshot to land inside.
 
 # "started-open completed-open started-close completed-close active mode"
-st() { echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"(open|close)":/ { gsub(/[",:]/, ""); v[sec $1] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } /"mode"/ { gsub(/[",:]/, ""); m = $2 } END { print v["sopen"] + 0, v["copen"] + 0, v["sclose"] + 0, v["cclose"] + 0, a + 0, m }'; }
+st() { echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"(open|close)":/ { gsub(/[",:]/, ""); v[sec $1] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } /"mode"/ { gsub(/[",:]/, ""); m = $2 } END { print v["sopen"] + 0, v["copen"] + 0, v["sclose"] + 0, v["cclose"] + 0, a + 0, m }'; }
 # "window_id" of the first window whose app_id is $1.
-wid() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+wid() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
 # "started completed" of the geometry kind, then the shared active count.
-gst() { echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"geometry":/ { gsub(/[",:]/, ""); v[sec] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } END { print v["s"] + 0, v["c"] + 0, a + 0 }'; }
+gst() { echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"geometry":/ { gsub(/[",:]/, ""); v[sec] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } END { print v["s"] + 0, v["c"] + 0, a + 0 }'; }
 # "x y w h id" of the first window whose app_id is $1.
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 # The edges Bloom reserved, "top bottom".
-wa() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
-winact() { echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
-setanim() { echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args "$1" | grep -c '"mode"'; }
-setwa() { echo-cli call org.geckoOS.evo SetWorkArea --interface org.geckoOS.evo --args "{\"top\":$1,\"bottom\":$2}" | grep -c success; }
+wa() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
+winact() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
+setanim() { echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args "$1" | grep -c '"mode"'; }
+setwa() { echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args "{\"top\":$1,\"bottom\":$2}" | grep -c success; }
 # Wait until the geometry kind is active (the transition has begun).
 wait_geo() { i=0; while [ $i -lt $1 ]; do read _ _ A <<< "$(gst)"; [ "$A" != 0 ] && return 0; sleep 0.5; i=$((i + 1)); done; return 1; }
 # Wait (up to $1 half-seconds) until animations are active.
@@ -67,16 +67,16 @@ wait_idle() { i=0; while [ $i -lt $1 ]; do read _ _ _ _ A _ <<< "$(st)"; [ "$A" 
 # This run is over an hour with no real input: Evo's idle lock (Bloom's
 # pyxis.lock.after, 10 min by default) would lock it part way, and a locked
 # screen draws only the lock page, so every later frame count stays still.
-echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args '{"key":"pyxis.lock.after","value":null}' | grep -c success
-echo-cli call org.geckoOS.evo SetIdleLock --interface org.geckoOS.evo --args '{"seconds":0}' | grep -c '"ok"'
+echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args '{"key":"pyxis.lock.after","value":null}' | grep -c success
+echo-cli call org.pyxis.evo SetIdleLock --interface org.pyxis.evo --args '{"seconds":0}' | grep -c '"ok"'
 
 echo "=== settings: the IPC contract ==="
 #!must SETTINGS-OK
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"full","scale":1}' | grep -q '"mode": "full"' && echo SETTINGS-OK || echo SETTINGS-FAILED
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"full","scale":1}' | grep -q '"mode": "full"' && echo SETTINGS-OK || echo SETTINGS-FAILED
 #!must BAD-MODE-REFUSED
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"wobbly"}' 2>&1 | grep -qi 'mode must be' && echo BAD-MODE-REFUSED || echo BAD-MODE-ACCEPTED
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"wobbly"}' 2>&1 | grep -qi 'mode must be' && echo BAD-MODE-REFUSED || echo BAD-MODE-ACCEPTED
 #!must STATE-SHAPE-OK
-echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | grep -E '"(mode|scale|active|started|completed|open|close|minimize|restore|geometry)"' | wc -l | awk '{ print ($1 >= 14) ? "STATE-SHAPE-OK" : "STATE-SHAPE-BAD " $1 }'
+echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | grep -E '"(mode|scale|active|started|completed|open|close|minimize|restore|geometry)"' | wc -l | awk '{ print ($1 >= 14) ? "STATE-SHAPE-OK" : "STATE-SHAPE-BAD " $1 }'
 read SO0 CO0 SC0 CC0 A0 MODE0 <<< "$(st)"; echo "baseline: open $SO0/$CO0 close $SC0/$CC0 active=$A0 mode=$MODE0"
 #!must BASELINE-MODE-FULL
 test "$MODE0" = full && echo BASELINE-MODE-FULL || echo "BASELINE-MODE-$MODE0"
@@ -84,7 +84,7 @@ test "$MODE0" = full && echo BASELINE-MODE-FULL || echo "BASELINE-MODE-$MODE0"
 echo "=== open: one animation for a launched app, none for the pre-window ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 read SO1 CO1 SC1 CC1 A1 _ <<< "$(st)"; echo "after launch: open $SO1/$CO1 close $SC1/$CC1 active=$A1"
@@ -102,7 +102,7 @@ test "$A1" = 0 && echo IDLE-AFTER-OPEN || echo "ACTIVE-$A1"
 echo "=== close: a ghost drawn from a snapshot, then gone ==="
 FID=$(wid files); echo "files window $FID"
 #!must CLOSE-REQUESTED
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -q '"success": true' && echo CLOSE-REQUESTED || echo CLOSE-REFUSED
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -q '"success": true' && echo CLOSE-REQUESTED || echo CLOSE-REFUSED
 sleep 3
 wait_idle 10
 read SO2 CO2 SC2 CC2 A2 _ <<< "$(st)"; echo "after close: open $SO2/$CO2 close $SC2/$CC2 active=$A2"
@@ -116,41 +116,41 @@ test "$A2" = 0 && echo IDLE-AFTER-CLOSE || echo "ACTIVE-$A2"
 #!must WINDOW-GONE
 test -z "$(wid files)" && echo WINDOW-GONE || echo WINDOW-STILL-LISTED
 # Make sure the app has really exited before the next launch.
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== off: the counters do not move ==="
 #!must OFF-OK
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"off"}' | grep -q '"mode": "off"' && echo OFF-OK || echo OFF-FAILED
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"off"}' | grep -q '"mode": "off"' && echo OFF-OK || echo OFF-FAILED
 read SO3 CO3 SC3 CC3 A3 MODE3 <<< "$(st)"; echo "off: open $SO3/$CO3 close $SC3/$CC3 mode=$MODE3"
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 FID=$(wid files); echo "files window $FID"
 #!must FILES-MAPPED-OFF
 test -n "$FID" && echo FILES-MAPPED-OFF || echo FILES-NOT-MAPPED
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
 sleep 4
 read SO4 CO4 SC4 CC4 A4 _ <<< "$(st)"; echo "after an off launch and close: open $SO4/$CO4 close $SC4/$CC4 active=$A4"
 #!must OFF-COUNTERS-STILL
 test "$SO4 $CO4 $SC4 $CC4 $A4" = "$SO3 $CO3 $SC3 $CC3 $A3" && echo OFF-COUNTERS-STILL || echo "OFF-COUNTERS-MOVED"
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== reduced: opacity only, still counted ==="
 #!must REDUCED-OK
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"reduced","scale":1}' | grep -q '"mode": "reduced"' && echo REDUCED-OK || echo REDUCED-FAILED
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"reduced","scale":1}' | grep -q '"mode": "reduced"' && echo REDUCED-OK || echo REDUCED-FAILED
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 read SO5 CO5 _ _ A5 _ <<< "$(st)"; echo "reduced launch: open $SO5/$CO5 active=$A5"
 #!must REDUCED-OPEN-COUNTED
 test $((SO5 - SO4)) = 1 -a "$SO5" = "$CO5" -a "$A5" = 0 && echo REDUCED-OPEN-COUNTED || echo "REDUCED-OPEN-WRONG"
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== slow motion: look at a window part-way through opening and closing ==="
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"full","scale":60}' | grep -c '"scale": 60'
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"full","scale":60}' | grep -c '"scale": 60'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 # The window maps about 15 s after the launch; the open then runs 15.6 s. The
 # shot goes right after the first sight of it: expo-out is most of the way
 # there within the first few percent of its time.
@@ -160,18 +160,18 @@ wait_active 80 && echo OPEN-IN-FLIGHT || echo OPEN-NEVER-STARTED
 read _ _ _ _ AM _ <<< "$(st)"; echo "mid-open active=$AM"
 # The yardstick for the geometry fps below: the same VM drawing an open.
 sleep 2
-echo "fps during an open:"; echo-cli call org.geckoOS.evo GetRenderingStatus --interface org.geckoOS.evo --args '{}' | grep -E '"fps"'
+echo "fps during an open:"; echo-cli call org.pyxis.evo GetRenderingStatus --interface org.pyxis.evo --args '{}' | grep -E '"fps"'
 wait_idle 40
 FID=$(wid files); echo "files window $FID"
 sleep 1
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
 #!must CLOSE-IN-FLIGHT
 wait_active 20 && echo CLOSE-IN-FLIGHT || echo CLOSE-NEVER-STARTED
 #!shot anim-close-mid
 sleep 6
 #!shot anim-close-late
 wait_idle 40
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 
 echo "=== geometry: maximize, unmaximize, a work-area change ==="
 # Bloom reports the work area through the bridge; on an older vela say it for
@@ -180,7 +180,7 @@ read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || setwa 44 76
 read WT WB <<< "$(wa)"; MAXH=$((800 - WT - WB)); echo "work area: top=$WT bottom=$WB maximized height=$MAXH"
 setanim '{"mode":"full","scale":1}'
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 FID=$(wid files); echo "files window $FID"
@@ -325,9 +325,9 @@ winact UnmaximizeWindow $FID | grep -q 1
 wait_geo 20
 sleep 4
 echo "fps during a geometry transition (two full-size layers):"
-echo-cli call org.geckoOS.evo GetRenderingStatus --interface org.geckoOS.evo --args '{}' | grep -E '"fps"'
+echo-cli call org.pyxis.evo GetRenderingStatus --interface org.pyxis.evo --args '{}' | grep -E '"fps"'
 sleep 2
-echo-cli call org.geckoOS.evo GetRenderingStatus --interface org.geckoOS.evo --args '{}' | grep -E '"fps"'
+echo-cli call org.pyxis.evo GetRenderingStatus --interface org.pyxis.evo --args '{}' | grep -E '"fps"'
 #!shot geo-unmax-mid
 wait_idle 60
 
@@ -367,14 +367,14 @@ echo "=== Lumen Settle glint: a band of light crosses the frame as a geometry ch
 #   glint-50   the band across the middle, at its brightest: the window still
 #              readable through it, no hard edge.
 #   glint-75   the band leaving by the bottom-right, fading.
-lflat() { echo-cli call org.geckoOS.evo GetLumenState --interface org.geckoOS.evo --args '{}' | tr -d ' \n'; }
+lflat() { echo-cli call org.pyxis.evo GetLumenState --interface org.pyxis.evo --args '{}' | tr -d ' \n'; }
 # `frames.$1` and `last_progress.$1` of GetLumenState.
 lfr() { lflat | grep -o '"frames":{[^}]*}' | grep -o "\"$1\":[0-9]*" | cut -d: -f2; }
 lpr() { lflat | grep -o '"last_progress":{[^}]*}' | grep -o "\"$1\":[0-9.e-]*" | cut -d: -f2; }
 # Wait (up to $3 tenths) until effect $1 has drawn a frame beyond count $2 at
 # progress >= $4.
 wait_lp() { i=0; while [ $i -lt $3 ]; do if [ "$(lfr $1)" -gt "$2" ] && awk -v p="$(lpr $1)" -v w="$4" 'BEGIN { exit !(p + 0 >= w) }'; then return 0; fi; sleep 0.1; i=$((i + 1)); done; return 1; }
-setlumen_g() { echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
+setlumen_g() { echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
 setanim '{"mode":"full","scale":1}' | grep -q 1
 setlumen_g true | grep -q 1
 read GX GY GW GH _ <<< "$(geom files)"; echo "files at $GX,$GY ${GW}x$GH"
@@ -427,17 +427,17 @@ test $((GL1 - GL0)) = 2 -a "$GL1" = "$GLC1" -a "$GLA1" = 0 && echo GLINT-OFF-STI
 read GX2 GY2 GW2 GH2 _ <<< "$(geom files)"
 #!must GLINT-FRAME-UNCHANGED
 test "$GX2,$GY2 ${GW2}x$GH2" = "$GX,$GY ${GW}x$GH" && echo GLINT-FRAME-UNCHANGED || echo "GLINT-FRAME-MOVED $GX2,$GY2 ${GW2}x$GH2"
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 # How long Gecko took to paint each size Evo asked for: the time the old
 # picture is held before the spring starts.
 echo "client latency per transition:"; grep -a 'geometry transition: new size landed' /var/log/evo.log | sed 's/.*landed after/landed after/'
 
 # "started-minimize completed-minimize started-restore completed-restore active"
-mst() { echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"(minimize|restore)":/ { gsub(/[",:]/, ""); v[sec $1] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } END { print v["sminimize"] + 0, v["cminimize"] + 0, v["srestore"] + 0, v["crestore"] + 0, a + 0 }'; }
+mst() { echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | awk '/"started"/ { sec = "s" } /"completed"/ { sec = "c" } /"(minimize|restore)":/ { gsub(/[",:]/, ""); v[sec $1] = $2 } /"active"/ { gsub(/[",:]/, ""); a = $2 } END { print v["sminimize"] + 0, v["cminimize"] + 0, v["srestore"] + 0, v["crestore"] + 0, a + 0 }'; }
 # "true"/"false": whether the first window whose app_id is $1 is on screen.
-vis() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"visible":/ { gsub(/[",:]/, ""); print $2; exit }'; }
-settargets() { echo-cli call org.geckoOS.evo SetMinimizeTargets --interface org.geckoOS.evo --args "$1" | grep -c '"ok": true'; }
+vis() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"visible":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+settargets() { echo-cli call org.pyxis.evo SetMinimizeTargets --interface org.pyxis.evo --args "$1" | grep -c '"ok": true'; }
 wait_mactive() { i=0; while [ $i -lt $1 ]; do read _ _ _ _ A <<< "$(mst)"; [ "$A" != 0 ] && return 0; sleep 0.5; i=$((i + 1)); done; return 1; }
 wait_midle() { i=0; while [ $i -lt $1 ]; do read _ _ _ _ A <<< "$(mst)"; [ "$A" = 0 ] && return 0; sleep 1; i=$((i + 1)); done; return 1; }
 
@@ -446,8 +446,8 @@ setanim '{"mode":"full","scale":1}' | grep -q 1
 #!must TARGETS-SET
 settargets '{"targets":[{"app_id":"files","x":600,"y":740,"w":48,"h":48},{"app_id":"notes","x":660,"y":740,"w":48,"h":48},{"app_id":"tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1 && echo TARGETS-SET || echo TARGETS-REFUSED
 #!must BAD-TARGETS-REFUSED
-echo-cli call org.geckoOS.evo SetMinimizeTargets --interface org.geckoOS.evo --args '{"targets":"no"}' 2>&1 | grep -qi 'targets must be' && echo BAD-TARGETS-REFUSED || echo BAD-TARGETS-ACCEPTED
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.evo SetMinimizeTargets --interface org.pyxis.evo --args '{"targets":"no"}' 2>&1 | grep -qi 'targets must be' && echo BAD-TARGETS-REFUSED || echo BAD-TARGETS-ACCEPTED
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_idle 10
 FID=$(wid files); echo "files window $FID"
@@ -578,17 +578,17 @@ wait_midle 90
 settargets '{"targets":[{"app_id":"files","x":600,"y":740,"w":48,"h":48},{"app_id":"notes","x":660,"y":740,"w":48,"h":48},{"app_id":"tasks","x":720,"y":740,"w":48,"h":48}]}' | grep -q 1
 
 echo "=== close mid-open: the snapshot starts from the pose the window had ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 4
 setanim '{"mode":"full","scale":60}' | grep -q 1
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 #!must CLOSEMID-OPENING
 wait_active 80 && echo CLOSEMID-OPENING || echo CLOSEMID-NEVER-OPENED
 sleep 2
 #!shot closemid-before
 FID=$(wid files)
 read _ _ SC8 CC8 _ _ <<< "$(st)"
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -q '"success": true'
 sleep 3
 #!shot closemid-after
 read SO9 CO9 SC9 CC9 A9 _ <<< "$(st)"; echo "closed mid-open: open $SO9/$CO9 close $SC9/$CC9 active=$A9"
@@ -599,7 +599,7 @@ wait_idle 90
 read SO9 CO9 SC9 CC9 A9 _ <<< "$(st)"
 #!must CLOSEMID-BALANCED
 test "$SO9" = "$CO9" -a "$SC9" = "$CC9" -a "$A9" = 0 && echo CLOSEMID-BALANCED || echo "CLOSEMID-UNBALANCED open $SO9/$CO9 close $SC9/$CC9 active=$A9"
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 echo "=== show desktop: Super+D, three apps, front-most first ==="
@@ -615,19 +615,19 @@ echo "=== show desktop: Super+D, three apps, front-most first ==="
 #                     gone; at 75% little more than a blur over the wallpaper.
 #   emerge-25/50/75   the same three coming back into focus, the back-most
 #                     furthest along, the stack in its old order.
-lflat() { echo-cli call org.geckoOS.evo GetLumenState --interface org.geckoOS.evo --args '{}' | tr -d ' \n'; }
+lflat() { echo-cli call org.pyxis.evo GetLumenState --interface org.pyxis.evo --args '{}' | tr -d ' \n'; }
 lfr() { lflat | grep -o '"frames":{[^}]*}' | grep -o "\"$1\":[0-9]*" | cut -d: -f2; }
 lpr() { lflat | grep -o '"last_progress":{[^}]*}' | grep -o "\"$1\":[0-9.e-]*" | cut -d: -f2; }
 # The window_id of the focused window.
-focused_id() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk '/\{/ { id = ""; f = 0 } /"window_id":/ { gsub(/[",:]/, ""); id = $2 } /"focused": true/ { f = 1 } /\}/ { if (f && id != "") w = id; f = 0 } END { print w }'; }
-fps_sd() { echo-cli call org.geckoOS.evo GetRenderingStatus --interface org.geckoOS.evo --args '{}' | awk '/"fps"/ { gsub(/[",:]/, ""); print $2 }'; }
+focused_id() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/\{/ { id = ""; f = 0 } /"window_id":/ { gsub(/[",:]/, ""); id = $2 } /"focused": true/ { f = 1 } /\}/ { if (f && id != "") w = id; f = 0 } END { print w }'; }
+fps_sd() { echo-cli call org.pyxis.evo GetRenderingStatus --interface org.pyxis.evo --args '{}' | awk '/"fps"/ { gsub(/[",:]/, ""); print $2 }'; }
 # GetLumenState.recede's field $1 (a number, or an array as "a,b,c").
 lrc() { lflat | grep -o '"recede":{[^}]*}' | grep -o "\"$1\":\(\[[0-9,]*\]\|[a-z0-9]*\)" | cut -d: -f2 | tr -d '[]'; }
 wait_lp() { i=0; while [ $i -lt $3 ]; do if [ "$(lfr $1)" -gt "$2" ] && awk -v p="$(lpr $1)" -v w="$4" 'BEGIN { exit !(p + 0 >= w) }'; then return 0; fi; sleep 0.1; i=$((i + 1)); done; return 1; }
 # Wait until effect $1's progress has fallen to <= $2 (an Emerge runs 1 -> 0).
 wait_lp_down() { i=0; while [ $i -lt $3 ]; do if awk -v p="$(lpr $1)" -v w="$2" 'BEGIN { exit !(p + 0 <= w) }'; then return 0; fi; sleep 0.1; i=$((i + 1)); done; return 1; }
 setanim '{"mode":"full","scale":1}' | grep -q 1
-for A in files notes tasks; do echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 15; done
+for A in files notes tasks; do echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 15; done
 sleep 3
 wait_idle 20
 #!must SD-THREE-VISIBLE
@@ -709,7 +709,7 @@ wait_midle 60
 #!key meta_l d
 sleep 2
 wait_midle 60
-echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args '{"enabled":false}' | grep -q enabled
+echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args '{"enabled":false}' | grep -q enabled
 RF2=$(lfr recede)
 setanim '{"mode":"full","scale":10}' | grep -q 1
 #!key meta_l d
@@ -722,7 +722,7 @@ test "$(lfr recede)" = "$RF2" && echo RECEDE-LUMEN-OFF-PLAIN || echo "RECEDE-DRE
 #!key meta_l d
 sleep 2
 wait_midle 60
-echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args '{"enabled":true}' | grep -q enabled
+echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args '{"enabled":true}' | grep -q enabled
 echo "recede snapshot costs:"; grep -a "lumen recede: snapshot" /var/log/evo.log | tail -6
 
 # --- reduced: a fade, no stagger, no picture; off: instant. Both still toggle.
@@ -770,11 +770,11 @@ sleep 2
 wait_midle 20
 #!must RECEDE-AFTER-RESTORE
 test "$(vis notes)" = false -a "$(vis files)" = false -a "$(vis tasks)" = false -a "$(lrc recede_order)" = "$NID" && echo RECEDE-AFTER-RESTORE || echo "RECEDE-AFTER-RESTORE-WRONG files=$(vis files) notes=$(vis notes) tasks=$(vis tasks) order=$(lrc recede_order)"
-for A in files notes tasks; do echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
+for A in files notes tasks; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
 sleep 4
 
 echo "=== back to normal ==="
-echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args '{"mode":"full","scale":1}' | grep -c '"mode": "full"'
+echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args '{"mode":"full","scale":1}' | grep -c '"mode": "full"'
 sleep 3
 read SOF COF SCF CCF AF _ <<< "$(st)"; echo "final: open $SOF/$COF close $SCF/$CCF active=$AF"
 #!must FINAL-BALANCED
@@ -809,19 +809,19 @@ echo "=== depth: drop shadows, rounded corners, focus, lift (evo/src/anim/depth.
 #                         shadow tracks the window's drawn rect, fading out
 #                         toward the maximized end and in from it.
 #   depth-off             depth switched off: the old flat look, for comparison.
-fps() { echo-cli call org.geckoOS.evo GetRenderingStatus --interface org.geckoOS.evo --args '{}' | awk '/"fps"/ { gsub(/[",:]/, ""); print $2 }'; }
+fps() { echo-cli call org.pyxis.evo GetRenderingStatus --interface org.pyxis.evo --args '{}' | awk '/"fps"/ { gsub(/[",:]/, ""); print $2 }'; }
 cpu() { awk '{ print $14 + $15 }' /proc/$(pidof evo | awk '{ print $1 }')/stat; }
-dstate() { echo-cli call org.geckoOS.evo GetDepthState --interface org.geckoOS.evo --args '{}' | awk '/"shaders"/ { gsub(/[",:]/, ""); print $2 }'; }
-setdepth() { echo-cli call org.geckoOS.evo SetDepth --interface org.geckoOS.evo --args "{\"enabled\":$1}" | grep -c "\"enabled\": $1"; }
+dstate() { echo-cli call org.pyxis.evo GetDepthState --interface org.pyxis.evo --args '{}' | awk '/"shaders"/ { gsub(/[",:]/, ""); print $2 }'; }
+setdepth() { echo-cli call org.pyxis.evo SetDepth --interface org.pyxis.evo --args "{\"enabled\":$1}" | grep -c "\"enabled\": $1"; }
 setanim '{"mode":"full","scale":1}' | grep -q 1
 #!must DEPTH-ON
 setdepth true | grep -q 1 && echo DEPTH-ON || echo DEPTH-REFUSED
 read WT WB <<< "$(wa)"; [ "$WT" != 0 ] || setwa 44 76
 # One line per app: four launches and their waits outrun the harness's 60 s per command.
-rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/tasks/xulstore.json /var/lib/pyxis/profiles/tasks/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
-rm -f /var/lib/pyxis/profiles/settings/xulstore.json /var/lib/pyxis/profiles/settings/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/tasks/xulstore.json /var/lib/pyxis/profiles/tasks/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
+rm -f /var/lib/pyxis/profiles/settings/xulstore.json /var/lib/pyxis/profiles/settings/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
 sleep 3
 wait_idle 20
 for A in files notes tasks settings; do winact UnmaximizeWindow $(wid $A) | grep -q 1; done
@@ -904,7 +904,7 @@ sleep 2
 
 # --- the cost: frame rate and compositor CPU through an open animation with
 # four windows already up, depth on and off.
-cost() { setanim '{"mode":"full","scale":10}' | grep -q 1; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"contacts"}' | grep -E 'sessionId|Error'; wait_active 120 || echo "COST-NEVER-OPENED"; C0=$(cpu); sleep 2.2; C1=$(cpu); F=$(fps); echo "COST $1: fps=$F evo cpu ticks over ~2.2 s of open animation: $((C1 - C0))"; wait_idle 40; echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"contacts"}' | grep -E 'success|Error'; sleep 4; setanim '{"mode":"full","scale":1}' | grep -q 1; }
+cost() { setanim '{"mode":"full","scale":10}' | grep -q 1; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'sessionId|Error'; wait_active 120 || echo "COST-NEVER-OPENED"; C0=$(cpu); sleep 2.2; C1=$(cpu); F=$(fps); echo "COST $1: fps=$F evo cpu ticks over ~2.2 s of open animation: $((C1 - C0))"; wait_idle 40; echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"contacts"}' | grep -E 'success|Error'; sleep 4; setanim '{"mode":"full","scale":1}' | grep -q 1; }
 cost depth-on
 setdepth false | grep -q 1
 sleep 1
@@ -929,7 +929,7 @@ winact FocusWindow $NID | grep -q 1
 sleep 1
 #!shot depth-mode-reduced
 setanim '{"mode":"full","scale":1}' | grep -q 1
-for A in files notes tasks settings; do echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
+for A in files notes tasks settings; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
 sleep 4
 read SOD COD SCD CCD AD _ <<< "$(st)"
 #!must DEPTH-COUNTERS-BALANCED
@@ -969,7 +969,7 @@ echo "=== Lumen Droplet and Rise: minimize into an orb, restore out of it (evo/s
 #                       colour carry on from where they were, no jump.
 #   droplet-zorder      two windows in flight: the one in front stays in front.
 #   droplet-lite-50     Lumen off: genie-lite's plain scaled window, no orb.
-lstate_d() { echo-cli call org.geckoOS.evo GetLumenState --interface org.geckoOS.evo --args '{}'; }
+lstate_d() { echo-cli call org.pyxis.evo GetLumenState --interface org.pyxis.evo --args '{}'; }
 # A Droplet field: $1 = frames|last_progress|landed, $2 = key.
 lfield_d() { lstate_d | awk -v want="$1" -v key="$2" '/"frames"/ { s = "frames" } /"last_progress"/ { s = "last_progress" } /"landed"/ { s = "landed" } $0 ~ "\"" key "\":" { gsub(/[",:]/, ""); if (s == want) { print $2 + 0; exit } }'; }
 dframes() { lfield_d frames droplet; }
@@ -977,20 +977,20 @@ dprog() { lfield_d last_progress droplet; }
 dland() { lfield_d landed land; }
 drise() { lfield_d landed rise; }
 dprogram() { lstate_d | awk '/"program":/ { gsub(/[",:]/, ""); print $2; exit }'; }
-dl_setlumen() { echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
+dl_setlumen() { echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
 # Wait (up to $3 polls) for the Droplet's progress to reach $1 going $2 (up|down).
 wait_dp() { i=0; while [ $i -lt $3 ]; do P=$(dprog); if [ "$2" = up ]; then awk -v p="$P" -v w="$1" 'BEGIN { exit !(p >= w) }' && return 0; else awk -v p="$P" -v w="$1" 'BEGIN { exit !(p <= w) }' && return 0; fi; i=$((i + 1)); done; return 1; }
 # Wait (up to $2 polls) until more frames than $1 went through the Droplet.
 wait_dframes() { i=0; while [ $i -lt $2 ]; do [ "$(dframes)" -gt "$1" ] && return 0; i=$((i + 1)); done; return 1; }
 wait_midle_d() { i=0; while [ $i -lt $1 ]; do read _ _ _ _ A <<< "$(mst)"; [ "$A" = 0 ] && return 0; sleep 1; i=$((i + 1)); done; return 1; }
-settargets_d() { echo-cli call org.geckoOS.evo SetMinimizeTargets --interface org.geckoOS.evo --args "$1" | grep -c '"ok": true'; }
+settargets_d() { echo-cli call org.pyxis.evo SetMinimizeTargets --interface org.pyxis.evo --args "$1" | grep -c '"ok": true'; }
 
 #!must ECHO-CLI-WATCH
 echo-cli watch --help >/dev/null 2>&1 && echo ECHO-CLI-WATCH || echo "ECHO-CLI-OLD (push target/release/echo-cli:/usr/bin/echo-cli)"
 setanim '{"mode":"full","scale":1}' | grep -q 1
 dl_setlumen true | grep -q 1
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_midle_d 20
 DFID=$(wid files); echo "files window $DFID"
@@ -1002,7 +1002,7 @@ settargets_d "{\"targets\":[{\"app_id\":\"files\",\"x\":$DBX,\"y\":740,\"w\":48,
 
 # --- MinimizeLanded at full speed: land at 90%, rise when a restore starts.
 L0=$(dland); R0=$(drise)
-echo-cli watch --signal MinimizeLanded --interface org.geckoOS.evo --seconds 12 --count 2 > /tmp/landed.txt 2>&1 &
+echo-cli watch --signal MinimizeLanded --interface org.pyxis.evo --seconds 12 --count 2 > /tmp/landed.txt 2>&1 &
 sleep 1
 winact MinimizeWindow $DFID | grep -q 1
 sleep 3
@@ -1117,7 +1117,7 @@ wait_midle_d 60
 # (in front) leaves first, Files (behind it) a moment later: Notes' orb must
 # stay above Files'.
 rm -f /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 18
 wait_midle_d 20
 DNID=$(wid notes)
@@ -1175,7 +1175,7 @@ test "$DMS3" = "$DMC3" -a "$DRS3" = "$DRC3" -a "$DMA3" = 0 && echo DROPLET-FINAL
 # --- the cost: frame rate while four windows minimize at once (each its own
 # MinimizeWindow, so show desktop's own effect is not what is measured), at
 # scale 10 for a long enough run to sample, Lumen against genie-lite.
-for A in tasks settings; do rm -f /var/lib/pyxis/profiles/$A/xulstore.json /var/lib/pyxis/profiles/$A/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 15; done
+for A in tasks settings; do rm -f /var/lib/pyxis/profiles/$A/xulstore.json /var/lib/pyxis/profiles/$A/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 15; done
 sleep 3
 wait_midle_d 20
 settargets_d '{"targets":[{"app_id":"files","x":560,"y":740,"w":48,"h":48},{"app_id":"notes","x":620,"y":740,"w":48,"h":48},{"app_id":"tasks","x":680,"y":740,"w":48,"h":48},{"app_id":"settings","x":740,"y":740,"w":48,"h":48}]}' | grep -q 1
@@ -1202,7 +1202,7 @@ wait_midle_d 60
 dl_setlumen true | grep -q 1
 echo "snapshot costs:"; grep -a "lumen droplet: snapshot" /var/log/evo.log | tail -8
 setanim '{"mode":"full","scale":1}' | grep -q 1
-for A in files notes tasks settings; do echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
+for A in files notes tasks settings; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
 sleep 4
 
 echo "=== Lumen Evaporate: the close dissolves from its close button ==="
@@ -1226,11 +1226,11 @@ echo "=== Lumen Evaporate: the close dissolves from its close button ==="
 #   evap-midopen  a window closed while it was opening: the dissolve on the
 #             smaller, fainter picture it had, not jumping to full size.
 #   evap-off-50   Lumen switched off: the plain shrink and fade, no holes.
-lstate() { echo-cli call org.geckoOS.evo GetLumenState --interface org.geckoOS.evo --args '{}'; }
+lstate() { echo-cli call org.pyxis.evo GetLumenState --interface org.pyxis.evo --args '{}'; }
 eframes() { lstate | awk '/"frames"/ { s = "f" } /"last_progress"/ { s = "p" } /"evaporate":/ { gsub(/[",:]/, ""); if (s == "f") print $2 + 0 }'; }
 eprog() { lstate | awk '/"frames"/ { s = "f" } /"last_progress"/ { s = "p" } /"evaporate":/ { gsub(/[",:]/, ""); if (s == "p") print $2 + 0 }'; }
 eprogram() { lstate | awk '/"evaporate_program"/ { gsub(/[",:]/, ""); print $2 }'; }
-setlumen() { echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
+setlumen() { echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args "{\"enabled\":$1}" | grep -c '"enabled"'; }
 # Wait (up to $2 tenths of a second) until more frames than $1 went through
 # Evaporate. Each poll sleeps: an echo-cli call takes a few ms, so a bare loop
 # runs out its count in a second or two and the shots land early.
@@ -1239,8 +1239,8 @@ wait_eframes() { i=0; while [ $i -lt $2 ]; do [ "$(eframes)" -gt "$1" ] && retur
 # says EP-REACHED or EP-MISSED so a suite can assert the shot is where it says.
 wait_ep() { i=0; while [ $i -lt $2 ]; do awk -v p="$(eprog)" -v w="$1" 'BEGIN { exit !(p >= w) }' && { echo "EP-REACHED $1 at $(eprog)"; return 0; }; sleep 0.1; i=$((i + 1)); done; echo "EP-MISSED $1 at $(eprog)"; return 1; }
 # Launch $1 at scale 1 and wait for it to settle; prints its window id.
-evap_open() { setanim '{"mode":"full","scale":1}' | grep -q 1; rm -f /var/lib/pyxis/profiles/$1/xulstore.json /var/lib/pyxis/profiles/$1/sessionstore.jsonlz4; echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$1\"}" | grep -qE 'sessionId'; sleep 16; wait_idle 30 >/dev/null; }
-evap_close() { echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$(wid $1)}" | grep -q '"success": true'; }
+evap_open() { setanim '{"mode":"full","scale":1}' | grep -q 1; rm -f /var/lib/pyxis/profiles/$1/xulstore.json /var/lib/pyxis/profiles/$1/sessionstore.jsonlz4; echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" | grep -qE 'sessionId'; sleep 16; wait_idle 30 >/dev/null; }
+evap_close() { echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$(wid $1)}" | grep -q '"success": true'; }
 
 setlumen true | grep -q 1
 evap_open files
@@ -1267,13 +1267,13 @@ wait_idle 60
 read SO1 CO1 SC1 CC1 A1 _ <<< "$(st)"; echo "after: close $SC1/$CC1 active=$A1"
 #!must EVAP-ONE-CLOSE-BALANCED
 test $((SC1 - SC0)) = 1 -a "$SC1" = "$CC1" -a "$A1" = 0 && echo EVAP-ONE-CLOSE-BALANCED || echo "EVAP-COUNTS close +$((SC1 - SC0)) $SC1/$CC1 active=$A1"
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- a close mid-open evaporates from the pose the open had.
 setanim '{"mode":"full","scale":60}' | grep -q 1
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 #!must EVAP-MIDOPEN-OPENING
 wait_active 80 && echo EVAP-MIDOPEN-OPENING || echo EVAP-MIDOPEN-NEVER-OPENED
 sleep 2
@@ -1286,7 +1286,7 @@ wait_ep 0.3 400
 #!shot evap-midopen
 setanim '{"mode":"full","scale":1}' | grep -q 1
 wait_idle 90
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- Lumen off: the plain close, no frame through Evaporate.
@@ -1304,7 +1304,7 @@ wait_idle 60
 #!must LUMEN-OFF-NOT-EVAPORATED
 test "$(eframes)" = "$E0" && echo LUMEN-OFF-NOT-EVAPORATED || echo "LUMEN-OFF-EVAPORATED $E0 -> $(eframes)"
 setlumen true | grep -q 1
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- reduced (a plain fade) and off (nothing) never evaporate.
@@ -1313,7 +1313,7 @@ E0=$(eframes)
 setanim '{"mode":"reduced","scale":1}' | grep -q 1
 evap_close files
 sleep 2
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 evap_open files
 setanim '{"mode":"off"}' | grep -q 1
@@ -1322,12 +1322,12 @@ sleep 2
 #!must REDUCED-OFF-NOT-EVAPORATED
 test "$(eframes)" = "$E0" && echo REDUCED-OFF-NOT-EVAPORATED || echo "REDUCED-OR-OFF-EVAPORATED $E0 -> $(eframes)"
 setanim '{"mode":"full","scale":1}' | grep -q 1
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 sleep 3
 
 # --- the cost: frame rate while three windows evaporate at once (scale 10:
 # 3.8 s each), against the plain close with Lumen off.
-evap3() { for A in files notes tasks; do evap_open $A; winact UnmaximizeWindow $(wid $A) | grep -q 1; done; sleep 3; setanim '{"mode":"full","scale":10}' | grep -q 1; for A in files notes tasks; do evap_close $A; done; sleep 1; echo "fps during three closes, $1: $(fps) $(sleep 1; fps) $(sleep 1; fps)"; wait_idle 60; for A in files notes tasks; do echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -qE 'success|Error'; done; sleep 3; }
+evap3() { for A in files notes tasks; do evap_open $A; winact UnmaximizeWindow $(wid $A) | grep -q 1; done; sleep 3; setanim '{"mode":"full","scale":10}' | grep -q 1; for A in files notes tasks; do evap_close $A; done; sleep 1; echo "fps during three closes, $1: $(fps) $(sleep 1; fps) $(sleep 1; fps)"; wait_idle 60; for A in files notes tasks; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -qE 'success|Error'; done; sleep 3; }
 echo "idle fps:"; fps
 E0=$(eframes)
 evap3 EVAPORATE
@@ -1359,14 +1359,14 @@ echo "=== bloom: Lumen's open (evo/src/anim/bloom.rs) ==="
 #   bloom-75   sharp, the glow fading, the frame's own corners and border.
 #   bloom-noblur-25  the blur switched off: the same tint, corners and glow,
 #              with crisp content.
-blstate() { echo-cli call org.geckoOS.evo GetLumenState --interface org.geckoOS.evo --args '{}' | tr -d ' \n'; }
+blstate() { echo-cli call org.pyxis.evo GetLumenState --interface org.pyxis.evo --args '{}' | tr -d ' \n'; }
 # The "bloom" entry of the object named $1 (frames, last_progress).
 lfield() { blstate | grep -o "\"$1\":{[^}]*}" | grep -o '"bloom":[0-9.eE+-]*' | cut -d: -f2; }
 bframes() { F=$(lfield frames); echo "${F:-0}"; }
 bprog() { P=$(lfield last_progress); echo "${P:-0}"; }
 bblurred() { B=$(blstate | grep -o '"bloom_blurred_frames":[0-9]*' | cut -d: -f2); echo "${B:-0}"; }
 bprogram() { blstate | grep -o '"bloom_program":"[a-z]*"' | cut -d'"' -f4; }
-setbloom() { echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args "$1" > /dev/null; }
+setbloom() { echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args "$1" > /dev/null; }
 # Wait (up to $2 polls) until more Bloom frames than $1 have been drawn.
 wait_bf() { i=0; while [ $i -lt $2 ]; do [ "$(bframes)" -gt "$1" ] && return 0; sleep 0.2; i=$((i + 1)); done; return 1; }
 # Wait (up to $2 polls, 20 a second) until Bloom's progress reaches $1.
@@ -1374,11 +1374,11 @@ wait_bp() { i=0; while [ $i -lt $2 ]; do awk -v p="$(bprog)" -v w="$1" 'BEGIN { 
 # Wait (up to 30 s) until no process of app $1 is left (vela and its pyxis-wlctx),
 # so each launch starts from nothing rather than racing the last one's exit.
 bgone() { i=0; while [ $i -lt 60 ]; do pgrep -f "profiles/$1( |$)" > /dev/null || return 0; sleep 0.5; i=$((i + 1)); done; echo "STILL-RUNNING $1"; return 1; }
-bclose() { echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$1\"}" | grep -E 'success|Error'; bgone $1; }
+bclose() { echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" | grep -E 'success|Error'; bgone $1; }
 # Wait (up to 40 s) until app $1 has its real window: one appHost has bound.
 # ListWindows lists vela's about:blank pre-window under the app's id too, and
 # a wait that ended on it let the checks read the counters before the open.
-bbound() { echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}' | tr -d ' \n' | grep -o "\"appId\":\"$1\"[^}]*" | grep -q '"surfaces":\[[0-9]'; }
+bbound() { echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | tr -d ' \n' | grep -o "\"appId\":\"$1\"[^}]*" | grep -q '"surfaces":\[[0-9]'; }
 bmapped() { i=0; while [ $i -lt 80 ]; do [ -n "$(wid $1)" ] && bbound $1 && return 0; sleep 0.5; i=$((i + 1)); done; echo "NOT-MAPPED $1"; return 1; }
 # Launch app $1 and wait for its window, saying so with the guest's log and
 # trying once more if none comes. The vela that "never mapped" in about half the
@@ -1388,7 +1388,7 @@ bmapped() { i=0; while [ $i -lt 80 ]; do [ -n "$(wid $1)" ] && bbound $1 && retu
 # Nova's user.js turns that off (toolkit.startup.max_resumed_crashes = -1;
 # alpha5-startup-lockout).
 bstart() { blaunch $1; bmapped $1 && return 0; echo "APP-NOT-STARTED $1"; grep -a -v "DEBUG\|RSLoader" /var/log/echo.log | tail -15 | cut -c1-200; bclose $1 > /dev/null; blaunch $1; bmapped $1 && echo "RELAUNCHED $1"; }
-blaunch() { echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$1\"}" | grep -E 'sessionId|Error'; }
+blaunch() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" | grep -E 'sessionId|Error'; }
 for A in files notes tasks settings; do bclose $A; done
 sleep 3
 setanim '{"mode":"full","scale":1}' | grep -q 1

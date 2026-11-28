@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 
-pub const SOUND_IFACE: &str = "org.geckoOS.sound";
+pub const SOUND_IFACE: &str = "org.pyxis.sound";
 pub const SOUNDS_DIR: &str = "/usr/share/sounds/pyxis";
 
 /// Tried in this order when a name has files in several formats.

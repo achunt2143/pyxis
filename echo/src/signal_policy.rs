@@ -6,7 +6,7 @@
 //! hear everything (the shell's bridge then filters per page, from
 //! `BRIDGE_SIGNALS` in `PyxisBridgeParent.sys.mjs`); any other peer hears
 //! only what `signal_rule` lets its app's declared permissions hear. Only root
-//! (or the daemon's euid) may emit on an `org.geckoOS.*` interface.
+//! (or the daemon's euid) may emit on an `org.pyxis.*` interface.
 //!
 //! `signal_rule` mirrors `BRIDGE_SIGNALS`; keep them in step.
 
@@ -17,11 +17,11 @@ pub enum SignalRule {
     Public,
     /// A peer whose app holds this capability.
     Capability(&'static str),
-    /// Root and the shell only (also: any `org.geckoOS.*` signal not listed).
+    /// Root and the shell only (also: any `org.pyxis.*` signal not listed).
     Privileged,
 }
 
-pub const SYSTEM_PREFIX: &str = "org.geckoOS.";
+pub const SYSTEM_PREFIX: &str = "org.pyxis.";
 
 /// Root, the daemon's own user, or the shell (uid 1000).
 pub fn is_privileged_uid(uid: u32, daemon_uid: u32) -> bool {
@@ -127,31 +127,31 @@ mod tests {
 
     #[test]
     fn table_matches_bridge() {
-        assert_eq!(signal_rule("org.geckoOS.terminal", "TerminalOutput"), Capability("terminal"));
-        assert_eq!(signal_rule("org.geckoOS.notification", "NotificationShown"), Capability("notifications:manage"));
-        assert_eq!(signal_rule("org.geckoOS.settings", "SettingChanged"), Public);
-        assert_eq!(signal_rule("org.geckoOS.time", "TimezoneChanged"), Public);
-        assert_eq!(signal_rule("org.geckoOS.privilege", "PrivilegeChanged"), Public);
-        assert_eq!(signal_rule("org.geckoOS.privilege", "PrivilegeRequested"), Capability("windows:manage"));
-        assert_eq!(signal_rule("org.geckoOS.evo", "OutputsChanged"), Capability("settings:write"));
-        assert_eq!(signal_rule("org.geckoOS.nova", "PermissionsChanged"), Capability("settings:write"));
-        assert_eq!(signal_rule("org.geckoOS.installer", "InstallFailed"), Capability("appManager:install"));
+        assert_eq!(signal_rule("org.pyxis.terminal", "TerminalOutput"), Capability("terminal"));
+        assert_eq!(signal_rule("org.pyxis.notification", "NotificationShown"), Capability("notifications:manage"));
+        assert_eq!(signal_rule("org.pyxis.settings", "SettingChanged"), Public);
+        assert_eq!(signal_rule("org.pyxis.time", "TimezoneChanged"), Public);
+        assert_eq!(signal_rule("org.pyxis.privilege", "PrivilegeChanged"), Public);
+        assert_eq!(signal_rule("org.pyxis.privilege", "PrivilegeRequested"), Capability("windows:manage"));
+        assert_eq!(signal_rule("org.pyxis.evo", "OutputsChanged"), Capability("settings:write"));
+        assert_eq!(signal_rule("org.pyxis.nova", "PermissionsChanged"), Capability("settings:write"));
+        assert_eq!(signal_rule("org.pyxis.installer", "InstallFailed"), Capability("appManager:install"));
     }
 
     #[test]
     fn unlisted_system_signals_are_privileged() {
-        assert_eq!(signal_rule("org.geckoOS.Echo", "Shutdown"), Privileged);
-        assert_eq!(signal_rule("org.geckoOS.evo", "Nonsense"), Privileged);
-        assert_eq!(signal_rule("org.geckoOS.terminal", "constructor"), Privileged);
+        assert_eq!(signal_rule("org.pyxis.Echo", "Shutdown"), Privileged);
+        assert_eq!(signal_rule("org.pyxis.evo", "Nonsense"), Privileged);
+        assert_eq!(signal_rule("org.pyxis.terminal", "constructor"), Privileged);
         assert_eq!(signal_rule("com.example.thing", "Anything"), Public);
     }
 
     #[test]
     fn emit_policy() {
-        assert!(may_emit(0, 0, "org.geckoOS.evo"));
-        assert!(may_emit(500, 500, "org.geckoOS.evo"));
-        assert!(!may_emit(1000, 0, "org.geckoOS.evo"));
-        assert!(!may_emit(1001, 0, "org.geckoOS.session"));
+        assert!(may_emit(0, 0, "org.pyxis.evo"));
+        assert!(may_emit(500, 500, "org.pyxis.evo"));
+        assert!(!may_emit(1000, 0, "org.pyxis.evo"));
+        assert!(!may_emit(1001, 0, "org.pyxis.session"));
         assert!(may_emit(1001, 0, "com.example.app"));
     }
 
@@ -165,13 +165,13 @@ mod tests {
 
     #[test]
     fn app_without_terminal_does_not_hear_terminal_output() {
-        let rule = signal_rule("org.geckoOS.terminal", "TerminalOutput");
+        let rule = signal_rule("org.pyxis.terminal", "TerminalOutput");
         assert!(!may_hear(rule, 1001, 0, || vec!["audio".into()]));
         assert!(!may_hear(rule, 1001, 0, Vec::new));
         assert!(may_hear(rule, 1001, 0, || vec!["terminal".into()]));
         // public signals reach it, privileged ones never do
-        assert!(may_hear(signal_rule("org.geckoOS.time", "TimezoneChanged"), 1001, 0, Vec::new));
-        assert!(!may_hear(signal_rule("org.geckoOS.Echo", "Shutdown"), 1001, 0, || vec!["terminal".into()]));
+        assert!(may_hear(signal_rule("org.pyxis.time", "TimezoneChanged"), 1001, 0, Vec::new));
+        assert!(!may_hear(signal_rule("org.pyxis.Echo", "Shutdown"), 1001, 0, || vec!["terminal".into()]));
     }
 
     #[test]

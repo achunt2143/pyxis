@@ -31,20 +31,20 @@ opkg list-installed
 # The built-ins are listed; the shell's own entries (bloom, bloom-overlay) are
 # not: List feeds the launcher, and the shell is not an app to launch.
 #!must "id": "files"
-echo-cli call org.geckoOS.nova List --interface org.geckoOS.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
+echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
 #!must-not bloom
-echo-cli call org.geckoOS.nova List --interface org.geckoOS.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
+echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
 
 # ---------- discovery, before installing ----------
 #!must com.pyxis.hello
-echo-cli call org.geckoOS.installer ListAvailable --interface org.geckoOS.installer --args '{}'
+echo-cli call org.pyxis.installer ListAvailable --interface org.pyxis.installer --args '{}'
 #!must "installed": false
-echo-cli call org.geckoOS.installer Inspect --interface org.geckoOS.installer --args "{\"packagePath\":\"$PKG\"}"
+echo-cli call org.pyxis.installer Inspect --interface org.pyxis.installer --args "{\"packagePath\":\"$PKG\"}"
 
 # ---------- install ----------
 #!must launchable
 #!must-not Error
-echo-cli call org.geckoOS.installer Install --interface org.geckoOS.installer --args "{\"packagePath\":\"$PKG\"}"
+echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args "{\"packagePath\":\"$PKG\"}"
 
 # ---------- did opkg actually place the files ----------
 #!must com.pyxis.hello
@@ -55,12 +55,12 @@ cat /usr/pyxis/applications/com.pyxis.hello/appinfo.json
 
 # ---------- did Nova index it, with the right provenance ----------
 #!must com.pyxis.hello
-echo-cli call org.geckoOS.nova List --interface org.geckoOS.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
+echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
 #!must "tier": "opkg"
 #!must "source": "appinfo.json"
 #!must "removable": false
 #!must-not /usr/pyxis/applications/com.pyxis.hello/icon.png
-echo-cli call org.geckoOS.nova GetInfo --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}'
+echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}'
 
 # ---------- the derived artefacts Nova owns ----------
 # Nova launches an app through pyxis-wlctx, which drops to the app user itself
@@ -78,14 +78,14 @@ grep com.pyxis.hello /run/pyxis/nova/origins.map 2>&1
 
 # ---------- can AppHost see it ----------
 #!must com.pyxis.hello
-echo-cli call org.geckoOS.appHost ListApps --interface org.geckoOS.appHost --args '{}' | grep -o '"id": "[^"]*"' | sort
+echo-cli call org.pyxis.appHost ListApps --interface org.pyxis.appHost --args '{}' | grep -o '"id": "[^"]*"' | sort
 #!must Hello Pyxis
 pyxis-appctl list 2>&1 | head -20
 
 # ---------- launch ----------
 rm -f /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}'
 sleep 15
 # The page writes its proof once every probe has answered, which a
 # freshly built image on a loaded host can take longer than 15 s to do:
@@ -93,7 +93,7 @@ sleep 15
 for i in $(seq 1 45); do ls /var/lib/pyxis/data/com.pyxis.hello/proof-*.txt > /dev/null 2>&1 && break; sleep 1; done; echo "proof waited ${i}s more"
 #!must "state": "running"
 #!must surfaces
-echo-cli call org.geckoOS.appHost ListRunningApps --interface org.geckoOS.appHost --args '{}'
+echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}'
 
 # The app really ran, not just opened a window: it probes the bridge on load
 # and writes the result. A mapped surface alone proves neither that the
@@ -119,18 +119,18 @@ grep -a 'com.pyxis.hello' /var/log/evo.log | tail -2
 
 # ---------- close ----------
 #!must sessionId
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}'
 
 # ---------- the tier split: Nova must refuse an opkg-owned app ----------
 #!must installed via opkg
-echo-cli call org.geckoOS.nova Uninstall --interface org.geckoOS.nova --args '{"appId":"com.pyxis.hello"}'
+echo-cli call org.pyxis.nova Uninstall --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}'
 
 # ---------- remove through the installer, which owns the package layer ----------
 #!must registeredApps
-echo-cli call org.geckoOS.installer Remove --interface org.geckoOS.installer --args '{"package":"com.pyxis.hello"}'
+echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}'
 #!must-not com.pyxis.hello
 opkg list-installed
 #!must-not com.pyxis.hello
-echo-cli call org.geckoOS.nova List --interface org.geckoOS.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
+echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep -o '"id": "[^"]*"' | sort
 #!must-not com.pyxis.hello
 ls /var/lib/pyxis/nova/native/ 2>&1

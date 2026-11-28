@@ -1,5 +1,5 @@
 //! Window thumbnails for Bloom's overview and Alt+Tab switcher
-//! (`org.geckoOS.evo GetWindowThumbnails`).
+//! (`org.pyxis.evo GetWindowThumbnails`).
 //!
 //! Bloom's pages can't speak Wayland, so they can't use screencopy. Evo can
 //! already draw any window to pixels (`Backend::snapshot_window`), so it does,

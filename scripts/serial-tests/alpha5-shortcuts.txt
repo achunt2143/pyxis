@@ -23,26 +23,26 @@
 # reach Bloom only through the vela bridge, which needs a vela rebuilt with
 # the patched PyxisBridgeParent; this suite does not cover them.
 
-focused() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["focused"], v["window_id"]; exit } on = 0 }'; }
+focused() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["focused"], v["window_id"]; exit } on = 0 }'; }
 
 # Alt+Tab's state, as Evo reports it. swc: how many of a phase went out;
 # sws: one scalar field; swo: the order, as "id,id,id" (first = where the walk started).
-sw() { echo-cli call org.geckoOS.evo GetSwitcherState --interface org.geckoOS.evo --args '{}' | tr -d ' \n'; }
+sw() { echo-cli call org.pyxis.evo GetSwitcherState --interface org.pyxis.evo --args '{}' | tr -d ' \n'; }
 swc() { sw | grep -o "\"$1\":[0-9]*" | head -1 | cut -d: -f2; }
 sws() { sw | grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
 swo() { sw | grep -o '"order":\[[^]]*\]' | tr -dc '0-9,'; }
 nth() { echo "$1" | cut -d, -f"$2"; }
-fid() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk '/"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["focused"] == "true") { print v["window_id"]; exit } v["focused"] = "" }'; }
-wvis() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v id="$1" '/"(visible|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["window_id"] == id) { print v["visible"]; exit } }'; }
-orects() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}'; }
+fid() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["focused"] == "true") { print v["window_id"]; exit } v["focused"] = "" }'; }
+wvis() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v id="$1" '/"(visible|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["window_id"] == id) { print v["visible"]; exit } }'; }
+orects() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}'; }
 
 echo "=== two apps; the newer one (Notes) has the keyboard ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 15
 read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
 #!must NOTES-FOCUSED
@@ -62,7 +62,7 @@ read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "fi
 test "$NF" = true -a "$FF" = false && echo TAB-BACK-TO-NOTES || echo TAB-BACK-FAILED
 
 echo "=== Alt+Tab restores a minimized window ==="
-echo-cli call org.geckoOS.evo MinimizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
 sleep 2
 #!key alt tab
 sleep 3
@@ -79,7 +79,7 @@ test "$NF" = true && echo SHIFT-TAB || echo SHIFT-TAB-FAILED
 
 echo "=== a third app, and Alt+Tab's switcher ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must SWITCHER-IDLE
 test "$(sws active)" = false -a "$(sws shown)" = false && echo SWITCHER-IDLE || echo "SWITCHER-NOT-IDLE $(sw)"
@@ -130,7 +130,7 @@ sleep 2
 test "$(fid)" = "$CHOSEN" -a "$(sws active)" = false -a "$(sws shown)" = false -a "$(sws lastPhase)" = commit -a "$(sws lastCommit)" = "$CHOSEN" -a "$(swc commit)" -gt "$C0" && echo RELEASE-COMMITTED || echo "RELEASE-FAILED focus=$(fid) chosen=$CHOSEN $(sw)"
 
 echo "=== the walk includes a minimized window, and release restores it ==="
-echo-cli call org.geckoOS.evo MinimizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$LAST}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args "{\"window_id\":$LAST}" | grep -c '"success": true'
 sleep 2
 #!must LAST-MINIMIZED
 test "$(wvis "$LAST")" = false && echo LAST-MINIMIZED || echo "LAST-NOT-MINIMIZED visible=$(wvis "$LAST")"
@@ -172,7 +172,7 @@ START=$(fid); C0=$(swc commit)
 #!key tab
 sleep 1
 ORDER=$(swo); PICK=$(nth "$ORDER" 3)
-echo-cli call org.geckoOS.evo FocusWindow --interface org.geckoOS.evo --args "{\"window_id\":$PICK}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$PICK}" | grep -c '"success": true'
 sleep 1
 #!must CLICK-COMMITS
 test "$(fid)" = "$PICK" -a "$(sws active)" = false -a "$(sws lastCommit)" = "$PICK" -a "$(swc commit)" -gt "$C0" && echo CLICK-COMMITS || echo "CLICK-FAILED focus=$(fid) pick=$PICK $(sw)"
@@ -226,12 +226,12 @@ echo "=== the old quit keys do nothing ==="
 #!key ctrl alt backspace
 sleep 2
 #!must EVO-ALIVE
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -q '"windows"' && echo EVO-ALIVE || echo EVO-GONE
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"windows"' && echo EVO-ALIVE || echo EVO-GONE
 
 echo "=== Super+Q closes the focused app window, not the compositor ==="
 read NF NID <<< "$(focused notes)"; echo "notes focused=$NF id=$NID"
 # The switcher sections moved focus about: put it on Notes, which is what dies.
-echo-cli call org.geckoOS.evo FocusWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
 sleep 2
 #!key meta_l q
 sleep 5
@@ -242,14 +242,14 @@ read FF FID <<< "$(focused files)"
 #!must FILES-SURVIVES
 test -n "$FID" && echo FILES-SURVIVES || echo FILES-GONE
 #!must EVO-STILL-ALIVE
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -q '"windows"' && echo EVO-STILL-ALIVE || echo EVO-GONE
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"windows"' && echo EVO-STILL-ALIVE || echo EVO-GONE
 #!shot shortcuts-after-close
 
 echo "=== Super+Q with the desktop focused closes nothing ==="
 # Close Files via its window, leaving only Bloom, then Super+Q.
-echo-cli call org.geckoOS.evo CloseWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
 sleep 5
 #!key meta_l q
 sleep 2
 #!must BLOOM-STILL-THERE
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -q '"bloom"' && echo BLOOM-STILL-THERE || echo BLOOM-GONE
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"bloom"' && echo BLOOM-STILL-THERE || echo BLOOM-GONE

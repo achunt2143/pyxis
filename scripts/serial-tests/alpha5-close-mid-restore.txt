@@ -5,25 +5,25 @@
 # `active` above 0 for good. remove_window_from_workspace now ends the window's
 # own animations. Found by alpha5-animations (lite restores, scale 10, then the
 # apps closed).
-wid() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
-winact() { echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
-setanim() { echo-cli call org.geckoOS.evo SetAnimationSettings --interface org.geckoOS.evo --args "$1" | grep -c '"mode"'; }
-mst() { echo-cli call org.geckoOS.evo GetAnimationState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' ; echo; }
+wid() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+winact() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
+setanim() { echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args "$1" | grep -c '"mode"'; }
+mst() { echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo --args '{}' | tr -d ' \n' ; echo; }
 act() { mst | grep -o '"active":[0-9]*'; }
 sleep 25
 # One line per app: a launch and its wait together run past the harness's
 # 60 s per-command limit when all four share a line.
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
-echo-cli call org.geckoOS.evo SetLumen --interface org.geckoOS.evo --args '{"enabled":false}' | grep -c enabled
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'; sleep 15
+echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args '{"enabled":false}' | grep -c enabled
 setanim '{"mode":"full","scale":10}'
 for A in files notes tasks settings; do winact MinimizeWindow $(wid $A); done
 sleep 12; act
 for A in files notes tasks settings; do winact RestoreWindow $(wid $A); done
 sleep 1
-for A in files notes tasks settings; do echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
+for A in files notes tasks settings; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
 sleep 20; act
 sleep 20
 mst
@@ -31,7 +31,7 @@ mst
 act | grep -q '"active":0' && echo NO-LEAK || echo LEAKED
 # Evo's Echo connection must hold through the four restores. It dropped in one
 # run in three ("Connection task dropped the request", then "Service not
-# registered: org.geckoOS.evo" until the broker re-registered): echo-daemon and
+# registered: org.pyxis.evo" until the broker re-registered): echo-daemon and
 # Evo's broker both read frames inside a select!, which is not cancel-safe, so a
 # signal arriving mid-frame (a thumbnail reply is large) put the stream out of
 # step. Both read in a task of their own now.

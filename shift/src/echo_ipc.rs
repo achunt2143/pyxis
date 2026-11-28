@@ -69,7 +69,7 @@ impl ShiftEchoService {
         debug!("Initializing Shift ECHO service");
 
         let service = ShiftEchoService {
-            service_name: "org.geckoOS.Shift".to_string(),
+            service_name: "org.pyxis.Shift".to_string(),
             client: None,
             processes,
             process_tree,
@@ -740,7 +740,7 @@ mod tests {
     #[test]
     fn test_service_name() {
         let service = ShiftEchoService::new().unwrap();
-        assert_eq!(service.service_name(), "org.geckoOS.Shift");
+        assert_eq!(service.service_name(), "org.pyxis.Shift");
     }
 
     #[test]

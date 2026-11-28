@@ -34,7 +34,7 @@ use serde_json::{json, Value};
 
 use super::session::{hash_password, now_ms, verify_password, Attempt, Limiter, SESSION_USER};
 
-pub const ACCOUNTS_IFACE: &str = "org.geckoOS.accounts";
+pub const ACCOUNTS_IFACE: &str = "org.pyxis.accounts";
 pub const METHOD_LIST: &str = "list";
 pub const METHOD_CREATE: &str = "create";
 pub const METHOD_DELETE: &str = "delete";

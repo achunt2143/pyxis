@@ -11,7 +11,7 @@
 # (BRIDGE_SIGNALS settings.SettingChanged), and the desktop logs what it
 # shows (`PYXIS-WALLPAPER-SETTING ...` in /var/log/vela.log, via dump()).
 # This suite clicks in Settings and reads that line. It also sets the time
-# zone from Settings' Date & Time page (org.geckoOS.time, new; the bridge
+# zone from Settings' Date & Time page (org.pyxis.time, new; the bridge
 # needs settings:write, which Settings holds) and checks /etc/localtime,
 # Echo's clock and the TimezoneChanged signal.
 #
@@ -31,10 +31,10 @@
 # bar's clock in Tokyo time, 24-hour) and settings-live-about.png (real OS,
 # kernel, memory, CPU and hostname, no "alpha2").
 
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
-sget() { echo-cli call org.geckoOS.settings get --interface org.geckoOS.settings --args "{\"key\":\"$1\"}" | tr -d ' \n' | grep -o '"value":[^,}]*' | head -1 | cut -d: -f2- | tr -d '"'; }
-sset() { echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
-tcall() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.time "$1" --interface org.geckoOS.time --args "$a" | tr -d ' \n'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+sget() { echo-cli call org.pyxis.settings get --interface org.pyxis.settings --args "{\"key\":\"$1\"}" | tr -d ' \n' | grep -o '"value":[^,}]*' | head -1 | cut -d: -f2- | tr -d '"'; }
+sset() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
+tcall() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.time "$1" --interface org.pyxis.time --args "$a" | tr -d ' \n'; }
 waitlog() { i=0; while [ $i -lt $(($2 * 2)) ]; do grep -aq -- "$1" /var/log/vela.log && { echo "$3"; return 0; }; sleep 0.5; i=$((i + 1)); done; echo "$4"; return 1; }
 waitset() { i=0; while [ $i -lt $(($3 * 2)) ]; do test "$(sget $1)" = "$2" && { echo "$4"; return 0; }; sleep 0.5; i=$((i + 1)); done; echo "NOT-SET: $1 is $(sget $1)"; return 1; }
 
@@ -43,7 +43,7 @@ sleep 15
 rm -f /var/lib/pyxis/profiles/settings/xulstore.json /var/lib/pyxis/profiles/settings/sessionstore.jsonlz4; echo first-run
 sset pyxis.wallpaper '"daylight"'; sset pyxis.theme '"light"'
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"settings"}' | grep -E 'sessionId|Error'
 sleep 20
 read SX SY SW SH SID <<< "$(geom settings)"; CX=$SX; CY=$((SY + 32)); echo "settings: $SX,$SY ${SW}x$SH id=$SID content at $CX,$CY"
 #!must SETTINGS-UP

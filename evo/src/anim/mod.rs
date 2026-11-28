@@ -68,7 +68,7 @@
 //!
 //! ## IPC
 //!
-//! `org.geckoOS.evo` `SetAnimationSettings {mode?, scale?}` and
+//! `org.pyxis.evo` `SetAnimationSettings {mode?, scale?}` and
 //! `GetAnimationState {}` (see `enhancements/echo_ipc.rs`). The latter reports
 //! the counters per kind, which is what the on-device suite asserts.
 

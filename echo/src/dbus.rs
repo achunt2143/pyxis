@@ -219,7 +219,7 @@ impl DBusCompatLayer {
     </signal>
   </interface>
   
-  <interface name="org.geckoOS.{}">
+  <interface name="org.pyxis.{}">
     <tp:docstring>
       GeckoOS service interface.
     </tp:docstring>
@@ -246,7 +246,7 @@ impl DBusCompatLayer {
     </method>
   </interface>
   
-  <interface name="org.geckoOS.{}">
+  <interface name="org.pyxis.{}">
 "#,
             service_name, service_name
         );
@@ -507,7 +507,7 @@ impl DBusCompatLayer {
             "NameHasNoOwner" => "org.freedesktop.DBus.Error.NameHasNoOwner".to_string(),
             "NoReply" => "org.freedesktop.DBus.Error.NoReply".to_string(),
             "IOError" => "org.freedesktop.DBus.Error.IOError".to_string(),
-            _ => format!("org.geckoOS.Error.{}", error),
+            _ => format!("org.pyxis.Error.{}", error),
         }
     }
 

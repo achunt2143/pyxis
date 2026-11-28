@@ -92,8 +92,8 @@ pub fn classify_uid_with_daemon(uid: u32, daemon_uid: u32) -> Tier {
     }
 }
 
-/// Authorizes `org.geckoOS.Echo.RegisterService` for `service_name`.
-/// Only [`Tier::Root`] peers may claim an `org.geckoOS.*` name (Evo runs as
+/// Authorizes `org.pyxis.Echo.RegisterService` for `service_name`.
+/// Only [`Tier::Root`] peers may claim an `org.pyxis.*` name (Evo runs as
 /// root; the shell registers nothing).
 pub fn check_service_registration(
     peer: &PeerIdentity,
@@ -103,7 +103,9 @@ pub fn check_service_registration(
     if trimmed.is_empty() {
         return Err("Service name cannot be empty".to_string());
     }
-    if trimmed.starts_with("org.geckoOS.") && peer.tier != Tier::Root {
+    if (trimmed.starts_with(crate::legacy_names::NEW_PREFIX)
+        || trimmed.starts_with(crate::legacy_names::OLD_PREFIX))
+        && peer.tier != Tier::Root {
         return Err(format!(
             "tier {:?} (uid={}, pid={}) may not register reserved service '{}'",
             peer.tier, peer.uid, peer.pid, trimmed
@@ -139,15 +141,15 @@ pub struct AppCallContext<'a> {
 const POWER_WRITE_CAPS: &[&str] = &["power", "settings:write"];
 
 /// Canonical deny-by-default access rule table for `(destination, method)`.
-/// Every `org.geckoOS.*` service/method must be explicitly mapped; anything
-/// unlisted inside `org.geckoOS.*` defaults to [`AccessRule::SystemOnly`].
+/// Every `org.pyxis.*` service/method must be explicitly mapped; anything
+/// unlisted inside `org.pyxis.*` defaults to [`AccessRule::SystemOnly`].
 pub fn access_rule(destination: &str, method: &str) -> AccessRule {
     if destination.trim().is_empty() || method.trim().is_empty() {
         return AccessRule::SystemOnly;
     }
 
     match destination {
-        "org.geckoOS.Echo" => match method {
+        "org.pyxis.Echo" => match method {
             "ListServices" | "GetServiceInfo" | "RegisterService" | "Ping" => AccessRule::Public,
             // Re-broadcasts whatever signal the caller names, so it is the
             // emit gate (signal_policy::may_emit) by another door: Evo and
@@ -155,11 +157,11 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             "EmitSignal" => AccessRule::RootOnly,
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.system" => match method {
+        "org.pyxis.system" => match method {
             "getInfo" | "ping" | "listServices" => AccessRule::Public,
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.deviceInfo" => match method {
+        "org.pyxis.deviceInfo" => match method {
             "getOS"
             | "getKernel"
             | "getModel"
@@ -172,19 +174,19 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             // Restrict stable device identifiers (`getSerial`, `getUUID`) and unknown calls.
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.settings" => match method {
+        "org.pyxis.settings" => match method {
             "get" => AccessRule::Public,
             // Dumps every key, apps' own included: shell or `settings:write`.
             "getAll" => AccessRule::Capability("settings:write"),
             "set" | "delete" | "clear" | "reset" => AccessRule::Capability("settings:write"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.time" => match method {
+        "org.pyxis.time" => match method {
             "getClock" | "listTimezones" | "getLocation" => AccessRule::Public,
             "setTimezone" => AccessRule::Capability("settings:write"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.power" => match method {
+        "org.pyxis.power" => match method {
             "getBatteryStatus" | "getScreenBrightness" | "getScreenTimeout" => AccessRule::Public,
             "sleep" | "wake" | "setScreenBrightness" | "setScreenTimeout" => {
                 AccessRule::Capability("power")
@@ -192,14 +194,14 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             "shutdown" | "reboot" => AccessRule::All(POWER_WRITE_CAPS),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.network" => match method {
+        "org.pyxis.network" => match method {
             "getStatus" | "getType" | "getInterfaces" | "getIPAddress" | "getGateway"
             | "getDNS" | "scanWifi" => AccessRule::Capability("network:read"),
             "connectWifi" | "disconnectWifi" | "setInterfaceEnabled" | "setDNS"
             | "setHostname" => AccessRule::Capability("network:manage"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.audio" => match method {
+        "org.pyxis.audio" => match method {
             "getVolume"
             | "setVolume"
             | "setMute"
@@ -212,33 +214,33 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             | "setDefaultInput" => AccessRule::Capability("audio"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.sound" => match method {
+        "org.pyxis.sound" => match method {
             "play" | "list" => AccessRule::Capability("audio"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.notification" => match method {
+        "org.pyxis.notification" => match method {
             "show" => AccessRule::Capability("notifications"),
             "list" | "close" | "closeAll" => AccessRule::Capability("notifications:manage"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.privilege" => match method {
+        "org.pyxis.privilege" => match method {
             "Request" | "request" | "GetState" | "getState" | "Revoke" | "revoke" => {
                 AccessRule::Public
             }
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.session" => match method {
+        "org.pyxis.session" => match method {
             "getState" => AccessRule::Public,
             "switchUser" | "lock" | "logout" => AccessRule::Capability("settings:write"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.accounts" => match method {
+        "org.pyxis.accounts" => match method {
             "list" | "create" | "delete" | "setPassword" | "setProfile" => {
                 AccessRule::Capability("settings:write")
             }
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.filesystem" => match method {
+        "org.pyxis.filesystem" => match method {
             "readDirectory" | "readFile" | "exists" | "stat" => {
                 AccessRule::Capability("filesystem:read")
             }
@@ -252,17 +254,17 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             | "chmod" => AccessRule::Capability("filesystem:write"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.terminal" => match method {
+        "org.pyxis.terminal" => match method {
             "Open" | "Write" | "Resize" | "Close" => AccessRule::Capability("terminal"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.installer" => match method {
+        "org.pyxis.installer" => match method {
             "ListAvailable" | "Inspect" | "ListInstalled" | "Install" | "Remove" => {
                 AccessRule::Capability("appManager:install")
             }
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.appHost" => match method {
+        "org.pyxis.appHost" => match method {
             "ListApps"
             | "ListRunningApps"
             | "GetAppState"
@@ -270,22 +272,22 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             | "SubscribeAppLifecycle" => AccessRule::Capability("appManager:manage"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.nova" => match method {
+        "org.pyxis.nova" => match method {
             "List" | "GetInfo" | "GetAppIcon" => AccessRule::Public,
             "Launch" | "Close" | "Focus" => AccessRule::Capability("appManager:manage"),
             "GetPermissions" | "SetPermission" => AccessRule::Capability("settings:write"),
             "OpenExternalBrowser" => AccessRule::Capability("browser"),
             _ => AccessRule::SystemOnly,
         },
-        "org.geckoOS.evo" => match method {
+        "org.pyxis.evo" => match method {
             "GetOutputs" | "GetAnimationState" => AccessRule::Public,
             "SetOutputConfig" | "SetAnimationSettings" => AccessRule::Capability("settings:write"),
             _ => AccessRule::SystemOnly,
         },
         // Runs commands as root: Root only, every method.
-        "org.geckoOS.process" => AccessRule::RootOnly,
-        // Any other/unknown `org.geckoOS.*` interface stays SystemOnly (Root or Shell).
-        dest if dest.starts_with("org.geckoOS.") => AccessRule::SystemOnly,
+        "org.pyxis.process" => AccessRule::RootOnly,
+        // Any other/unknown `org.pyxis.*` interface stays SystemOnly (Root or Shell).
+        dest if dest.starts_with("org.pyxis.") => AccessRule::SystemOnly,
         // Third-party companion services (e.g. `com.example.clock.service`).
         _ => AccessRule::Public,
     }
@@ -302,7 +304,7 @@ fn check_body_confinement(
     body: &Value,
     ctx: AppCallContext<'_>,
 ) -> std::result::Result<(), String> {
-    if destination == "org.geckoOS.filesystem" {
+    if destination == "org.pyxis.filesystem" {
         // Only Root may run unconfined (unscoped) filesystem calls.
         let scope = body
             .get("scope")
@@ -363,7 +365,7 @@ fn check_body_confinement(
                 }
             }
         }
-    } else if destination == "org.geckoOS.privilege"
+    } else if destination == "org.pyxis.privilege"
         && matches!(method, "Request" | "request" | "Revoke" | "revoke")
     {
         if !has_capability(ctx.granted_capabilities, "windows:manage") {
@@ -387,7 +389,7 @@ fn check_body_confinement(
                 ));
             }
         }
-    } else if destination == "org.geckoOS.notification"
+    } else if destination == "org.pyxis.notification"
         && method == "show"
         && !has_capability(ctx.granted_capabilities, "notifications:manage")
     {
@@ -432,7 +434,7 @@ pub fn check_method_call_with_context(
                 peer.tier, destination, method
             ));
         }
-        if destination == "org.geckoOS.filesystem" {
+        if destination == "org.pyxis.filesystem" {
             let scoped = body
                 .and_then(|b| b.get("scope"))
                 .and_then(Value::as_str)
@@ -518,11 +520,11 @@ mod tests {
         let user = PeerIdentity::for_test(1002, Tier::User);
         let app = PeerIdentity::for_test(1001, Tier::App);
 
-        assert!(check_service_registration(&sys, "org.geckoOS.evo").is_ok());
-        assert!(check_service_registration(&shell, "org.geckoOS.evo").is_err());
+        assert!(check_service_registration(&sys, "org.pyxis.evo").is_ok());
+        assert!(check_service_registration(&shell, "org.pyxis.evo").is_err());
         assert!(check_service_registration(&shell, "com.example.custom").is_ok());
-        assert!(check_service_registration(&app, "org.geckoOS.evo").is_err());
-        assert!(check_service_registration(&user, "org.geckoOS.privilege").is_err());
+        assert!(check_service_registration(&app, "org.pyxis.evo").is_err());
+        assert!(check_service_registration(&user, "org.pyxis.privilege").is_err());
         assert!(check_service_registration(&app, "com.example.custom").is_ok());
         assert!(check_service_registration(&sys, "  ").is_err());
     }
@@ -536,92 +538,92 @@ mod tests {
 
         // Root is allowed everywhere.
         for s in [&sys] {
-            assert!(check_method_call(s, "org.geckoOS.process", "spawn").is_ok());
-            assert!(check_method_call_with_context(s, "org.geckoOS.filesystem", "readFile", Some(&serde_json::json!({"path":"/etc/shadow"})), AppCallContext::default()).is_ok());
+            assert!(check_method_call(s, "org.pyxis.process", "spawn").is_ok());
+            assert!(check_method_call_with_context(s, "org.pyxis.filesystem", "readFile", Some(&serde_json::json!({"path":"/etc/shadow"})), AppCallContext::default()).is_ok());
         }
         // The shell is allowed everything but the root-only set.
         for s in [&bloom] {
-            assert!(check_method_call(s, "org.geckoOS.process", "spawn").is_err());
-            assert!(check_method_call(s, "org.geckoOS.process", "kill").is_err());
-            assert!(check_method_call_with_context(s, "org.geckoOS.filesystem", "readFile", Some(&serde_json::json!({"path":"/etc/shadow"})), AppCallContext::default()).is_err());
-            assert!(check_method_call_with_context(s, "org.geckoOS.filesystem", "readFile", None, AppCallContext::default()).is_err());
-            assert!(check_method_call_with_context(s, "org.geckoOS.filesystem", "readFile", Some(&serde_json::json!({"scope":"user","path":"~"})), AppCallContext::default()).is_ok());
-            assert!(check_method_call(s, "org.geckoOS.evo", "SetOverlayFocus").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.session", "lock").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.settings", "getAll").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.settings", "set").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.privilege", "Authenticate").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.power", "shutdown").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.evo", "Lock").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.terminal", "Open").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.installer", "Install").is_ok());
-            assert!(check_method_call(s, "org.geckoOS.accounts", "create").is_ok());
+            assert!(check_method_call(s, "org.pyxis.process", "spawn").is_err());
+            assert!(check_method_call(s, "org.pyxis.process", "kill").is_err());
+            assert!(check_method_call_with_context(s, "org.pyxis.filesystem", "readFile", Some(&serde_json::json!({"path":"/etc/shadow"})), AppCallContext::default()).is_err());
+            assert!(check_method_call_with_context(s, "org.pyxis.filesystem", "readFile", None, AppCallContext::default()).is_err());
+            assert!(check_method_call_with_context(s, "org.pyxis.filesystem", "readFile", Some(&serde_json::json!({"scope":"user","path":"~"})), AppCallContext::default()).is_ok());
+            assert!(check_method_call(s, "org.pyxis.evo", "SetOverlayFocus").is_ok());
+            assert!(check_method_call(s, "org.pyxis.session", "lock").is_ok());
+            assert!(check_method_call(s, "org.pyxis.settings", "getAll").is_ok());
+            assert!(check_method_call(s, "org.pyxis.settings", "set").is_ok());
+            assert!(check_method_call(s, "org.pyxis.privilege", "Authenticate").is_ok());
+            assert!(check_method_call(s, "org.pyxis.power", "shutdown").is_ok());
+            assert!(check_method_call(s, "org.pyxis.evo", "Lock").is_ok());
+            assert!(check_method_call(s, "org.pyxis.terminal", "Open").is_ok());
+            assert!(check_method_call(s, "org.pyxis.installer", "Install").is_ok());
+            assert!(check_method_call(s, "org.pyxis.accounts", "create").is_ok());
         }
 
         // Ungranted App & User peers are blocked from privileged/system/capability-gated controls.
         for peer in [&app, &user] {
-            assert!(check_method_call(peer, "org.geckoOS.process", "spawn").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.process", "kill").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.power", "shutdown").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.power", "reboot").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.power", "sleep").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "Authenticate").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "authenticate").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "Dismiss").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "dismiss").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.session", "unlock").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.session", "lock").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.session", "logout").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.session", "switchUser").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.Echo", "EmitSignal").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.appHost", "LaunchApp").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.appHost", "ListRunningApps").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.evo", "SetOverlayFocus").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.evo", "SetOutputConfig").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.evo", "SetAnimationSettings").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "Install").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "Launch").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "GetPermissions").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "SetPermission").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "OpenExternalBrowser").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.accounts", "list").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.accounts", "create").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.installer", "ListAvailable").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.installer", "Install").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.terminal", "Open").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.terminal", "Write").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.settings", "set").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.settings", "getAll").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.settings", "reset").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.time", "setTimezone").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.notification", "show").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.notification", "list").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.network", "getStatus").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.audio", "setVolume").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.sound", "play").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.deviceInfo", "getSerial").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.deviceInfo", "getUUID").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.filesystem", "readFile").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.filesystem", "writeFile").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.unknownService", "doWork").is_err());
+            assert!(check_method_call(peer, "org.pyxis.process", "spawn").is_err());
+            assert!(check_method_call(peer, "org.pyxis.process", "kill").is_err());
+            assert!(check_method_call(peer, "org.pyxis.power", "shutdown").is_err());
+            assert!(check_method_call(peer, "org.pyxis.power", "reboot").is_err());
+            assert!(check_method_call(peer, "org.pyxis.power", "sleep").is_err());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "Authenticate").is_err());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "authenticate").is_err());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "Dismiss").is_err());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "dismiss").is_err());
+            assert!(check_method_call(peer, "org.pyxis.session", "unlock").is_err());
+            assert!(check_method_call(peer, "org.pyxis.session", "lock").is_err());
+            assert!(check_method_call(peer, "org.pyxis.session", "logout").is_err());
+            assert!(check_method_call(peer, "org.pyxis.session", "switchUser").is_err());
+            assert!(check_method_call(peer, "org.pyxis.Echo", "EmitSignal").is_err());
+            assert!(check_method_call(peer, "org.pyxis.appHost", "LaunchApp").is_err());
+            assert!(check_method_call(peer, "org.pyxis.appHost", "ListRunningApps").is_err());
+            assert!(check_method_call(peer, "org.pyxis.evo", "SetOverlayFocus").is_err());
+            assert!(check_method_call(peer, "org.pyxis.evo", "SetOutputConfig").is_err());
+            assert!(check_method_call(peer, "org.pyxis.evo", "SetAnimationSettings").is_err());
+            assert!(check_method_call(peer, "org.pyxis.nova", "Install").is_err());
+            assert!(check_method_call(peer, "org.pyxis.nova", "Launch").is_err());
+            assert!(check_method_call(peer, "org.pyxis.nova", "GetPermissions").is_err());
+            assert!(check_method_call(peer, "org.pyxis.nova", "SetPermission").is_err());
+            assert!(check_method_call(peer, "org.pyxis.nova", "OpenExternalBrowser").is_err());
+            assert!(check_method_call(peer, "org.pyxis.accounts", "list").is_err());
+            assert!(check_method_call(peer, "org.pyxis.accounts", "create").is_err());
+            assert!(check_method_call(peer, "org.pyxis.installer", "ListAvailable").is_err());
+            assert!(check_method_call(peer, "org.pyxis.installer", "Install").is_err());
+            assert!(check_method_call(peer, "org.pyxis.terminal", "Open").is_err());
+            assert!(check_method_call(peer, "org.pyxis.terminal", "Write").is_err());
+            assert!(check_method_call(peer, "org.pyxis.settings", "set").is_err());
+            assert!(check_method_call(peer, "org.pyxis.settings", "getAll").is_err());
+            assert!(check_method_call(peer, "org.pyxis.settings", "reset").is_err());
+            assert!(check_method_call(peer, "org.pyxis.time", "setTimezone").is_err());
+            assert!(check_method_call(peer, "org.pyxis.notification", "show").is_err());
+            assert!(check_method_call(peer, "org.pyxis.notification", "list").is_err());
+            assert!(check_method_call(peer, "org.pyxis.network", "getStatus").is_err());
+            assert!(check_method_call(peer, "org.pyxis.audio", "setVolume").is_err());
+            assert!(check_method_call(peer, "org.pyxis.sound", "play").is_err());
+            assert!(check_method_call(peer, "org.pyxis.deviceInfo", "getSerial").is_err());
+            assert!(check_method_call(peer, "org.pyxis.deviceInfo", "getUUID").is_err());
+            assert!(check_method_call(peer, "org.pyxis.filesystem", "readFile").is_err());
+            assert!(check_method_call(peer, "org.pyxis.filesystem", "writeFile").is_err());
+            assert!(check_method_call(peer, "org.pyxis.unknownService", "doWork").is_err());
         }
 
         // Public read/self-service & custom app-service calls remain permitted.
         for peer in [&app, &user] {
-            assert!(check_method_call(peer, "org.geckoOS.system", "getInfo").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "GetState").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.system", "getInfo").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "GetState").is_ok());
             // An unidentified caller may not revoke (or request) for anyone.
-            assert!(check_method_call(peer, "org.geckoOS.privilege", "Revoke").is_err());
-            assert!(check_method_call(peer, "org.geckoOS.session", "getState").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.settings", "get").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.time", "getClock").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "List").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "GetInfo").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.nova", "GetAppIcon").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.evo", "GetOutputs").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.evo", "GetAnimationState").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.power", "getBatteryStatus").is_ok());
-            assert!(check_method_call(peer, "org.geckoOS.deviceInfo", "getOS").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.privilege", "Revoke").is_err());
+            assert!(check_method_call(peer, "org.pyxis.session", "getState").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.settings", "get").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.time", "getClock").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.nova", "List").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.nova", "GetInfo").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.nova", "GetAppIcon").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.evo", "GetOutputs").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.evo", "GetAnimationState").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.power", "getBatteryStatus").is_ok());
+            assert!(check_method_call(peer, "org.pyxis.deviceInfo", "getOS").is_ok());
             assert!(check_method_call(peer, "com.example.custom", "ping").is_ok());
         }
     }
@@ -630,8 +632,8 @@ mod tests {
     fn only_root_may_emit_through_echo() {
         let shell = PeerIdentity { uid: 1000, gid: 1000, pid: 1, tier: classify_uid_with_daemon(1000, 0) };
         let root = PeerIdentity { uid: 0, gid: 0, pid: 1, tier: classify_uid_with_daemon(0, 0) };
-        assert!(check_method_call(&shell, "org.geckoOS.Echo", "EmitSignal").is_err());
-        assert!(check_method_call(&root, "org.geckoOS.Echo", "EmitSignal").is_ok());
+        assert!(check_method_call(&shell, "org.pyxis.Echo", "EmitSignal").is_err());
+        assert!(check_method_call(&root, "org.pyxis.Echo", "EmitSignal").is_ok());
     }
 
     #[test]
@@ -639,13 +641,13 @@ mod tests {
         let app = PeerIdentity::for_test(65534, Tier::App);
         let body = serde_json::json!({ "appId": "files" });
         for m in ["Request", "request", "Revoke", "revoke"] {
-            assert!(check_method_call_with_context(&app, "org.geckoOS.privilege", m, Some(&body), AppCallContext::default()).is_err());
+            assert!(check_method_call_with_context(&app, "org.pyxis.privilege", m, Some(&body), AppCallContext::default()).is_err());
         }
         let ctx = AppCallContext { app_id: Some("files"), granted_capabilities: None };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.privilege", "Request", Some(&body), ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.privilege", "Request", Some(&body), ctx).is_ok());
         let caps = vec!["settings:write".to_string()];
         let ctx = AppCallContext { app_id: Some("settings"), granted_capabilities: Some(&caps) };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.settings", "getAll", None, ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.settings", "getAll", None, ctx).is_ok());
         assert!(Tier::Shell.is_privileged() && Tier::Root.is_privileged() && !Tier::App.is_privileged());
     }
 
@@ -660,20 +662,20 @@ mod tests {
             app_id: Some("settings"),
             granted_capabilities: Some(&settings_caps),
         };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.accounts", "list", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.accounts", "create", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.session", "switchUser", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.evo", "SetOutputConfig", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.evo", "SetAnimationSettings", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.nova", "GetPermissions", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.nova", "SetPermission", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.settings", "set", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.time", "setTimezone", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.power", "shutdown", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.audio", "setVolume", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.network", "connectWifi", None, settings_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Open", None, settings_ctx).is_err());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.installer", "Install", None, settings_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.accounts", "list", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.accounts", "create", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.session", "switchUser", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.evo", "SetOutputConfig", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.evo", "SetAnimationSettings", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.nova", "GetPermissions", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.nova", "SetPermission", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.settings", "set", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.time", "setTimezone", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "shutdown", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.audio", "setVolume", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.network", "connectWifi", None, settings_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Open", None, settings_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.installer", "Install", None, settings_ctx).is_err());
 
         // network:read alone reads but cannot join an access point or repoint DNS.
         let reader_caps = cap_vec(&["network:read"]);
@@ -682,10 +684,10 @@ mod tests {
             granted_capabilities: Some(&reader_caps),
         };
         for m in ["getStatus", "getType", "getInterfaces", "getIPAddress", "getGateway", "getDNS", "scanWifi"] {
-            assert!(check_method_call_with_context(&app, "org.geckoOS.network", m, None, reader_ctx).is_ok(), "{m}");
+            assert!(check_method_call_with_context(&app, "org.pyxis.network", m, None, reader_ctx).is_ok(), "{m}");
         }
         for m in ["connectWifi", "disconnectWifi", "setInterfaceEnabled", "setDNS", "setHostname"] {
-            assert!(check_method_call_with_context(&app, "org.geckoOS.network", m, None, reader_ctx).is_err(), "{m}");
+            assert!(check_method_call_with_context(&app, "org.pyxis.network", m, None, reader_ctx).is_err(), "{m}");
         }
         // The old plain `network` grant (never produced by Nova now) covers neither tier.
         let legacy_caps = cap_vec(&["network"]);
@@ -693,8 +695,8 @@ mod tests {
             app_id: Some("com.example.legacy"),
             granted_capabilities: Some(&legacy_caps),
         };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.network", "getStatus", None, legacy_ctx).is_err());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.network", "setDNS", None, legacy_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.network", "getStatus", None, legacy_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.network", "setDNS", None, legacy_ctx).is_err());
 
         // Installer app (appManager:install, appManager:manage)
         let installer_caps = cap_vec(&["appManager:install", "appManager:manage"]);
@@ -702,13 +704,13 @@ mod tests {
             app_id: Some("installer"),
             granted_capabilities: Some(&installer_caps),
         };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.installer", "ListAvailable", None, installer_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.installer", "Install", None, installer_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.installer", "Remove", None, installer_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.nova", "Launch", None, installer_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.appHost", "ListRunningApps", None, installer_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.accounts", "list", None, installer_ctx).is_err());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Open", None, installer_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.installer", "ListAvailable", None, installer_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.installer", "Install", None, installer_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.installer", "Remove", None, installer_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.nova", "Launch", None, installer_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.appHost", "ListRunningApps", None, installer_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.accounts", "list", None, installer_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Open", None, installer_ctx).is_err());
 
         // Terminal app (terminal)
         let term_caps = cap_vec(&["terminal"]);
@@ -716,11 +718,11 @@ mod tests {
             app_id: Some("terminal"),
             granted_capabilities: Some(&term_caps),
         };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Open", None, term_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Write", None, term_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Resize", None, term_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.terminal", "Close", None, term_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.installer", "Install", None, term_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Open", None, term_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Write", None, term_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Resize", None, term_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Close", None, term_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.installer", "Install", None, term_ctx).is_err());
 
         // Files app (filesystem:read, filesystem:write, filesystem:user, filesystem:system)
         let files_caps = cap_vec(&["filesystem:read", "filesystem:write", "filesystem:user", "filesystem:system"]);
@@ -730,14 +732,14 @@ mod tests {
         };
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readDirectory",
             Some(&serde_json::json!({ "scope": "user", "path": "~" })),
             files_ctx
         ).is_ok());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "writeFile",
             Some(&serde_json::json!({ "scope": "system", "appId": "files", "path": "/etc/test" })),
             files_ctx
@@ -745,7 +747,7 @@ mod tests {
         // Unscoped filesystem calls remain forbidden even for Files.
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readFile",
             Some(&serde_json::json!({ "path": "/etc/shadow" })),
             files_ctx
@@ -753,7 +755,7 @@ mod tests {
         // Cannot access another app's data without filesystem:apps.
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readFile",
             Some(&serde_json::json!({ "scope": "app:notes", "path": "~/notes.json" })),
             files_ctx
@@ -767,49 +769,49 @@ mod tests {
         };
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readFile",
             Some(&serde_json::json!({ "scope": "app:com.pyxis.hello", "path": "~/data.json" })),
             hello_ctx
         ).is_ok());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readFile",
             Some(&serde_json::json!({ "scope": "user", "path": "~" })),
             hello_ctx
         ).is_err());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.filesystem",
+            "org.pyxis.filesystem",
             "readFile",
             Some(&serde_json::json!({ "scope": "system", "path": "/etc/passwd" })),
             hello_ctx
         ).is_err());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.notification",
+            "org.pyxis.notification",
             "show",
             Some(&serde_json::json!({ "appId": "com.pyxis.hello", "title": "hi" })),
             hello_ctx
         ).is_ok());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.notification",
+            "org.pyxis.notification",
             "show",
             Some(&serde_json::json!({ "appId": "settings", "title": "spoof" })),
             hello_ctx
         ).is_err());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.privilege",
+            "org.pyxis.privilege",
             "Revoke",
             Some(&serde_json::json!({ "appId": "files" })),
             hello_ctx
         ).is_err());
         assert!(check_method_call_with_context(
             &app,
-            "org.geckoOS.privilege",
+            "org.pyxis.privilege",
             "Revoke",
             Some(&serde_json::json!({ "appId": "com.pyxis.hello" })),
             hello_ctx
@@ -820,8 +822,8 @@ mod tests {
             app_id: Some("com.example.power"),
             granted_capabilities: Some(&power_only),
         };
-        assert!(check_method_call_with_context(&app, "org.geckoOS.power", "sleep", None, power_ctx).is_ok());
-        assert!(check_method_call_with_context(&app, "org.geckoOS.power", "shutdown", None, power_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "sleep", None, power_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "shutdown", None, power_ctx).is_err());
     }
 
     #[tokio::test]

@@ -140,7 +140,7 @@ impl DBusSessionManager {
     pub async fn export_service(&self, app_id: &str, pid: u32) -> Result<String> {
         tracing::debug!("Exporting D-Bus service for app: {}", app_id);
 
-        let service_name = format!("org.geckoOS.App.{}", app_id);
+        let service_name = format!("org.pyxis.App.{}", app_id);
 
         self.register_service(
             &service_name,

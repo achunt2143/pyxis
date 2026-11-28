@@ -20,17 +20,17 @@
 # the toast must sit over Files in the second, with the app visible around
 # it, and the third must show no toast.
 
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"]; exit } on = 0 }'; }
 # The edges Bloom has reserved for its top bar and dock, as "top bottom"
 # ("0 0" while Bloom has reported none): a maximized frame starts below the
 # first and ends above the second (see alpha5-shell-layering.txt).
-wa() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
+wa() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
 # One "x y w h" line per rect of the overlay's input region: the status strip,
 # the launch bar and, while there is one, the toast stack (340 wide, rising
 # from the bar's right end).
-orects() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
+orects() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
 toast_rects() { orects | awk '$3 == 340 { n++ } END { print "toast-rects=" n + 0 }'; }
-notes() { echo "notifications=$(echo-cli call org.geckoOS.notification list --interface org.geckoOS.notification --args '{}' | grep -c '"title"')"; }
+notes() { echo "notifications=$(echo-cli call org.pyxis.notification list --interface org.pyxis.notification --args '{}' | grep -c '"title"')"; }
 
 echo "=== the overlay is up, and it is not a window anyone manages ==="
 #!must pyxis-overlay
@@ -38,7 +38,7 @@ pgrep -a vela | grep -o -- '--pyxis-overlay [^ ]*' | head -1
 #!must bloom-overlay
 grep -a -o 'app_id=Some("bloom-overlay")' /var/log/evo.log | head -1
 #!must-not bloom-overlay
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep app_id
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep app_id
 #!must-not uniform
 #!shot overlay-desktop
 
@@ -47,7 +47,7 @@ echo "=== an app, maximized, under a toast ==="
 # the window Files was left at (see alpha5-resize.txt).
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 read FX FY FW FH FID FFOC <<< "$(geom files)"; echo "files: $FX $FY ${FW}x$FH id=$FID"
 read WT WB <<< "$(wa)"
@@ -56,14 +56,14 @@ test "$FW" = 1280 -a "$FH" = $((800 - WT - WB)) && echo FITS || echo "WRONG-SIZE
 # timeout 0: the toast stays until dismissed, so the shots and clicks
 # below don't race it.
 #!must "success": true
-echo-cli call org.geckoOS.notification show --interface org.geckoOS.notification --args '{"title":"Overlay toast","body":"Drawn above every app","timeout":0}' | grep success
+echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args '{"title":"Overlay toast","body":"Drawn above every app","timeout":0}' | grep success
 sleep 3
 #!must toast-rects=1
 toast_rects
 #!shot overlay-over-app
 
 echo "=== beside the toast, the click is the app's ==="
-read BX BY BW BH BID BFOC <<< "$(geom bloom)"; echo-cli call org.geckoOS.evo FocusWindow --interface org.geckoOS.evo --args "{\"window_id\":$BID}" | grep -c success
+read BX BY BW BH BID BFOC <<< "$(geom bloom)"; echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$BID}" | grep -c success
 sleep 1
 #!must files-unfocused
 read FX FY FW FH FID FFOC <<< "$(geom files)"; [ "$FFOC" = false ] && echo files-unfocused || echo "files focused=$FFOC"
@@ -88,7 +88,7 @@ toast_rects
 #!shot overlay-dismissed
 
 echo "=== where the toast was, clicks reach the app again ==="
-echo-cli call org.geckoOS.evo FocusWindow --interface org.geckoOS.evo --args "{\"window_id\":$BID}" | grep -c success
+echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$BID}" | grep -c success
 sleep 1
 PX=$((TX + 60)); PY=$((TY + TH / 2)); echo "where the toast was: $PX,$PY"
 #!pointer click $PX $PY

@@ -150,7 +150,7 @@ impl ServiceRegistry {
       <arg name="data" type="s" direction="out"/>
     </method>
   </interface>
-  <interface name="org.geckoOS.{}">
+  <interface name="org.pyxis.{}">
 "#,
             service_name, interface.name
         );
@@ -225,7 +225,7 @@ mod tests {
         };
 
         let id = registry
-            .register_service("org.geckoOS.calculator", interface)
+            .register_service("org.pyxis.calculator", interface)
             .await
             .unwrap();
 

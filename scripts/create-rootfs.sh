@@ -1585,7 +1585,7 @@ fi
 # The boot sound, once the shell is on its way. It goes through echo's
 # sound service, the one path every system sound takes (see sound.rs). In the
 # background, so a slow or silent audio stack never holds up the boot.
-( sleep 3; /usr/bin/echo-cli call org.geckoOS.sound play --interface org.geckoOS.sound \
+( sleep 3; /usr/bin/echo-cli call org.pyxis.sound play --interface org.pyxis.sound \
       --args '{"name":"boot"}' > /var/log/boot-sound.log 2>&1 ) &
 
 echo "=== GeckoOS boot sequence complete ==="
@@ -1780,7 +1780,7 @@ stage_bloom_app() {
     # same way testapp is (manifest.webapp + webroot/ under
     # /usr/share/geckoOS/apps/bloom/), and launched at boot below in place
     # of the earlier plain-HTTP interim measure -- Bloom's own
-    # EchoClient.ts/useEcho.ts already call the real org.geckoOS.* methods
+    # EchoClient.ts/useEcho.ts already call the real org.pyxis.* methods
     # (appHost, nova, power, network, terminal, ...) this session wired
     # up; this stage is what actually gets it running through the
     # compiled-in window.geckoOS bridge instead of the
@@ -1961,7 +1961,7 @@ stage_browser_app() {
 
 stage_files_app() {
     log_section "Stage 8f: standalone Files app"
-    # Real directory browsing via org.geckoOS.filesystem's readDirectory,
+    # Real directory browsing via org.pyxis.filesystem's readDirectory,
     # plus new folder, rename and delete, which need filesystem:write. Its
     # calls reach the user's home (filesystem:user) and, read-only, the rest
     # of the root filesystem (filesystem:system), not just its own data; both
@@ -1972,7 +1972,7 @@ stage_files_app() {
 
 stage_notes_app() {
     log_section "Stage 8g: standalone Notes app"
-    # Persists JSON docs through org.geckoOS.filesystem (see
+    # Persists JSON docs through org.pyxis.filesystem (see
     # @pyxis/app-sdk's appStorage.ts).
     _stage_pyxis_app "notes" "Notes" "pim" \
         '"filesystem:read","filesystem:write"' "windowed"
@@ -1992,7 +1992,7 @@ stage_tasks_app() {
 
 stage_settings_app() {
     log_section "Stage 8j: standalone Settings app"
-    # Writes theme/wallpaper through org.geckoOS.settings (settings:write,
+    # Writes theme/wallpaper through org.pyxis.settings (settings:write,
     # privileged: `settings` is on Nova's PRIVILEGED_APP_IDS), and has the
     # Sound page (audio), the network status (network) and sleep/reboot/
     # shutdown (power).
@@ -2002,7 +2002,7 @@ stage_settings_app() {
 
 stage_installer_app() {
     log_section "Stage 8k: standalone App Installer"
-    # Drives org.geckoOS.installer (opkg .ipk install/remove), which then
+    # Drives org.pyxis.installer (opkg .ipk install/remove), which then
     # refreshes Nova's registry. appManager:* are the two KNOWN_CAPABILITIES
     # entries covering install/manage rights.
     _stage_pyxis_app "installer" "App Installer" "system" \
@@ -2017,7 +2017,7 @@ stage_installer_app() {
 stage_system_sounds() {
     log_section "Stage 9b: System sounds"
 
-    # Played by echo's org.geckoOS.sound (echo/src/services/sound.rs), by
+    # Played by echo's org.pyxis.sound (echo/src/services/sound.rs), by
     # name: boot, shutdown, notification, error. The files are placeholders,
     # dropped into system-sounds/ at the repo root; swapping them needs no
     # code change. Any format pw-play reads works (libsndfile: wav, ogg,

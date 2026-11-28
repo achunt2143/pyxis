@@ -1,7 +1,7 @@
 //! Confined filesystem calls: the half of the filesystem service that apps
 //! get.
 //!
-//! An app never reaches `org.geckoOS.filesystem` directly. Its calls go
+//! An app never reaches `org.pyxis.filesystem` directly. Its calls go
 //! through the bridge (`PyxisBridgeParent.sys.mjs`), which stamps each one
 //! with a `scope`, over anything the page sent. Only the bridge can: it knows
 //! which app is calling, and echo does not (a connection carries no peer
@@ -592,7 +592,7 @@ impl Jail {
             "copy" => self.copy(root, text(body, "source"), text(body, "destination")),
             "move" => self.rename(root, text(body, "source"), text(body, "destination")),
             "chmod" => self.chmod(root, text(body, "path"), mode.unwrap_or(0o755)),
-            other => bail!("org.geckoOS.filesystem has no method {other:?}"),
+            other => bail!("org.pyxis.filesystem has no method {other:?}"),
         }
     }
 

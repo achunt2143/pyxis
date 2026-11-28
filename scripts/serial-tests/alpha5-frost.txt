@@ -49,13 +49,13 @@
 # times the field was rebuilt in five seconds (at most four a second), and how
 # long an update takes.
 
-evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "$a"; }
+evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "$a"; }
 fstate() { evo GetFrostState | tr -d ' \n'; }
 # The tier ("f0" or "f1") of window id $1, and the field's rebuild count.
 ftier() { fstate | grep -o "\"$1\":\"f[01]\"" | head -1 | cut -d'"' -f4; }
 fupdates() { fstate | grep -o '"f1":[0-9]*' | head -1 | cut -d: -f2; }
 fps() { evo GetRenderingStatus | awk '/"fps"/ { gsub(/[",:]/, ""); print $2 }'; }
-sset() { echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
+sset() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
 geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 # What Bloom would have sent, for a vela whose bridge refuses SetAppIdentity.
 # $1 is the theme, $2 the material.
@@ -80,9 +80,9 @@ sleep 4
 echo "=== two floating windows ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 15
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must NOTES-UP
 test -n "$(geom notes)" && echo NOTES-UP || echo NOTES-NOT-UP
@@ -230,6 +230,6 @@ echo "=== tidy up ==="
 sset pyxis.wallpaper.pinnedTime null > /dev/null
 sset pyxis.wallpaper.motion '"flow"' > /dev/null
 sset pyxis.theme '"light"' > /dev/null
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
 echo done

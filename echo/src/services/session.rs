@@ -52,7 +52,7 @@ use sha2::{Digest, Sha256};
 
 use super::accounts::{hash_is_set, Users};
 
-pub const SESSION_IFACE: &str = "org.geckoOS.session";
+pub const SESSION_IFACE: &str = "org.pyxis.session";
 pub const METHOD_LOCK: &str = "lock";
 pub const METHOD_UNLOCK: &str = "unlock";
 pub const METHOD_SWITCH_USER: &str = "switchUser";

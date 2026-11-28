@@ -29,12 +29,12 @@ st() { grep -a "PYXIS-WALLPAPER state=" /var/log/vela.log | tail -1; }
 waitlog() { i=0; while [ $i -lt $(($2 * 2)) ]; do grep -aq -- "$1" /var/log/vela.log && { echo "$3"; return 0; }; sleep 0.5; i=$((i + 1)); done; echo "SIGNAL-MISSED: no '$1' in vela.log after $2 s"; return 1; }
 # Wait for the desktop's newest state line to read $1.
 waitst() { i=0; while [ $i -lt $(($2 * 2)) ]; do st | grep -q "state=$1" && { echo "STATE-$1"; return 0; }; sleep 0.5; i=$((i + 1)); done; echo "STATE-NOT-$1: $(st)"; return 1; }
-sset() { echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
+sset() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"success": true'; }
 # One grab of a patch of desktop, clear of the bar, the dock and app windows.
 grab() { grim -g "60,120 360x260" -t ppm - 2>/dev/null | md5sum | cut -c1-12; }
 # Two grabs $1 s apart: MOVED or STEADY.
 moved() { a=$(grab); sleep $1; b=$(grab); test "$a" != "$b" && echo "MOVED $a $b" || echo "STEADY $a"; }
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 # CPU of Evo and every geckouser process (the shell's vela), in % of one core over $1 s.
 ticks() { t=0; for d in /proc/[0-9]*; do u=$(awk '/^Uid:/ { print $2 }' $d/status 2>/dev/null); c=$(cat $d/comm 2>/dev/null); if [ "$u" = 1000 ] || [ "$c" = evo ]; then s=$(awk '{ sub(/.*\) /, ""); print $12 + $13 }' $d/stat 2>/dev/null); t=$((t + ${s:-0})); fi; done; echo $t; }
 cpu() { a=$(ticks); sleep $1; b=$(ticks); awk -v a=$a -v b=$b -v s=$1 'BEGIN { printf "%.1f\n", (b - a) / s }'; }
@@ -43,7 +43,7 @@ echo "=== the desktop draws Daylight, flowing, through WebGL ==="
 sleep 20
 # What Evo lists before anything is launched (only the shell should be there):
 # a stray full-screen window here pauses the wallpaper for the whole run.
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -o '"\(app_id\|width\|height\|title_label\)": [^,]*' | paste -sd' '
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -o '"\(app_id\|width\|height\|title_label\)": [^,]*' | paste -sd' '
 #!must STATE-flowing
 waitst flowing 40
 # The desktop's first lines: the window store's app ids (store=) say what it
@@ -102,7 +102,7 @@ waitst flowing 10
 moved 8
 # Echo validates: a bad value is refused and the desktop keeps its wallpaper.
 #!must must be one of
-echo-cli call org.geckoOS.settings set --interface org.geckoOS.settings --args '{"key":"pyxis.wallpaper","value":"plaid"}' 2>&1 | grep -o 'must be one of[^"]*' | head -1
+echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args '{"key":"pyxis.wallpaper","value":"plaid"}' 2>&1 | grep -o 'must be one of[^"]*' | head -1
 #!must-not wallpaper=plaid
 grep -a "PYXIS-WALLPAPER-SETTING" /var/log/vela.log | tail -2
 
@@ -139,7 +139,7 @@ awk -v f1=$F1 -v f2=$F2 -v s1=$S1 -v s2=$S2 'BEGIN { f = (f1 < f2 ? f1 : f2); s 
 echo "=== under a maximized app the wallpaper stops drawing, and resumes after ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 read FX FY FW FH FID <<< "$(geom files)"; echo "files: $FX,$FY ${FW}x$FH id=$FID"
 #!must STATE-paused
@@ -154,7 +154,7 @@ P1=$(cpu 20); echo "maximized, paused: $P1"
 # state line is written when the state changes, before sizes are re-read).
 EX0=$(grep -ac "PYXIS-WALLPAPER-EXPOSURE" /var/log/vela.log); echo "exposure lines so far: $EX0"
 #!must 1
-echo-cli call org.geckoOS.evo UnmaximizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo UnmaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$FID}" | grep -c '"success": true'
 sleep 4
 read FX FY FW FH FID <<< "$(geom files)"; echo "files restored: $FX,$FY ${FW}x$FH"
 #!must STATE-flowing
@@ -164,7 +164,7 @@ grep -a "PYXIS-WALLPAPER-EXPOSURE" /var/log/vela.log | tail -3
 #!must EXPOSURE-COUNTS-WINDOW
 grep -a "PYXIS-WALLPAPER-EXPOSURE" /var/log/vela.log | tail -n +$((EX0 + 1)) | tail -1 | awk '{ split($2, e, "="); split($3, w, "="); print (e[2] >= 0.18 && e[2] <= 0.45 && w[2] == 1 ? "EXPOSURE-COUNTS-WINDOW " : "EXPOSURE-WRONG ") $0 }'
 #!must 1
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -c success
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -c success
 #!must STATE-flowing
 waitst flowing 20
 

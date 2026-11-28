@@ -10,7 +10,7 @@
 //! transparent wherever Bloom draws nothing.
 //!
 //! Gecko can't give a toplevel an input region, so it can't say which of its
-//! pixels are clickable. Bloom tells Evo instead: `org.geckoOS.evo
+//! pixels are clickable. Bloom tells Evo instead: `org.pyxis.evo
 //! SetOverlayRegion` sends the rectangles it currently draws in (a toast
 //! stack, say), and the overlay takes input only there. Everywhere else a
 //! click falls through to the window beneath. Until Bloom sends a region the

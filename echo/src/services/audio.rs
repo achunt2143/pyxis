@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use super::sound::as_session_user;
 
-pub const AUDIO_IFACE: &str = "org.geckoOS.audio";
+pub const AUDIO_IFACE: &str = "org.pyxis.audio";
 pub const SIGNAL_VOLUME_CHANGED: &str = "VolumeChanged";
 pub const SIGNAL_OUTPUT_CHANGED: &str = "OutputChanged";
 pub const SIGNAL_INPUT_VOLUME_CHANGED: &str = "InputVolumeChanged";

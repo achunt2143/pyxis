@@ -28,18 +28,18 @@
 # is what every app was until 2026-09-25).
 
 # Frame geometry of the first window whose app_id is $1, as "x y w h id".
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 
 # The edges Bloom has reserved for its top bar and dock, as "top bottom"
 # ("0 0" while Bloom has reported none): a maximized frame starts below the
 # first and ends above the second (see alpha5-shell-layering.txt).
-wa() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
+wa() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | awk '/"top"/ { gsub(/[",:]/, ""); t = $2 } /"bottom"/ { gsub(/[",:]/, ""); b = $2 } END { print t + 0, b + 0 }'; }
 
 # Bloom reports the work area through the vela bridge. On a vela built before
 # SetWorkArea was allowed there, it cannot, so say it for Bloom: this suite
 # drags windows by their title bars and resize bands, and a window under the
 # bar's input region can't be reached. (Does nothing once Bloom has reported.)
-read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || echo-cli call org.geckoOS.evo SetWorkArea --interface org.geckoOS.evo --args '{"top":44,"bottom":76}' | grep -c success
+read WT0 WB0 <<< "$(wa)"; [ "$WT0" != 0 ] || echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":44,"bottom":76}' | grep -c success
 
 echo "=== launch an app to resize ==="
 # Only a first-run window opens maximized. An image someone used by hand
@@ -47,7 +47,7 @@ echo "=== launch an app to resize ==="
 # profile, and the suite would start from that instead.
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 
 echo "=== maximized: the frame fits the screen, header included ==="
@@ -59,7 +59,7 @@ test "$MW" = 1280 -a "$MH" = $((800 - WT - WB)) && echo FITS || echo "WRONG-SIZE
 
 echo "=== restore it, so it has edges to drag ==="
 #!must "success": true
-echo-cli call org.geckoOS.evo UnmaximizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$ID}" | grep success
+echo-cli call org.pyxis.evo UnmaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$ID}" | grep success
 sleep 3
 
 #!must-not uniform
@@ -86,7 +86,7 @@ echo "=== make room: the bands must be clear of the strip and the bar ==="
 # (Evo shrinks and moves the window to fit); they are put back at the end.
 read WT0 WB0 <<< "$(wa)"
 #!must "success": true
-echo-cli call org.geckoOS.evo SetWorkArea --interface org.geckoOS.evo --args '{"top":60,"bottom":110}' | grep '"success"'
+echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":60,"bottom":110}' | grep '"success"'
 sleep 3
 read X Y W H ID <<< "$(geom files)"; echo "with room: x=$X y=$Y w=$W h=$H"
 #!must BANDS-CLEAR
@@ -143,5 +143,5 @@ echo "=== Evo's own record of the grab ==="
 grep -a 'SSD resize band press' /var/log/evo.log | tail -2
 
 echo "=== clean up ==="
-echo-cli call org.geckoOS.evo SetWorkArea --interface org.geckoOS.evo --args "{\"top\":$WT0,\"bottom\":$WB0}" | grep -c success
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args "{\"top\":$WT0,\"bottom\":$WB0}" | grep -c success
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'

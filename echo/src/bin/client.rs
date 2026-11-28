@@ -133,7 +133,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Calls `org.geckoOS.system.listServices`, not `org.geckoOS.Echo`'s
+/// Calls `org.pyxis.system.listServices`, not `org.pyxis.Echo`'s
 /// `ListServices`.
 ///
 /// The latter reads `ServiceRegistry` alone, and nothing but an over-the-wire
@@ -148,8 +148,8 @@ async fn list_services(client: &EchoClient) -> Result<(), Box<dyn Error>> {
     println!();
 
     let result = client.call_method(
-        "org.geckoOS.system",
-        "org.geckoOS.system",
+        "org.pyxis.system",
+        "org.pyxis.system",
         "listServices",
         serde_json::json!({}),
     ).await?;
@@ -218,7 +218,7 @@ async fn list_services(client: &EchoClient) -> Result<(), Box<dyn Error>> {
 
 async fn service_info(client: &EchoClient, service: &str) -> Result<(), Box<dyn Error>> {
     let result = client.call_method(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "Bus",
         "GetServiceInfo",
         serde_json::json!({
@@ -303,8 +303,8 @@ async fn emit_signal(
 
 async fn show_status(client: &EchoClient) -> Result<(), Box<dyn Error>> {
     let services_result = client.call_method(
-        "org.geckoOS.system",
-        "org.geckoOS.system",
+        "org.pyxis.system",
+        "org.pyxis.system",
         "listServices",
         serde_json::json!({}),
     ).await?;
@@ -386,7 +386,7 @@ async fn register_service(client: &EchoClient, name: &str) -> Result<(), Box<dyn
     };
 
     let result = client.call_method(
-        "org.geckoOS.Echo",
+        "org.pyxis.Echo",
         "Bus",
         "RegisterService",
         serde_json::json!({
@@ -415,8 +415,8 @@ async fn ping(client: &EchoClient) -> Result<(), Box<dyn Error>> {
     let start = std::time::Instant::now();
 
     let _ = client.call_method(
-        "org.geckoOS.system",
-        "org.geckoOS.system",
+        "org.pyxis.system",
+        "org.pyxis.system",
         "ping",
         serde_json::json!({}),
     ).await?;

@@ -5,7 +5,7 @@
 //!   - manifest discovery under `/usr/share/geckoOS/apps/<id>/manifest.json`
 //!   - launch / close / kill / restart with PID + session tracking
 //!   - lifecycle signal emission (`AppStarting`, `AppRunning`, `AppStopped`,
-//!     `AppCrashed`) on the `org.geckoOS.appHost` interface
+//!     `AppCrashed`) on the `org.pyxis.appHost` interface
 //!
 //! This is the process-lifecycle layer of the systems stack. Shells (Pyxis) use
 //! the `appHost.*` interface; the old `appManager` service was deleted in alpha 6.
@@ -62,7 +62,7 @@ const DEFAULT_MEMORY_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 const DEFAULT_PIDS_MAX: u32 = 256;
 
 /// Interface name for app host IPC + signals.
-pub const APPHOST_IFACE: &str = "org.geckoOS.appHost";
+pub const APPHOST_IFACE: &str = "org.pyxis.appHost";
 
 // ---------- Public types ----------
 

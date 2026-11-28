@@ -49,7 +49,7 @@
 # Printed: the Veil and Clear frame counts, the fps while locked and the
 # refusal counts. Fails if the password appears in any log.
 
-evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "$a"; }
+evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "$a"; }
 lst() { evo GetLockState | tr -d ' \n'; }
 # A top-level boolean or scalar of GetLockState (the frames object removed first).
 lf() { lst | sed 's/"frames":{[^}]*}//' | grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
@@ -57,9 +57,9 @@ lf() { lst | sed 's/"frames":{[^}]*}//' | grep -o "\"$1\":[^,}]*" | head -1 | cu
 lfr() { lst | grep -o '"frames":{[^}]*}' | grep -o "\"$1\":[0-9]*" | cut -d: -f2; }
 # Wait (up to $3 * 0.1 s) for GetLockState's field $1 to equal $2.
 lwait() { i=0; while [ $i -lt $3 ]; do [ "$(lf $1)" = "$2" ] && { echo "LOCK-$1=$2"; return 0; }; sleep 0.1; i=$((i + 1)); done; echo "LOCK-$1-NOT-$2 ($(lst))"; return 1; }
-sstate() { echo-cli call org.geckoOS.session getState --interface org.geckoOS.session --args '{}' | tr -d ' \n'; }
+sstate() { echo-cli call org.pyxis.session getState --interface org.pyxis.session --args '{}' | tr -d ' \n'; }
 sflag() { sstate | grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
-unlock() { echo-cli call org.geckoOS.session unlock --interface org.geckoOS.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; }
+unlock() { echo-cli call org.pyxis.session unlock --interface org.pyxis.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; }
 ostate() { evo GetOverlayState | tr -d ' \n'; }
 geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 focused() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["focused"]; exit } on = 0 }'; }
@@ -75,10 +75,10 @@ WRONG1='definitely-not-it-1'
 
 echo "=== a password, and Files open ==="
 #!must "ok": true
-echo-cli call org.geckoOS.accounts setPassword --interface org.geckoOS.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
+echo-cli call org.pyxis.accounts setPassword --interface org.pyxis.accounts --args "{\"user\":\"geckouser\",\"current\":\"\",\"new\":\"$PASS\"}" | grep '"ok"'
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 20
 #!must FILES-UP
 test -n "$(geom files)" && echo FILES-UP || echo FILES-NOT-UP
@@ -174,14 +174,14 @@ test "$(lf locked)" = true -a "$(sflag locked)" = true && echo STILL-LOCKED-AFTE
 echo "=== a forged LockChanged is refused: Evo stays locked and counts it ==="
 R0=$(lf refused_macs); echo "refused before: $R0"
 ZERO=$(printf '0%.0s' $(seq 1 64))
-echo-cli emit org.geckoOS.session LockChanged --data "{\"locked\":false,\"seq\":99999999999999,\"mac\":\"$ZERO\"}" | tail -1
+echo-cli emit org.pyxis.session LockChanged --data "{\"locked\":false,\"seq\":99999999999999,\"mac\":\"$ZERO\"}" | tail -1
 sleep 2
 #!must FORGERY-COUNTED
 test "$(lf refused_macs)" -gt "$R0" && echo FORGERY-COUNTED || echo "NOT-COUNTED $R0 -> $(lf refused_macs)"
 #!must STILL-LOCKED-AFTER-FORGERY
 test "$(lf locked)" = true && echo STILL-LOCKED-AFTER-FORGERY || echo "UNLOCKED-BY-FORGERY $(lst)"
 # And one with no mac at all, and a lock signal (which is always welcome).
-echo-cli emit org.geckoOS.session LockChanged --data '{"locked":false,"seq":99999999999998}' | tail -1
+echo-cli emit org.pyxis.session LockChanged --data '{"locked":false,"seq":99999999999998}' | tail -1
 sleep 1
 #!must STILL-LOCKED-NO-MAC
 test "$(lf locked)" = true && echo STILL-LOCKED-NO-MAC || echo "UNLOCKED-NO-MAC $(lst)"

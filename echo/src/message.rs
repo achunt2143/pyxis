@@ -194,36 +194,36 @@ mod tests {
 
     #[test]
     fn test_method_call_creation() {
-        let msg = Message::method_call("org.geckoOS.calculator", "Math", "Add",
+        let msg = Message::method_call("org.pyxis.calculator", "Math", "Add",
             serde_json::json!({ "a": 5, "b": 3 })).unwrap();
         assert_eq!(msg.header.message_type, MessageType::MethodCall);
-        assert_eq!(msg.header.destination, "org.geckoOS.calculator");
+        assert_eq!(msg.header.destination, "org.pyxis.calculator");
     }
 
     #[test]
     fn test_signal_creation() {
-        let msg = Message::signal("org.geckoOS.Process", "ProcessTerminated",
+        let msg = Message::signal("org.pyxis.Process", "ProcessTerminated",
             serde_json::json!({ "pid": 1001 })).unwrap();
         assert_eq!(msg.header.message_type, MessageType::Signal);
     }
 
     #[test]
     fn test_message_matching() {
-        let msg = Message::signal("org.geckoOS.Process", "ProcessTerminated",
+        let msg = Message::signal("org.pyxis.Process", "ProcessTerminated",
             serde_json::json!({})).unwrap();
-        assert!(msg.matches_filter("org.geckoOS.Process", "ProcessTerminated"));
-        assert!(msg.matches_filter("org.geckoOS.Process", ""));
-        assert!(!msg.matches_filter("org.geckoOS.Other", ""));
+        assert!(msg.matches_filter("org.pyxis.Process", "ProcessTerminated"));
+        assert!(msg.matches_filter("org.pyxis.Process", ""));
+        assert!(!msg.matches_filter("org.pyxis.Other", ""));
     }
 
     #[test]
     fn a_password_call_never_prints_its_body() {
         let secret = "hunter2-do-not-log";
         let calls = [
-            ("org.geckoOS.session", "unlock", serde_json::json!({ "password": secret })),
-            ("org.geckoOS.accounts", "setPassword", serde_json::json!({ "user": "u", "current": secret, "new": secret })),
+            ("org.pyxis.session", "unlock", serde_json::json!({ "password": secret })),
+            ("org.pyxis.accounts", "setPassword", serde_json::json!({ "user": "u", "current": secret, "new": secret })),
             // A miscased name finds no handler but must not print either.
-            ("org.geckoOS.SESSION", "Unlock", serde_json::json!({ "password": secret })),
+            ("org.pyxis.SESSION", "Unlock", serde_json::json!({ "password": secret })),
         ];
         for (destination, method, body) in calls {
             let msg = Message::method_call(destination, destination, method, body).unwrap();
@@ -241,11 +241,11 @@ mod tests {
 
     #[test]
     fn other_calls_print_as_before() {
-        let msg = Message::method_call("org.geckoOS.session", "org.geckoOS.session", "lock",
+        let msg = Message::method_call("org.pyxis.session", "org.pyxis.session", "lock",
             serde_json::json!({ "why": "visible" })).unwrap();
         assert!(!msg.body_is_secret());
         assert!(format!("{msg:?}").contains("visible"));
-        let msg = Message::method_call("org.geckoOS.accounts", "org.geckoOS.accounts", "setProfile",
+        let msg = Message::method_call("org.pyxis.accounts", "org.pyxis.accounts", "setProfile",
             serde_json::json!({ "display_name": "visible" })).unwrap();
         assert!(format!("{msg:?}").contains("visible"));
     }

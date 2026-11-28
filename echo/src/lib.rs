@@ -8,6 +8,7 @@ pub mod signals;
 pub mod services;
 pub mod security;
 pub mod signal_policy;
+pub mod legacy_names;
 
 pub const MAX_PENDING_REPLIES: usize = 256;
 pub const FORWARD_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -61,6 +62,7 @@ pub struct IPCBus {
     // pending_replies entry per signal with nothing to ever resolve it).
     broadcast_senders: Arc<DashMap<String, mpsc::Sender<Message>>>,
     external_services: Arc<DashMap<String, String>>,
+    legacy: legacy_names::LegacyNames,
 }
 
 // pub type HandlerFn = Box<dyn Fn(Message) -> Pin<Box<dyn Future<Output = Result<Message>> + Send>> + Send + Sync>;
@@ -118,6 +120,7 @@ impl IPCBus {
             external_services: Arc::new(DashMap::new()),
             connection_senders: Arc::new(DashMap::new()),
             broadcast_senders: Arc::new(DashMap::new()),
+            legacy: legacy_names::LegacyNames::new(),
         };
 
         tracing::info!("IPC Bus initialized successfully");
@@ -155,6 +158,11 @@ impl IPCBus {
         let service_id = self.registry.register_service(name, interface).await?;
         tracing::info!("Service registered: {} ({})", name, service_id);
         Ok(service_id)
+    }
+
+    /// Connections that spoke `org.geckoOS.*` (see [`legacy_names`]).
+    pub fn legacy_names(&self) -> &legacy_names::LegacyNames {
+        &self.legacy
     }
 
     pub fn connection_peer(&self, connection_id: &str) -> Option<security::PeerIdentity> {
@@ -236,6 +244,7 @@ impl IPCBus {
         self.active_connections.remove(id);
         self.connection_senders.remove(id);
         self.broadcast_senders.remove(id);
+        self.legacy.forget(id);
         let owned_services: Vec<String> = self
             .external_services
             .iter()
@@ -277,6 +286,11 @@ impl IPCBus {
                 signal_policy::app_permissions_for_pid(pid)
             }) {
                 let _ = tx.send(message.clone()).await;
+                if self.legacy.is_legacy(&id) {
+                    if let Some(copy) = legacy_names::legacy_copy(message) {
+                        let _ = tx.send(copy).await;
+                    }
+                }
             }
         }
     }
@@ -349,12 +363,12 @@ impl IPCBus {
         // gap was only for calls originating inside the daemon.
         //
         // Concretely, this is the last link of alpha2 #10: `Nova::focus` runs
-        // in-process and calls `org.geckoOS.evo` `FocusWindow`; Evo is an
+        // in-process and calls `org.pyxis.evo` `FocusWindow`; Evo is an
         // external client, so the call was rejected by the router and
         // restore-from-dock could never work — even once the session and its
         // surfaces were correct. Measured on-device as
         // "Method call failed: No handler registered for
-        // org.geckoOS.evo.FocusWindow" with the right window id in hand.
+        // org.pyxis.evo.FocusWindow" with the right window id in hand.
         let response = if self.router().has_handler(service, method) {
             self.send_message(message).await?
         } else if let Some(conn_id) = self.get_connection_for_service(service).await {
@@ -605,7 +619,7 @@ impl EchoClient {
     /// Register a service
     pub async fn register_service(&mut self, name: &str, interface: ServiceInterface) -> Result<String> {
         let result = self.call_method(
-            "org.geckoOS.Echo",
+            "org.pyxis.Echo",
             "Bus",
             "RegisterService",
             serde_json::json!({

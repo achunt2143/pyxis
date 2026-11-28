@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use anyhow::{Result, anyhow};
 
-/// Every method of `org.geckoOS.filesystem`, for daemon.rs to register.
+/// Every method of `org.pyxis.filesystem`, for daemon.rs to register.
 pub const METHODS: &[&str] = &[
     "readDirectory",
     "readFile",
@@ -80,7 +80,7 @@ impl FilesystemService {
             "copy" => Self::copy(field(body, "source", ""), field(body, "destination", "")),
             "move" => Self::move_file(field(body, "source", ""), field(body, "destination", "")),
             "chmod" => Self::chmod(field(body, "path", ""), mode.unwrap_or(0o755) as u32),
-            other => Err(anyhow!("org.geckoOS.filesystem has no method {other:?}")),
+            other => Err(anyhow!("org.pyxis.filesystem has no method {other:?}")),
         }
     }
 

@@ -4,7 +4,7 @@
 //! copy of these in its design tokens; lane T's contract test in
 //! pyxis-experience reads this file by name, so keep the names and shapes.
 //!
-//! Also the apps' identities, which Bloom sends (`org.geckoOS.evo
+//! Also the apps' identities, which Bloom sends (`org.pyxis.evo
 //! SetAppIdentity {apps: [{app_id, name, accent, icon}], dark}`): the title
 //! bar shows the app's icon and name, looked up by the window's *trusted* app
 //! id (the security context's, never the client's claim), then the client's

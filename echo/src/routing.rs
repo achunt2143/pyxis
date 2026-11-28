@@ -128,7 +128,7 @@ impl MessageRouter {
     /// `services::system::SystemService::list_services`.
     ///
     /// Handler keys are stored as `"{destination}.{method}"` and destinations
-    /// themselves contain dots (`org.geckoOS.filesystem`), so the split is on
+    /// themselves contain dots (`org.pyxis.filesystem`), so the split is on
     /// the LAST dot, not the first.
     pub fn handler_entries(&self) -> Vec<(String, String)> {
         self.handlers
@@ -189,8 +189,8 @@ mod tests {
     #[tokio::test]
     async fn test_route_addition() {
         let router = MessageRouter::new().unwrap();
-        router.add_route("org.geckoOS.calculator", "Math.*", 100);
-        let routes = router.get_routes("org.geckoOS.calculator");
+        router.add_route("org.pyxis.calculator", "Math.*", 100);
+        let routes = router.get_routes("org.pyxis.calculator");
         assert_eq!(routes.len(), 1);
         assert_eq!(routes[0].pattern, "Math.*");
         assert_eq!(routes[0].priority, 100);
@@ -206,7 +206,7 @@ mod tests {
     //     Ok(Message::method_return(msg.header.message_id, json!({"entries": []})))
     // })
     //     });
-    //     router.register_handler("org.geckoOS.test", "TestMethod", handler);
+    //     router.register_handler("org.pyxis.test", "TestMethod", handler);
     //     assert_eq!(router.handler_count(), 1);
     // }
 
@@ -246,7 +246,7 @@ mod tests {
         let _guard = tracing::subscriber::set_default(subscriber);
 
         let router = MessageRouter::new().unwrap();
-        for (destination, method) in [("org.geckoOS.session", "unlock"), ("org.geckoOS.accounts", "setPassword")] {
+        for (destination, method) in [("org.pyxis.session", "unlock"), ("org.pyxis.accounts", "setPassword")] {
             router.register_handler(
                 destination,
                 method,
@@ -256,10 +256,10 @@ mod tests {
             );
         }
         for (destination, method) in [
-            ("org.geckoOS.session", "unlock"),
-            ("org.geckoOS.accounts", "setPassword"),
+            ("org.pyxis.session", "unlock"),
+            ("org.pyxis.accounts", "setPassword"),
             // Nothing registered here: the "No handler" path.
-            ("org.geckoOS.session", "Unlock"),
+            ("org.pyxis.session", "Unlock"),
         ] {
             let body = json!({ "password": secret, "current": secret, "new": secret });
             let msg = Message::method_call(destination, destination, method, body).unwrap();
@@ -268,7 +268,7 @@ mod tests {
 
         let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
         // The router did log these calls (at debug), so the test can fail.
-        assert!(logged.contains("handler key org.geckoOS.session.unlock"), "{logged}");
+        assert!(logged.contains("handler key org.pyxis.session.unlock"), "{logged}");
         assert!(logged.contains(crate::message::REDACTED), "{logged}");
         assert!(!logged.contains(secret), "{logged}");
     }

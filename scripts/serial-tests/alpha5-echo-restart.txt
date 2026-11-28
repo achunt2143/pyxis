@@ -20,9 +20,9 @@
 # daemon that launched the app is gone), so it is matched by the client's pid.
 
 # Surfaces appHost holds, as one line of window ids ("" if none).
-surfaces() { echo-cli call org.geckoOS.appHost ListSurfaceSessions --interface org.geckoOS.appHost --args '{}' | tr -d ' \n' | grep -o '"surfaces":\[[0-9,]*\]' | tr '\n' ' '; }
+surfaces() { echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}' | tr -d ' \n' | grep -o '"surfaces":\[[0-9,]*\]' | tr '\n' ' '; }
 # How many windows Evo reports for app $1.
-count() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | grep -c "\"app_id\": *\"$1\""; }
+count() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -c "\"app_id\": *\"$1\""; }
 
 # Stand-in for the app-uid split on an image built before it (copied from alpha5-app-uid.txt).
 [ $REBUILT = yes ] || { grep -q '^pyxisapp:' /etc/passwd || echo 'pyxisapp:x:1001:1001:Pyxis app user:/home/pyxisapp:/usr/sbin/nologin' >> /etc/passwd; grep -q '^pyxisapp:' /etc/group || echo 'pyxisapp:x:1001:' >> /etc/group; grep -q '^pyxisapp:' /etc/shadow || echo 'pyxisapp:*:20000:0:99999:7:::' >> /etc/shadow; chmod 711 /run/user/1000; chown 1000:1000 /run/user/1000/wayland-0; chmod 600 /run/user/1000/wayland-0; chmod 755 /run/user/1000/geckoOS; mkdir -p /home/pyxisapp/.cache/fontconfig /home/pyxisapp/.config; chown -R 1001:1001 /home/pyxisapp; chmod 700 /home/pyxisapp; [ -S /run/pyxis/pulse/native ] || { mkdir -p /run/pyxis/pulse /etc/pipewire/pipewire-pulse.conf.d; chown 1000:1000 /run/pyxis/pulse; chmod 755 /run/pyxis/pulse; printf 'pulse.properties = {\n    server.address = [\n        "unix:native"\n        "unix:/run/pyxis/pulse/native"\n    ]\n}\n' > /etc/pipewire/pipewire-pulse.conf.d/10-pyxis-apps.conf; pkill -x pipewire-pulse; sleep 1; setsid setpriv --reuid=1000 --regid=1000 --groups audio env XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/geckouser /usr/bin/pipewire-pulse > /var/log/pipewire-pulse.log 2>&1 < /dev/null & sleep 3; }; }
@@ -30,7 +30,7 @@ count() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo 
 echo "=== launch an app and wait for its window to bind ==="
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 20
 BEFORE="$(surfaces)"; echo "bound before: $BEFORE"
 #!must BOUND-BEFORE-OK
@@ -55,7 +55,7 @@ test -n "$NEW" -a "$NEW" != "$OLD" && echo RESTARTED || echo NOT-RESTARTED
 
 echo "=== Evo's broker reconnected and re-registered ==="
 #!must evo
-echo-cli call org.geckoOS.system listServices --interface org.geckoOS.system --args '{}' | grep -o 'org.geckoOS.evo'
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -o 'org.pyxis.evo'
 # Replay is queued on the first compositor loop after the reconnect.
 sleep 5
 

@@ -93,10 +93,10 @@ fn split_ipk_stem(stem: &str) -> (&str, Option<&str>) {
 }
 
 /// The action a call needs the user's approval for, if any. `destination` is
-/// the service interface (`org.geckoOS.installer`, ...).
+/// the service interface (`org.pyxis.installer`, ...).
 pub fn action_for(destination: &str, method: &str, body: &Value) -> Option<ActionRequest> {
     let (action, details) = match (destination, method) {
-        ("org.geckoOS.installer", "Install") | ("org.geckoOS.nova", "Install") => {
+        ("org.pyxis.installer", "Install") | ("org.pyxis.nova", "Install") => {
             let stem = text(body, &["packagePath", "path"]).and_then(|p| package_stem(&p));
             let (package, version) = match stem.as_deref().map(split_ipk_stem) {
                 Some((name, Some(version))) => (Some(name.to_string()), Some(version.to_string())),
@@ -104,22 +104,22 @@ pub fn action_for(destination: &str, method: &str, body: &Value) -> Option<Actio
             };
             (PACKAGE_INSTALL, details(vec![("package", package), ("version", version)]))
         }
-        ("org.geckoOS.installer", "Remove") => {
+        ("org.pyxis.installer", "Remove") => {
             (PACKAGE_REMOVE, details(vec![("package", text(body, &["package"]))]))
         }
-        ("org.geckoOS.nova", "Uninstall") => {
+        ("org.pyxis.nova", "Uninstall") => {
             (PACKAGE_REMOVE, details(vec![("package", text(body, &["appId", "package"]))]))
         }
-        ("org.geckoOS.network", "connectWifi") | ("org.geckoOS.network", "disconnectWifi") => {
+        ("org.pyxis.network", "connectWifi") | ("org.pyxis.network", "disconnectWifi") => {
             (NETWORK_MANAGE, details(vec![("ssid", text(body, &["ssid"]))]))
         }
-        ("org.geckoOS.network", "setInterfaceEnabled") => {
+        ("org.pyxis.network", "setInterfaceEnabled") => {
             (NETWORK_MANAGE, details(vec![("interface", text(body, &["interface"]))]))
         }
-        ("org.geckoOS.network", "setHostname") => {
+        ("org.pyxis.network", "setHostname") => {
             (NETWORK_MANAGE, details(vec![("hostname", text(body, &["hostname"]))]))
         }
-        ("org.geckoOS.network", "setDNS") => {
+        ("org.pyxis.network", "setDNS") => {
             let dns = body
                 .get("nameservers")
                 .or_else(|| body.get("dns"))
@@ -138,7 +138,7 @@ pub fn action_for(destination: &str, method: &str, body: &Value) -> Option<Actio
                 .filter(|s| !s.is_empty());
             (NETWORK_MANAGE, details(vec![("dns", dns)]))
         }
-        ("org.geckoOS.accounts", "create") | ("org.geckoOS.accounts", "delete") => {
+        ("org.pyxis.accounts", "create") | ("org.pyxis.accounts", "delete") => {
             (ACCOUNTS_MANAGE, details(vec![("username", text(body, &["user", "username"]))]))
         }
         _ => return None,
@@ -157,40 +157,40 @@ mod tests {
 
     #[test]
     fn packages() {
-        for d in ["org.geckoOS.installer", "org.geckoOS.nova"] {
+        for d in ["org.pyxis.installer", "org.pyxis.nova"] {
             let r = a(d, "Install", json!({"packagePath": "/home/x/Weather_1.2_all.ipk"})).unwrap();
             assert_eq!(r.action, "package.install");
             assert_eq!(r.details, json!({"package": "Weather", "version": "1.2"}));
         }
         // A file not named the opkg way is shown whole.
-        let r = a("org.geckoOS.nova", "Install", json!({"packagePath": "/home/x/weather-app.tar"})).unwrap();
+        let r = a("org.pyxis.nova", "Install", json!({"packagePath": "/home/x/weather-app.tar"})).unwrap();
         assert_eq!(r.details, json!({"package": "weather-app"}));
         {
         }
-        let r = a("org.geckoOS.installer", "Remove", json!({"package": "notes"})).unwrap();
+        let r = a("org.pyxis.installer", "Remove", json!({"package": "notes"})).unwrap();
         assert_eq!((r.action, r.details), ("package.remove", json!({"package": "notes"})));
-        let r = a("org.geckoOS.nova", "Uninstall", json!({"appId": "com.x.notes"})).unwrap();
+        let r = a("org.pyxis.nova", "Uninstall", json!({"appId": "com.x.notes"})).unwrap();
         assert_eq!((r.action, r.details), ("package.remove", json!({"package": "com.x.notes"})));
     }
 
     #[test]
     fn network() {
-        let r = a("org.geckoOS.network", "connectWifi", json!({"ssid": "Home", "password": "secret"})).unwrap();
+        let r = a("org.pyxis.network", "connectWifi", json!({"ssid": "Home", "password": "secret"})).unwrap();
         assert_eq!((r.action, r.details), ("network.manage", json!({"ssid": "Home"})));
-        let r = a("org.geckoOS.network", "disconnectWifi", json!({"ssid": "Home"})).unwrap();
+        let r = a("org.pyxis.network", "disconnectWifi", json!({"ssid": "Home"})).unwrap();
         assert_eq!(r.action, "network.manage");
-        let r = a("org.geckoOS.network", "setInterfaceEnabled", json!({"interface": "wlan0", "enabled": false})).unwrap();
+        let r = a("org.pyxis.network", "setInterfaceEnabled", json!({"interface": "wlan0", "enabled": false})).unwrap();
         assert_eq!(r.details, json!({"interface": "wlan0"}));
-        let r = a("org.geckoOS.network", "setDNS", json!({"nameservers": ["1.1.1.1", "9.9.9.9"]})).unwrap();
+        let r = a("org.pyxis.network", "setDNS", json!({"nameservers": ["1.1.1.1", "9.9.9.9"]})).unwrap();
         assert_eq!(r.details, json!({"dns": "1.1.1.1, 9.9.9.9"}));
-        let r = a("org.geckoOS.network", "setHostname", json!({"hostname": "pyxis"})).unwrap();
+        let r = a("org.pyxis.network", "setHostname", json!({"hostname": "pyxis"})).unwrap();
         assert_eq!((r.action, r.details), ("network.manage", json!({"hostname": "pyxis"})));
     }
 
     #[test]
     fn accounts() {
         for m in ["create", "delete"] {
-            let r = a("org.geckoOS.accounts", m, json!({"user": "alex", "password": "p"})).unwrap();
+            let r = a("org.pyxis.accounts", m, json!({"user": "alex", "password": "p"})).unwrap();
             assert_eq!((r.action, r.details), ("accounts.manage", json!({"username": "alex"})));
         }
     }
@@ -198,34 +198,34 @@ mod tests {
     #[test]
     fn unmapped_methods() {
         for (d, m) in [
-            ("org.geckoOS.time", "setTimezone"),
-            ("org.geckoOS.power", "shutdown"),
-            ("org.geckoOS.power", "sleep"),
-            ("org.geckoOS.accounts", "setPassword"),
-            ("org.geckoOS.accounts", "setProfile"),
-            ("org.geckoOS.accounts", "list"),
-            ("org.geckoOS.session", "lock"),
-            ("org.geckoOS.session", "unlock"),
-            ("org.geckoOS.network", "getStatus"),
-            ("org.geckoOS.installer", "List"),
-            ("org.geckoOS.nova", "List"),
-            ("org.geckoOS.settings", "set"),
+            ("org.pyxis.time", "setTimezone"),
+            ("org.pyxis.power", "shutdown"),
+            ("org.pyxis.power", "sleep"),
+            ("org.pyxis.accounts", "setPassword"),
+            ("org.pyxis.accounts", "setProfile"),
+            ("org.pyxis.accounts", "list"),
+            ("org.pyxis.session", "lock"),
+            ("org.pyxis.session", "unlock"),
+            ("org.pyxis.network", "getStatus"),
+            ("org.pyxis.installer", "List"),
+            ("org.pyxis.nova", "List"),
+            ("org.pyxis.settings", "set"),
         ] {
             assert!(a(d, m, json!({})).is_none(), "{d}.{m}");
         }
         // Same method name on another service does not map.
-        assert!(a("org.geckoOS.other", "Install", json!({})).is_none());
+        assert!(a("org.pyxis.other", "Install", json!({})).is_none());
     }
 
     #[test]
     fn details_are_sanitised() {
         let long = "x".repeat(200);
-        let r = a("org.geckoOS.network", "connectWifi", json!({"ssid": format!("a\n\u{1b}[2Jb{long}")})).unwrap();
+        let r = a("org.pyxis.network", "connectWifi", json!({"ssid": format!("a\n\u{1b}[2Jb{long}")})).unwrap();
         let s = r.details["ssid"].as_str().unwrap();
         assert!(!s.chars().any(|c| c.is_control()));
         assert_eq!(s.chars().count(), 80);
         // Missing fields give an empty object, still an action.
-        let r = a("org.geckoOS.installer", "Install", json!({})).unwrap();
+        let r = a("org.pyxis.installer", "Install", json!({})).unwrap();
         assert_eq!(r.details, json!({}));
     }
 

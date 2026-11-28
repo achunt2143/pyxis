@@ -34,7 +34,7 @@ impl RockhopperEchoService {
         debug!("Initializing PERSEPHONE ECHO service");
 
         let service = RockhopperEchoService {
-            service_name: "org.geckoOS.Rockhopper".to_string(),
+            service_name: "org.pyxis.Rockhopper".to_string(),
             running_apps: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
         };
 
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn test_service_name() {
         let service = RockhopperEchoService::new().unwrap();
-        assert_eq!(service.service_name(), "org.geckoOS.Rockhopper");
+        assert_eq!(service.service_name(), "org.pyxis.Rockhopper");
     }
 
     #[test]

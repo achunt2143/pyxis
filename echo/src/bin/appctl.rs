@@ -6,7 +6,7 @@
 //! is already owned by Nova (in-process in echo-daemon, registry contract in
 //! `echo/src/services/nova.rs`), per the project's one-bus/one-registry
 //! direction. This binary is a thin Echo client over the existing
-//! `org.geckoOS.nova` interface — `rescan` maps to `nova.Reload`, `launch`
+//! `org.pyxis.nova` interface — `rescan` maps to `nova.Reload`, `launch`
 //! to `nova.Launch`, and so on.
 //!
 //! Exit codes matter here: package `postinst`/`prerm` scripts invoke this
@@ -18,7 +18,7 @@ use geckoOS_echo::EchoClient;
 use serde_json::json;
 use std::error::Error;
 
-const NOVA: &str = "org.geckoOS.nova";
+const NOVA: &str = "org.pyxis.nova";
 
 #[derive(Parser)]
 #[command(

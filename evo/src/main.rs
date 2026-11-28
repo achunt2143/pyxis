@@ -44,7 +44,7 @@ info!("Wayland socket: {}", wayland_display);
 
     // Echo IPC is set up by EvoState (state.rs), which owns the service for
     // the compositor's lifetime. A second instance used to be created here,
-    // registered as `org.geckoOS.evo`, and dropped a line later. The comment
+    // registered as `org.pyxis.evo`, and dropped a line later. The comment
     // on it claimed its broker kept running, but a dropped service closes its
     // command channel, the broker shuts down, and its connection closes.
     // All that bought was the same name registered twice, on two

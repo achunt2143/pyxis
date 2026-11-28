@@ -20,15 +20,15 @@
 # (`base64 -d thumb-files.b64 > thumb-files.jpg`) and view it: the Files window,
 # title bar included, rounded corners black, at card size.
 
-wid() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+wid() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
 # "window_id width height" of every window ListWindows lists, one per line.
-wins() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk '/"app_id"/ { app = $2; gsub(/[",]/, "", app) } /"height":/ { gsub(/[",:]/, ""); h = $2 } /"width":/ { gsub(/[",:]/, ""); w = $2 } /"window_id":/ { gsub(/[",:]/, ""); print $2, w, h, app }'; }
+wins() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/"app_id"/ { app = $2; gsub(/[",]/, "", app) } /"height":/ { gsub(/[",:]/, ""); h = $2 } /"width":/ { gsub(/[",:]/, ""); w = $2 } /"window_id":/ { gsub(/[",:]/, ""); print $2, w, h, app }'; }
 # "window_id width height datalen prefix-ok" per thumbnail.
-thumbs() { echo-cli call org.geckoOS.evo GetWindowThumbnails --interface org.geckoOS.evo --args "$1" | awk '/"data":/ { len = length($0); ok = index($0, "data:image/jpeg;base64,") > 0 } /"height":/ { gsub(/[",:]/, ""); h = $2 } /"width":/ { gsub(/[",:]/, ""); w = $2 } /"window_id":/ { gsub(/[",:]/, ""); print $2, w, h, len, ok }'; }
+thumbs() { echo-cli call org.pyxis.evo GetWindowThumbnails --interface org.pyxis.evo --args "$1" | awk '/"data":/ { len = length($0); ok = index($0, "data:image/jpeg;base64,") > 0 } /"height":/ { gsub(/[",:]/, ""); h = $2 } /"width":/ { gsub(/[",:]/, ""); w = $2 } /"window_id":/ { gsub(/[",:]/, ""); print $2, w, h, len, ok }'; }
 ms() { echo $(( $(date +%s%N) / 1000000 )); }
 
 echo "=== five app windows ==="
-for A in files notes tasks settings terminal; do echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 10; done
+for A in files notes tasks settings terminal; do echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 10; done
 sleep 5
 wins | grep -v bloom
 #!must FIVE-APP-WINDOWS
@@ -36,8 +36,8 @@ test "$(wins | grep -v -e bloom -e vela-default | wc -l)" -ge 5 && echo FIVE-APP
 
 echo "=== one picture per app window ==="
 # Warm-up so the baseline below is echo-cli itself, not first-use costs.
-echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' > /dev/null
-T0=$(ms); echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' > /dev/null; T1=$(ms)
+echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' > /dev/null
+T0=$(ms); echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' > /dev/null; T1=$(ms)
 echo "LAT-BASELINE echo-cli round trip: $((T1 - T0)) ms"
 T0=$(ms); thumbs '{"max_width":480,"max_height":300}' > /tmp/t1.txt; T1=$(ms)
 echo "LAT-COLD five windows: $((T1 - T0)) ms (includes echo-cli)"
@@ -75,29 +75,29 @@ thumbs '{"window_ids":['"$FID"'],"max_width":99999,"max_height":99999}' | awk '$
 
 echo "=== bad arguments are refused ==="
 #!must BAD-IDS-REFUSED
-echo-cli call org.geckoOS.evo GetWindowThumbnails --interface org.geckoOS.evo --args '{"window_ids":"x"}' 2>&1 | grep -qi 'window_ids must' && echo BAD-IDS-REFUSED || echo BAD-IDS-ACCEPTED
+echo-cli call org.pyxis.evo GetWindowThumbnails --interface org.pyxis.evo --args '{"window_ids":"x"}' 2>&1 | grep -qi 'window_ids must' && echo BAD-IDS-REFUSED || echo BAD-IDS-ACCEPTED
 
 echo "=== a minimized window keeps its picture ==="
-echo-cli call org.geckoOS.evo MinimizeWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
 sleep 3
 #!must NOTES-MINIMIZED
-echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v id="$NID" '/"visible":/ { gsub(/[",:]/, ""); v = $2 } /"window_id":/ { gsub(/[",:]/, ""); if ($2 == id) print "vis=" v }' | grep -q 'vis=false' && echo NOTES-MINIMIZED || echo NOTES-STILL-VISIBLE
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v id="$NID" '/"visible":/ { gsub(/[",:]/, ""); v = $2 } /"window_id":/ { gsub(/[",:]/, ""); if ($2 == id) print "vis=" v }' | grep -q 'vis=false' && echo NOTES-MINIMIZED || echo NOTES-STILL-VISIBLE
 thumbs "{\"window_ids\":[$NID],\"max_width\":480,\"max_height\":300}" | tee /tmp/t4.txt
 #!must MINIMIZED-HAS-PICTURE
 test "$(wc -l < /tmp/t4.txt)" = 1 && awk '$4 > 500 && $5 == 1 { ok = 1 } END { exit !ok }' /tmp/t4.txt && echo MINIMIZED-HAS-PICTURE || echo MINIMIZED-NO-PICTURE
 #!must MINIMIZED-ASPECT-KEPT
 awk -v id="$NID" 'NR == FNR { if ($1 == id) { tw = $2; th = $3 } next } { a = $2 / $3; b = tw / th; d = a / b - 1; if (d < 0) d = -d; print (d < 0.03) ? "MINIMIZED-ASPECT-KEPT" : "MINIMIZED-ASPECT-OFF" }' /tmp/w1.txt /tmp/t4.txt
-echo-cli call org.geckoOS.evo RestoreWindow --interface org.geckoOS.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
+echo-cli call org.pyxis.evo RestoreWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
 sleep 2
 
 echo "=== a closed window is gone from the answer ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
 sleep 5
 #!must CLOSED-GONE
 thumbs '{}' | awk '{ print $1 }' | sort > /tmp/t5.txt; wins | awk '{ print $1 }' | sort > /tmp/w5.txt; test "$(comm -23 /tmp/t5.txt /tmp/w5.txt | wc -l)" = 0 && echo CLOSED-GONE || echo "STALE-THUMBNAIL-FOR-GONE-WINDOW"
 
 echo "=== a picture to look at ==="
 # The Files window's thumbnail data URL, base64 only, to pull and decode on the host.
-echo-cli call org.geckoOS.evo GetWindowThumbnails --interface org.geckoOS.evo --args "{\"window_ids\":[$FID],\"max_width\":480,\"max_height\":300}" | awk '/"data":/ { s = $0; sub(/.*base64,/, "", s); gsub(/[", ]/, "", s); print s }' > /tmp/thumb-files.b64
+echo-cli call org.pyxis.evo GetWindowThumbnails --interface org.pyxis.evo --args "{\"window_ids\":[$FID],\"max_width\":480,\"max_height\":300}" | awk '/"data":/ { s = $0; sub(/.*base64,/, "", s); gsub(/[", ]/, "", s); print s }' > /tmp/thumb-files.b64
 wc -c /tmp/thumb-files.b64
 #!shot thumb-screen

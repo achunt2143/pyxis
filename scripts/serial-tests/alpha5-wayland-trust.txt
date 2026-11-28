@@ -36,7 +36,7 @@ export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0
 # Mirrors Nova's launch: root, dropping to the app user inside pyxis-wlctx.
 asapp() { id=$1; shift; pyxis-wlctx --app-id "$id" --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 -- "$@"; }
 gname() { pyxis-wlprobe globals | awk -v i="$1" '$3 == i { print $2 }' | head -1; }
-winlist() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}'; }
+winlist() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}'; }
 
 echo "=== the system (Evo's own socket) sees the privileged globals ==="
 #!must zwlr_screencopy_manager_v1
@@ -91,9 +91,9 @@ sleep 10
 asapp probe.claim2 pyxis-wlprobe toplevel bloom 10 > /dev/null 2>&1 &
 sleep 5
 #!must "appId": "probe.claim2"
-echo-cli call org.geckoOS.appHost ListSurfaceSessions --interface org.geckoOS.appHost --args '{}'
+echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}'
 #!must-not "appId": "bloom"
-echo-cli call org.geckoOS.appHost ListSurfaceSessions --interface org.geckoOS.appHost --args '{}'
+echo-cli call org.pyxis.appHost ListSurfaceSessions --interface org.pyxis.appHost --args '{}'
 # Claiming `bloom` did not make it the desktop: the real one still holds that id.
 #!must BLOOM-STILL-THE-DESKTOP
 test "$(winlist | grep -c '"app_id": "bloom"')" = 1 && echo BLOOM-STILL-THE-DESKTOP || echo BLOOM-COUNT-WRONG
@@ -110,7 +110,7 @@ sleep 5
 
 echo "=== a launched app is on its own socket, and it is tidied away ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 # Nova starts apps as root through pyxis-wlctx, whose sockets live under /run/pyxis/wl
 # (as do the asapp helper's).
@@ -121,7 +121,7 @@ tr '\0' '\n' < /proc/$VPID/environ | grep WAYLAND_DISPLAY
 ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-MADE
 #!must "app_id": "files"
 winlist
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' > /dev/null
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' > /dev/null
 sleep 8
 #!must SOCKET-TIDIED
 ls /run/pyxis/wl/ | grep -q '^files-' && echo SOCKET-LEFT || echo SOCKET-TIDIED

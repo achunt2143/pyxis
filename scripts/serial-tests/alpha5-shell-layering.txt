@@ -43,9 +43,9 @@
 # and the dock sit over Files with the app visible around them, and the
 # drawer's dimmed backdrop covers the app without Files having been minimized.
 
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused|visible)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"], v["visible"]; exit } on = 0 }'; }
-winact() { echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
-evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.geckoOS.evo "$1" --interface org.geckoOS.evo --args "$a"; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|focused|visible)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["focused"], v["visible"]; exit } on = 0 }'; }
+winact() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "{\"window_id\":$2}" | grep -c '"success": true'; }
+evo() { local a="${2-}"; [ -n "$a" ] || a='{}'; echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "$a"; }
 # GetOverlayState, flattened to one line.
 ostate() { evo GetOverlayState | tr -d ' \n'; }
 # Does the overlay hold the keyboard?
@@ -88,7 +88,7 @@ echo "=== a maximized app starts below the bar and ends above the dock ==="
 # Only a first-run window opens maximized (see alpha5-resize.txt).
 rm -f /var/lib/pyxis/profiles/files/xulstore.json /var/lib/pyxis/profiles/files/sessionstore.jsonlz4 /var/lib/pyxis/profiles/notes/xulstore.json /var/lib/pyxis/profiles/notes/sessionstore.jsonlz4; echo first-run
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 read FX FY FW FH FID FFOC FVIS <<< "$(geom files)"; echo "files: $FX,$FY ${FW}x$FH id=$FID focused=$FFOC"
 #!must BELOW-BAR
@@ -224,5 +224,5 @@ read X Y W H I FFOC V <<< "$(geom files)"
 test "$FFOC" = true && echo APP-CLICKED || echo "APP-NOT-FOCUSED (the overlay swallowed the click)"
 
 echo "=== clean up ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'

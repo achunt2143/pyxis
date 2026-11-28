@@ -3,7 +3,7 @@
 #   scripts/serial-test.py --memory 4096 --script scripts/serial-tests/alpha5-shortcuts-shell.txt
 #
 # Evo owns Super (tapped alone), Super+Space and Super+Tab and sends them as the
-# org.geckoOS.evo signal ShortcutTriggered {launcher, search, overview}, which
+# org.pyxis.evo signal ShortcutTriggered {launcher, search, overview}, which
 # the bridge hands Bloom (windows:manage). Bloom opens the app drawer, the
 # search box and the card overview, drawn by the overlay above whatever runs.
 # None of them may minimize the app (only Super+D does). A panel on screen is
@@ -21,16 +21,16 @@
 #
 # LOOK at target/serial-shots/shellkeys-{launcher,search,overview,switcher-open,switcher-step}.png.
 
-geom() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(window_id|visible)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["window_id"], v["visible"]; exit } on = 0 }'; }
-orects() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
-okbd() { echo-cli call org.geckoOS.evo GetOverlayState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' | grep -o '"keyboard":[a-z]*' | cut -d: -f2; }
-fid() { echo-cli call org.geckoOS.evo ListWindows --interface org.geckoOS.evo --args '{}' | awk '/"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["focused"] == "true") { print v["window_id"]; exit } v["focused"] = "" }'; }
-swc() { echo-cli call org.geckoOS.evo GetSwitcherState --interface org.geckoOS.evo --args '{}' | tr -d ' \n' | grep -o "\"$1\":[0-9]*" | head -1 | cut -d: -f2; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(window_id|visible)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["window_id"], v["visible"]; exit } on = 0 }'; }
+orects() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
+okbd() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"keyboard":[a-z]*' | cut -d: -f2; }
+fid() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (v["focused"] == "true") { print v["window_id"]; exit } v["focused"] = "" }'; }
+swc() { echo-cli call org.pyxis.evo GetSwitcherState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o "\"$1\":[0-9]*" | head -1 | cut -d: -f2; }
 fullscreen_rects() { orects | grep -c '^0 0 1280 800$'; }
 
 echo "=== a running app ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must NO-PANEL
 test "$(fullscreen_rects)" = 0 && echo NO-PANEL || echo PANEL-OPEN-ALREADY
@@ -73,10 +73,10 @@ test "$FVIS" = true && echo APP-VISIBLE || echo "APP-HIDDEN visible=$FVIS"
 
 echo "=== Alt+Tab: two more apps (three, so two steps land on a third), then a quick tap never shows the switcher ==="
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
 sleep 15
 #!must sessionId
-echo-cli call org.geckoOS.nova Launch --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'sessionId|Error'
 sleep 15
 O0=$(swc open)
 #!key alt tab
@@ -132,6 +132,6 @@ sleep 2
 test "$(fullscreen_rects)" = 0 && echo OVERVIEW-CLOSED-AGAIN || echo OVERVIEW-STUCK
 
 echo "=== clean up ==="
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
-echo-cli call org.geckoOS.nova Close --interface org.geckoOS.nova --args '{"appId":"files"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"tasks"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"files"}' | grep -E 'success|Error'

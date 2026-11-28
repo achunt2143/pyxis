@@ -3,7 +3,7 @@
 //! The shell's top bar and dock are drawn by Bloom's overlay, which Evo keeps
 //! above every app (see `super::overlay`). Left alone, a maximized app would
 //! sit under them. Bloom therefore reports the edges it occupies
-//! (`org.geckoOS.evo SetWorkArea`: `{top, bottom, left, right}` in logical
+//! (`org.pyxis.evo SetWorkArea`: `{top, bottom, left, right}` in logical
 //! pixels), and every place that decides where a window may go uses the
 //! output minus those insets: maximize, first placement, restoring from a
 //! fullscreen/maximize, the move clamp and the resize clamp. Fullscreen

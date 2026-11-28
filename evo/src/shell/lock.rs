@@ -87,7 +87,7 @@ use crate::{
     EvoState,
 };
 
-pub const SESSION_IFACE: &str = "org.geckoOS.session";
+pub const SESSION_IFACE: &str = "org.pyxis.session";
 pub const SIGNAL_LOCK_CHANGED: &str = "LockChanged";
 
 /// Where echo-daemon puts the key on a device.

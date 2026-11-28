@@ -12,7 +12,7 @@
 //!
 //! Implemented **in-process** inside the `echo` daemon, exactly like
 //! [`crate::services::apphost::AppHost`] — a process-global singleton whose
-//! methods are wired to `org.geckoOS.nova` IPC handlers in
+//! methods are wired to `org.pyxis.nova` IPC handlers in
 //! `echo/src/bin/daemon.rs`, rather than as a separate binary that would
 //! need its own duplex Echo transport (a mechanism nothing else in this
 //! codebase actually exercises yet — every real external integration point
@@ -49,7 +49,7 @@ use crate::services::filesystem::scope::{chown_tree, remove_app_data, valid_app_
 use crate::IPCBus;
 
 /// Interface name for Nova IPC + signals.
-pub const NOVA_IFACE: &str = "org.geckoOS.nova";
+pub const NOVA_IFACE: &str = "org.pyxis.nova";
 
 /// System (read-only, shipped with the image) app root.
 const SYSTEM_APPS_ROOT: &str = "/usr/share/geckoOS/apps";
@@ -481,7 +481,7 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
 ///   settings from quick settings, and reads and adds to the Notes,
 ///   Contacts and Tasks apps' documents from desktop search
 ///   (`filesystem:apps`).
-/// - `installer` — drives `org.geckoOS.installer` for `.ipk` install/remove.
+/// - `installer` — drives `org.pyxis.installer` for `.ipk` install/remove.
 /// - `settings` — the Settings app, which writes the user's settings.
 /// - `terminal` — the Terminal app, whose shell is the terminal service.
 /// - `files` — the Files app, which browses the user's home
@@ -2020,8 +2020,8 @@ impl Nova {
     async fn send_restore_and_focus_checked(bus: Arc<IPCBus>, window_id: u32) -> Result<()> {
         if let Err(e) = bus
             .call_method(
-                "org.geckoOS.evo",
-                "org.geckoOS.evo",
+                "org.pyxis.evo",
+                "org.pyxis.evo",
                 "RestoreWindow",
                 json!({ "window_id": window_id }),
             )
@@ -2030,8 +2030,8 @@ impl Nova {
             tracing::debug!("nova: RestoreWindow({}) failed: {:#}", window_id, e);
         }
         bus.call_method(
-            "org.geckoOS.evo",
-            "org.geckoOS.evo",
+            "org.pyxis.evo",
+            "org.pyxis.evo",
             "FocusWindow",
             json!({ "window_id": window_id }),
         )
@@ -4122,7 +4122,7 @@ mod tar_tests {
         let recorded = Arc::new(parking_lot::Mutex::new(Vec::<(String, Value)>::new()));
         let rec1 = recorded.clone();
         bus.register_handler(
-            "org.geckoOS.evo",
+            "org.pyxis.evo",
             "RestoreWindow",
             Arc::new(move |msg: crate::message::Message| {
                 let rec1 = rec1.clone();
@@ -4139,7 +4139,7 @@ mod tar_tests {
         .await;
         let rec2 = recorded.clone();
         bus.register_handler(
-            "org.geckoOS.evo",
+            "org.pyxis.evo",
             "FocusWindow",
             Arc::new(move |msg: crate::message::Message| {
                 let rec2 = rec2.clone();
