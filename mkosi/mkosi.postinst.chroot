@@ -1,0 +1,33 @@
+#!/bin/bash
+# Runs inside the image at the end of the build (unprivileged: a user namespace).
+set -euo pipefail
+
+# Default target and the Pyxis session (the .wants symlinks are in system/, but
+# these are Debian's units).
+systemctl set-default graphical.target
+systemctl enable systemd-networkd.service systemd-resolved.service \
+    systemd-timesyncd.service nftables.service tmp.mount
+# pyxis-test-overlay is a no-op without /etc/pyxis/dev-image (dev profile).
+systemctl enable pyxis-test-overlay.service
+# PipeWire's units are Debian's; system/systemd/user/pyxis-audio.target (enabled
+# by symlink there) pulls them in for the session user, but enable them
+# globally too so nothing depends on that one target.
+systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service || true
+# resolv.conf: systemd-resolved's stub.
+ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+# sudo refuses a sudoers.d file that is not 0440 (git can't store the mode).
+chmod 0440 /etc/sudoers.d/pyxis
+chmod 0755 /usr/libexec/pyxis/* 2>/dev/null || true
+
+# Locale (mkosi's Locale= generates it when `locales` is installed; keep the
+# old script's explicit step as a fallback).
+grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen 2>/dev/null || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen || true
+
+# System fontconfig cache, world-readable at boot so the session user only reads it.
+command -v fc-cache >/dev/null && fc-cache -f -s || true
+
+# systemd-sysusers/tmpfiles run at boot, but the account files must exist for
+# files staged above to be owned correctly on first boot; make them now.
+systemd-sysusers || true

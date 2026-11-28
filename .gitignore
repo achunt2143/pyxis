@@ -67,3 +67,6 @@ target/
 boot/initramfs/initramfs-init
 scripts/serial-tests/**/dist/
 scripts/serial-tests/**/.pyxis/
+
+# mkosi: assembled by mkosi/mkosi.sync, and its outputs
+/mkosi/staging/

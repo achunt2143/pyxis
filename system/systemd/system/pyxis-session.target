@@ -1,0 +1,12 @@
+[Unit]
+Description=Pyxis desktop session (echo, evo, shell)
+Requires=multi-user.target
+After=multi-user.target
+Wants=pyxis-shift.service pyxis-echo.service pyxis-evo.service pyxis-shell.service
+# Upholds= restarts any of these that is stopped for any reason, including a
+# dependency's restart, so the desktop comes back without a reboot.
+Upholds=pyxis-echo.service pyxis-evo.service pyxis-shell.service
+AllowIsolate=yes
+
+[Install]
+WantedBy=graphical.target

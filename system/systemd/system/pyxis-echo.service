@@ -1,0 +1,42 @@
+[Unit]
+Description=Pyxis Echo (IPC bus, Nova, AppHost, installer)
+Documentation=file:///usr/share/doc/pyxis/README
+# user-runtime-dir@1000 mounts /run/user/1000, where echo's socket lives
+# (session-user). Echo must start after the mount or its directory is hidden.
+Requires=user-runtime-dir@1000.service
+After=user-runtime-dir@1000.service systemd-tmpfiles-setup.service systemd-udevd.service pyxis-test-overlay.service pyxis.slice
+Wants=pyxis-shift.service pyxis.slice
+After=pyxis-shift.service
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/pyxis/session.env
+# PYXIS_SHELL_APPS: ids whose profile/data stay the session user's (nova.rs).
+ExecStart=/usr/bin/env PYXIS_SHELL_APPS=${PYXIS_SHELL_APP} /usr/bin/echo-daemon
+# The socket is created root-owned on every bind: wait for it, then hand it and
+# its directory to the session user (what geckoOS-boot did after echo.sock appeared).
+ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/geckoOS/echo.sock 20 geckouser:geckouser 0755 --parent
+# AppHost's cgroups: systemd does not support Delegate= on a slice, so echo owns
+# a delegated subtree. DelegateSubgroup puts echo's own process in
+# <unit>/daemon, which leaves the unit's cgroup itself free for AppHost's
+# app-<session> leaves (cgroup v2 forbids processes in a node with children
+# that has controllers enabled). PYXIS_CGROUP_ROOT is the knob apphost.rs
+# already reads (cgroup_root()), so no Rust change is needed to start. Stopping
+# echo kills the leaves with the unit (control-group KillMode), so no app
+# outlives the AppHost that tracked it.
+Slice=pyxis.slice
+Delegate=yes
+DelegateSubgroup=daemon
+Environment=PYXIS_CGROUP_ROOT=/sys/fs/cgroup/pyxis.slice/pyxis-echo.service
+StandardOutput=append:/var/log/echo.log
+StandardError=inherit
+Restart=always
+RestartSec=1
+# AppHost writes under pyxis.slice itself (mkosi/README.md, "AppHost cgroups").
+# opkg/installer, accounts, scoped filesystem drops and the pyxis-wlctx helper
+# all need real root: no sandboxing directives here on purpose.
+
+[Install]
+WantedBy=pyxis-session.target

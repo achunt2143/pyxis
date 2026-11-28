@@ -1,0 +1,22 @@
+#!/bin/bash
+# ExecStartPre=+ of pyxis-shell.service (runs as root). From geckoOS-boot:
+# wipe the shell's Gecko profile before every start (a stale startupCache from
+# an older vela build silently brought back "window.geckoOS never appears"),
+# recreate it owned by the session user, and write user.js. Needs
+# PYXIS_SHELL_APP, PYXIS_SHELL_USER_UID/GID from the unit's environment.
+set -eu
+app="${PYXIS_SHELL_APP:?}"
+owner="${PYXIS_SHELL_OWNER:?}"   # uid:gid, set in pyxis-shell.service (session-user)
+profile="/var/lib/pyxis/profiles/${app}"
+share=/usr/share/pyxis
+
+rm -rf "$profile"
+mkdir -p "$profile"
+chown "$owner" "$profile"
+chmod 700 "$profile"
+cp "${share}/shell-user.js" "${profile}/user.js"
+# Bloom's overlay window is transparent only with these (see shell-overlay-user.js).
+if [ -f "/usr/share/geckoOS/apps/${app}/webroot/overlay.html" ]; then # rename: lane D
+    cat "${share}/shell-overlay-user.js" >> "${profile}/user.js"
+fi
+chown "$owner" "${profile}/user.js"

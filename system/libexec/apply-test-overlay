@@ -1,0 +1,20 @@
+#!/bin/bash
+# Test overlay, from geckoOS-boot. Only scripts/serial-test.py uses it. The
+# harness attaches a read-only virtio disk whose serial is "pyxisin", holding a
+# tar of files to lay over the rootfs (a freshly built evo, say). Applied before
+# any Pyxis daemon starts, so a test boots with those files already in place.
+# The unit that runs this exists only on dev images (/etc/pyxis/dev-image).
+set -u
+for blk in /sys/block/vd*; do
+    [ -e "$blk" ] || continue
+    [ "$(cat "${blk}/serial" 2>/dev/null)" = "pyxisin" ] || continue
+    xfer_dev="/dev/${blk##*/}"
+    [ -b "$xfer_dev" ] || mknod "$xfer_dev" b $(tr ':' ' ' < "${blk}/dev")
+    if tar -xpf "$xfer_dev" -C / > /var/log/pyxis-xfer.log 2>&1; then
+        tar -tf "$xfer_dev" > /run/pyxis-xfer-applied 2>/dev/null
+        echo "applied test overlay from ${xfer_dev}: $(wc -l < /run/pyxis-xfer-applied) file(s)"
+    else
+        echo "WARN: test overlay on ${xfer_dev} did not extract, see /var/log/pyxis-xfer.log"
+    fi
+done
+exit 0

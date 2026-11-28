@@ -1,0 +1,182 @@
+# Pyxis image: systemd + mkosi (lane C1)
+
+Replaces `scripts/create-rootfs.sh`, `scripts/package.sh` and the generated
+`geckoOS-boot`. Nothing here is wired into the Makefile yet, and the old path is
+untouched; a later lane switches the build over. Targets **mkosi v25** (uses
+`Snapshot=`, `mkosi.sync`, `mkosi.repart/`, `*.chroot` scripts), Debian 13
+"trixie", systemd 257 (trixie's; `Upholds=` and `DelegateSubgroup=` need 249/254).
+
+**Nothing in this tree has been booted.** `systemd-analyze verify` passes on the
+units (only "binary not found" warnings, as the binaries aren't on the host);
+tmpfiles and sysusers parse; scripts pass `bash -n`. mkosi isn't installed on the
+dev machine and was not run. Unverified spots are listed at the end.
+
+## Build
+
+```bash
+# once: host tools (Ubuntu/Debian host)
+sudo apt install pipx bubblewrap debian-archive-keyring dosfstools e2fsprogs \
+    mtools python3-pefile systemd-ukify systemd-boot-efi systemd-repart \
+    qemu-system-x86 ovmf rsync
+pipx install git+https://github.com/systemd/mkosi.git@v25.3   # any v25.x
+mkosi --version
+
+# the inputs (as before): cargo build --release, scripts/build-kernel.sh,
+# vela (gecko/BUILD_RUNBOOK.md), `npm run build` in pyxis-experience and each app
+cd mkosi
+mkosi --profile=dev build        # dev image: autologin root, unsigned .ipk, test overlay
+mkosi build                      # release image
+mkosi qemu                       # boot it (UEFI, virtio); or: qemu via scripts/emulate.sh
+```
+
+No sudo anywhere: mkosi uses a user namespace; `mkosi.sync` only reads build
+outputs. The image lands in `target/mkosi/pyxis.raw`, packages are cached in
+`target/mkosi.cache`. `PYXIS_INCLUDE_SOUNDS=1 mkosi build` stages the webOS
+sound samples (off by default: licence unconfirmed). Move the package snapshot
+with `mkosi --snapshot=YYYYMMDDTHHMMSSZ`.
+
+## Layout
+
+| Path | Becomes |
+|---|---|
+| `system/systemd/system/` | `/usr/lib/systemd/system` (units, `pyxis.slice`, `pyxis-session.target`, drop-ins for `user-runtime-dir@1000` and `tmp.mount`) |
+| `system/systemd/user/` | `/usr/lib/systemd/user` (`pyxis-audio.target`) |
+| `system/systemd/network/` | `/usr/lib/systemd/network` (DHCP on the real NIC) |
+| `system/{tmpfiles.d,sysusers.d,sysctl.d}` | `/usr/lib/...` |
+| `system/nftables/nftables.conf` | `/etc/nftables.conf` (Debian's `nftables.service` loads it) |
+| `system/etc`, `system/pam.d`, `system/pipewire` | `/etc/...` (`session.env`, `os-release`, `opkg.conf`, sudoers, `pyxis-evo` PAM, the second Pulse socket) |
+| `system/libexec`, `system/share` | `/usr/libexec/pyxis`, `/usr/share/pyxis` (helpers, shell `user.js`) |
+| `mkosi/dev/` | dev profile only: `/etc/pyxis/dev-image`, `allow-unsigned-packages` |
+| `mkosi/staging/` (generated) | binaries, vela, Bloom and apps, kernel and modules |
+
+## What geckoOS-boot did, in order, and where it went
+
+| # | geckoOS-boot / rcS step | Now |
+|---|---|---|
+| 0 | rcS: mount `/dev/pts`, `/dev/shm`, `/run`, `/tmp` tmpfs, cgroup2 | systemd; `/tmp` options in `tmp.mount.d/10-pyxis.conf` |
+| 0 | rcS: apply `/etc/sysctl.d` by hand | `systemd-sysctl` reads `system/sysctl.d/90-pyxis-hardening.conf` (verbatim copy) |
+| 0 | rcS: `nft -f /etc/nftables.conf` | `nftables.service` (enabled in `mkosi.postinst.chroot`), `system/nftables/nftables.conf` (verbatim) |
+| 0 | rcS: `/run/user/1000` chown 1000, chmod 711, `/tmp/.X11-unix` 1777 | `user-runtime-dir@1000` drop-in (chmod 0711) + `tmpfiles.d/pyxis.conf` (fallback `d 0711`, `.X11-unix`) |
+| 1 | `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`, `GDK_BACKEND`, `QT_QPA_PLATFORM` exports | `/etc/pyxis/session.env` (`EnvironmentFile=`) |
+| 2 | set kernel hostname from `/etc/hostname` | systemd |
+| 3 | test overlay from virtio disk serial `pyxisin` | `pyxis-test-overlay.service` + `libexec/apply-test-overlay`, dev images only |
+| 4 | `start_daemon` / `supervise_daemon` shell loops | systemd `Restart=always`, `RestartSec=1` |
+| 5 | `systemd-udevd` standalone, `udevadm trigger/settle` | systemd's own |
+| 6 | DHCP on the first NIC with a `device` link (udhcpc + `default.script`) | `systemd-networkd`, `80-pyxis-wired.network` (`Type=ether`, `Kind=!*`) |
+| 7 | `shift-daemon` | `pyxis-shift.service` |
+| 8 | `echo-daemon` (supervised), wait for socket, chown dir + sock to 1000 | `pyxis-echo.service`: `ExecStartPost=handover ... --parent`; `PYXIS_SHELL_APPS` from `session.env` |
+| 9 | `seatd -g video`, `LIBSEAT_BACKEND=seatd` | **logind**: `pyxis-evo.service` has `PAMName=pyxis-evo` (`system/pam.d/pyxis-evo`), `LIBSEAT_BACKEND=logind`. seatd dropped. |
+| 10 | `evo --tty-udev` (unsupervised), wait for `wayland-0`, chown 1000, chmod 600 | `pyxis-evo.service` (**now `Restart=always`**), `ExecStartPost=handover wayland-0 ... 0600` |
+| 11 | `/run/pyxis/pulse` 1000 0755; pipewire, wireplumber, pipewire-pulse via `setpriv --groups audio`; wait for Pulse socket | `tmpfiles.d` for the dir; user units of the session user (`pyxis-audio.target`; lingering via tmpfiles `f /var/lib/systemd/linger/geckouser`); `pipewire-pulse.conf.d/10-pyxis-apps.conf` shipped; `pyxis-shell` waits for the socket with `handover` |
+| 12 | wipe and recreate the shell profile, write `user.js` (+ overlay prefs) | `ExecStartPre=+prepare-shell-profile`, `share/shell-user.js`, `share/shell-overlay-user.js` (copied from the heredocs) |
+| 13 | geckouser / pyxisapp cache and config dirs | `tmpfiles.d` |
+| 14 | `setpriv --reuid=1000 --groups video,render ... vela --kiosk ...` (supervised, guarded by Evo's socket) | `pyxis-shell.service` (`User=geckouser`, `SupplementaryGroups=video render audio`, `libexec/start-shell`); `PartOf=` + `Requires=pyxis-evo` restarts it with Evo |
+| 15 | rockhopper (`PYXIS_ENABLE_ROCKHOPPER=1`) | not ported (was opt-in and does nothing) |
+| 16 | boot sound after 3 s | `pyxis-boot-sound.service` |
+| 17 | BusyBox as PID 1, `/etc/inittab`, root bash on tty1/ttyS0 | systemd; consoles from mkosi (`Autologin=yes` in the dev profile) |
+
+`pyxis-session.target` (`WantedBy=graphical.target`) `Wants=` and `Upholds=`
+echo, evo and the shell. Dependencies: evo and the shell `Wants`+`After` echo (an
+echo restart doesn't kill the desktop); the shell `Requires`+`PartOf` evo.
+Restart limits: 10 starts per 120 s, then the unit stays failed (the old loop
+gave up after 5 in 2 minutes).
+
+**The session user is geckouser (1000) in a handful of places**, each marked
+`session-user`: `sysusers.d`, `tmpfiles.d` (several lines), `session.env`
+(`XDG_RUNTIME_DIR`), `pyxis-echo/evo/shell.service` (`user-runtime-dir@1000`,
+`user@1000`, `/run/user/1000`, `User=`, `PYXIS_SHELL_OWNER`), the drop-in's file
+name `user-runtime-dir@1000.service.d`, and `etc/sudoers.d/pyxis`. Alpha 7:
+`grep -rn 'session-user\|1000' system/`. systemd has no single-variable `User=`.
+
+## Constants a test reads (do not drift)
+
+`echo/src/services/nova.rs` (`the_context_helper_is_configured_with_what_the_rootfs_makes`)
+reads **`scripts/create-rootfs.sh`** for `pyxisapp:x:1001:1001:`, `pyxisapp:x:1001:`,
+`/home/pyxisapp`, `\nvideo:x:`, `\nrender:x:`, `chmod 711 /run/user/1000`,
+`"unix:/run/pyxis/pulse/native"`, `mkdir -p /run/pyxis/pulse` and the 0600 chmod,
+and the `max_resumed_crashes` pref. This lane **left create-rootfs.sh alone**, so the
+test still passes; `system/sysusers.d/pyxis.conf` carries the same ids. When the
+build switches, repoint that test (and `no_profile_can_fall_into_safe_mode`) at
+`system/`.
+
+## AppHost cgroups
+
+systemd rejects `Delegate=` on a slice (`systemd-analyze verify`: "not supported
+for this unit type"), so `pyxis.slice` only groups accounting, and the delegated
+subtree is **`pyxis-echo.service`**: `Delegate=yes`, `DelegateSubgroup=daemon`
+(echo itself sits in `.../pyxis-echo.service/daemon`, freeing the unit's cgroup for
+AppHost's leaves), and `PYXIS_CGROUP_ROOT=/sys/fs/cgroup/pyxis.slice/pyxis-echo.service`,
+the override `apphost.rs` already reads. **So the build works with no Rust change.**
+Stopping echo kills the apps (they are in its cgroup tree). Changes worth making
+(not done, per brief), in `echo/src/services/apphost.rs`:
+
+- **:61** `DEFAULT_CGROUP_ROOT = "/sys/fs/cgroup/pyxis.slice"` no longer exists as a
+  delegated node; make the default `/sys/fs/cgroup/pyxis.slice/pyxis-echo.service`
+  or derive it from `/proc/self/cgroup` (the parent of the `daemon` subgroup) so the
+  env var is unnecessary.
+- **:1171-1175** `cgroup_root()`: same.
+- **:1243-1245** `create_dir_all(cgroup_root)` would silently create an unmanaged
+  cgroup outside systemd if the path is wrong; fail loudly instead.
+- **:1250-1253** the `let _ = fs::write` of `memory.high`, `memory.max`, `pids.max`
+  ignore errors, which is exactly what a missing controller looks like; log them.
+- **:1254-1256** writes only the launched pid to `cgroup.procs`, after the spawn
+  (**:443-444**): anything the helper already forked stays behind. Create the leaf
+  before exec (`pre_exec` write of `0` to `cgroup.procs`, or `CLONE_INTO_CGROUP`).
+- **:1269-1272** `cleanup_cgroup` uses `remove_dir`, which fails with procs left; write
+  `1` to `cgroup.kill` first.
+- **:649, :671, :693-699, :798** (`set_cgroup_freeze`, cleanup callers): no change
+  needed, they follow `cgroup_root()`.
+- Tests at **:1753-1777** use a tempdir root and are unaffected.
+
+## Other Rust/doc places that assume BusyBox init (follow-ups, not this lane)
+
+`echo/src/services/power.rs` (`busybox poweroff/reboot`, header says "no systemd"):
+use `systemctl poweroff/reboot`. `network.rs` (header: udhcpc, no NetworkManager)
+and `time.rs` (links `/etc/localtime`: fine under systemd). `sound.rs`, `nova.rs`
+comments name create-rootfs.sh. The serial harness (`scripts/serial-test.py`,
+`rebuild-and-verify.sh`) expects a bash prompt on ttyS0, `/var/log/{echo,evo,vela}.log`
+(kept: `StandardOutput=append:`) and `--push`'s boot-time overlay (kept, dev only).
+
+## create-rootfs.sh stages: where each lives
+
+| Stage | Now |
+|---|---|
+| prepare rootfs / debootstrap / chroot mounts / base packages | mkosi (`mkosi.conf`, `mkosi.conf.d/10-packages.conf`) |
+| `stage_opkg` (build, signing-key dir, unsigned marker) | `mkosi.build`; `/etc/pyxis/keys` by tmpfiles; marker in `mkosi/dev/` |
+| `stage_rootfs_dirs` | `tmpfiles.d/pyxis.conf`; the `wayland-sessions/pyxis.desktop` stub is **not ported** (nothing reads it) |
+| `stage_system_config`: hosts, hostname, locale, tz | mkosi (`Hostname=`, `Locale=`, `Timezone=`) |
+| `/etc/fstab` | not needed (systemd mounts; GPT auto-discovery) |
+| `/etc/environment` (`XDG_CONFIG_HOME=/etc/geckoOS`, ...) | not ported (only affected a console login); `session.env` for the units |
+| passwd/group/shadow | `sysusers.d/pyxis.conf` |
+| sudoers, os-release, opkg.conf, pipewire conf | `system/etc`, `system/pipewire` (`os-release` is trimmed: no URLs until the domain, D4, exists; `/etc/geckoOS/config.toml`, `motd` **not ported**) |
+| `stage_busybox_init`, `stage_services` (inittab, rcS, udhcpc script, geckoOS-boot) | systemd (table above); BusyBox not shipped |
+| sysctl, nftables | `system/sysctl.d`, `system/nftables` |
+| `stage_binaries` | `mkosi.sync` (same list; `pyxis-wlctx`, `echo-daemon`, `evo` required) |
+| `stage_gecko` | `mkosi.sync` (rsync -aL + strip) |
+| `stage_pyxis_smoketest_app` | not ported (opt-in `PYXIS_INCLUDE_TESTAPP`) |
+| `stage_bloom_app`, terminal/browser/files/notes/contacts/tasks/settings/installer | `mkosi.sync` (manifests as before) |
+| `stage_system_sounds` | `mkosi.sync`, opt-in `PYXIS_INCLUDE_SOUNDS=1` |
+| `stage_test_fixtures` | `mkosi.sync` |
+| `stage_boot_assets` (grub.cfg, kernel, initramfs) | mkosi: custom kernel from `mkosi.sync`, systemd-boot + UKI, mkosi's own initrd (`init.cpio.gz` and GRUB are not used) |
+| `stage_userspace_apps` (`apps/*`, prune) | not ported (`apps/` doesn't exist in the tree) |
+| `stage_permissions` | tmpfiles, `mkosi.postinst.chroot` (sudoers 0440) |
+| `package.sh` (loop devices, GPT, GRUB, root=UUID) | `mkosi.repart/` (ESP + ext4 root), systemd-boot, UKI; `scripts/emulate.sh` replaced by `mkosi qemu` |
+
+## Not yet ported, or unverified
+
+- **Never booted.** Highest risk: Evo under logind (`PAMName`, `LIBSEAT_BACKEND=logind`).
+  Fallback if it fails: install `seatd`, add `Requires=seatd.service` and
+  `LIBSEAT_BACKEND=seatd` (the proven geckoOS-boot path) to a drop-in.
+- `user-runtime-dir@1000` and a lingering `user@1000` own `/run/user/1000` now; the
+  `0711` chmod and the "echo starts after the mount" ordering are what keep
+  Echo's directory and apps' access working. Check `ls -ld /run/user/1000`.
+- PipeWire socket activation with the second Pulse address (`unix:/run/pyxis/pulse/native`):
+  expected to work; if `pipewire-pulse` doesn't create the second socket, disable
+  the `.socket` units and start the services directly.
+- The snapshot date, trixie package names (t64 renames, `libdisplay-info2`, no glycin),
+  `mkosi` option spellings (`SplitArtifacts=uki,kernel`, `BuildSources=`), and the
+  repart `CopyFiles=/boot:/` for a UKI layout are written from memory of the v25 docs.
+- A/B slots, `/var` partition, verity, Secure Boot, TPM: alpha 7 and 12.
+- Tests that read `create-rootfs.sh` (above); the CLAUDE.md component notes still describe geckoOS-boot.
+- Release image console login (the old `PYXIS_DEV_IMAGE=0` getty path): mkosi default getty, root locked, no account until alpha 7's installer.
+- `shift-daemon` is started but still launches nothing; "Shift as policy layer over systemd" is for a later lane.

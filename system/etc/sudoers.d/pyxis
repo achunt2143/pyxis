@@ -1,0 +1,2 @@
+# Pyxis privileged access rules. (mode 0440 is set by mkosi.postinst; git can't store it)
+geckouser ALL=(ALL:ALL) ALL

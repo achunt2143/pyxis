@@ -1,0 +1,165 @@
+#!/bin/bash
+# Runs on the host before the build (mkosi.sync), as the invoking user.
+# Assembles ./staging, which mkosi.conf lays over the image (ExtraTrees
+# staging:/): everything create-rootfs.sh's stage_binaries, stage_gecko,
+# stage_*_app, stage_system_sounds and stage_boot_assets copied in with sudo.
+# Needs no root: every source is a user-readable build output.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/.." && pwd)"
+out="$here/staging"
+exp="${PYXIS_EXPERIENCE:-$root/../pyxis-experience}"   # sibling repo
+apps_dir=usr/share/geckoOS/apps                        # rename: lane D
+
+rm -rf "$out"
+mkdir -p "$out/usr/bin" "$out/$apps_dir"
+
+log() { echo "[mkosi.sync] $*"; }
+
+# --- binaries (stage_binaries; keep in step with its list) -----------------
+bins=(echo-daemon echo-cli shift shift-daemon evo gecko-shell
+      rockhopper-daemon rockhopper-compat pyxis pyxis-appctl
+      pyxis-wlctx pyxis-wlprobe)
+missing=()
+for b in "${bins[@]}"; do
+    if [ -f "$root/target/release/$b" ]; then
+        install -m 0755 "$root/target/release/$b" "$out/usr/bin/$b"
+    else
+        missing+=("$b")
+    fi
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    log "NOT built, not staged (cargo build --release): ${missing[*]}"
+    # A missing pyxis-wlctx means no app launches; evo/echo-daemon mean no desktop.
+    for must in echo-daemon evo pyxis-wlctx; do
+        for m in "${missing[@]}"; do
+            [ "$m" = "$must" ] && { log "ERROR: $must is required"; exit 1; }
+        done
+    done
+fi
+
+# --- vela (stage_gecko) ----------------------------------------------------
+vela_dist="$root/target/gecko-src/gecko-dev/obj-pyxis-webapp/dist/bin"
+if [ -x "$vela_dist/vela" ]; then
+    mkdir -p "$out/usr/lib/pyxis-gecko"
+    # -L: dist/bin holds symlinks out of the objdir that would dangle (see
+    # create-rootfs.sh stage_gecko for the "Couldn't load XPCOM" story).
+    rsync -aL --delete "$vela_dist/" "$out/usr/lib/pyxis-gecko/"
+    log "stripping vela's ELF files"
+    find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
+        while IFS= read -r -d '' f; do
+            file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
+        done
+else
+    log "no vela build at $vela_dist: image will have no shell (gecko/BUILD_RUNBOOK.md)"
+fi
+
+# --- Bloom and the apps (stage_bloom_app, _stage_pyxis_app) ----------------
+stage_app() {  # id name category display permissions-json-list [pkgdir] [dist]
+    local id="$1" name="$2" cat="$3" display="$4" perms="$5"
+    local pkg="${6:-$exp/packages/apps/$id}" src="${7:-${6:-$exp/packages/apps/$id}/dist}"
+    local dest="$out/$apps_dir/$id"
+    if [ ! -d "$src" ]; then
+        log "no $id build at $src (npm run build), skipping"
+        return
+    fi
+    mkdir -p "$dest/webroot"
+    rsync -a "$src/" "$dest/webroot/"
+    if [ -f "$pkg/manifest.webapp" ]; then
+        cp "$pkg/manifest.webapp" "$dest/manifest.webapp"
+    else
+        cat > "$dest/manifest.webapp" <<EOF
+{
+  "id": "$id",
+  "name": "$name",
+  "version": "0.1.0",
+  "type": "web",
+  "entry": "index.html",
+  "category": "$cat",
+  "singleInstance": true,
+  "display": "$display",
+  "permissions": [$perms]
+}
+EOF
+    fi
+}
+
+# Bloom has no package manifest: its manifest is written here (verbatim from
+# create-rootfs.sh stage_bloom_app).
+if [ -d "$exp/dist" ]; then
+    mkdir -p "$out/$apps_dir/bloom/webroot"
+    rsync -a "$exp/dist/" "$out/$apps_dir/bloom/webroot/"
+    cat > "$out/$apps_dir/bloom/manifest.webapp" <<'EOF'
+{
+  "id": "bloom",
+  "name": "Bloom",
+  "version": "0.1.0",
+  "type": "web",
+  "entry": "index.html",
+  "category": "system",
+  "singleInstance": true,
+  "display": "fullscreen",
+  "permissions": [
+    "filesystem:read",
+    "filesystem:write",
+    "power",
+    "notifications",
+    "notifications:manage",
+    "appManager:install",
+    "appManager:manage",
+    "audio",
+    "network",
+    "browser",
+    "settings:write",
+    "windows:manage",
+    "filesystem:apps"
+  ]
+}
+EOF
+else
+    log "no Bloom build at $exp/dist (npm run build in pyxis-experience)"
+fi
+stage_app terminal  Terminal         utilities maximized '"terminal"'
+stage_app browser   Vela             system    windowed  '"browser","network"'
+stage_app files     "File Manager"   system    windowed  '"filesystem:read","filesystem:write","filesystem:user","filesystem:system"'
+stage_app notes     Notes            pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app contacts  Contacts         pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app tasks     Tasks            pim       windowed  '"filesystem:read","filesystem:write"'
+stage_app settings  Settings         system    windowed  '"power","audio","network","settings:write"'
+stage_app installer "App Installer"  system    windowed  '"appManager:install","appManager:manage"'
+
+# --- system sounds (stage_system_sounds): opt-in -----------------------------
+# The files are webOS samples with unconfirmed licensing (CLAUDE.md): they are
+# staged only when asked, so no image leaves with them by accident.
+if [ "${PYXIS_INCLUDE_SOUNDS:-0}" = "1" ] && [ -d "$root/system-sounds" ]; then
+    mkdir -p "$out/usr/share/sounds/pyxis"
+    cp "$root/system-sounds/"* "$out/usr/share/sounds/pyxis/"
+    chmod 0644 "$out/usr/share/sounds/pyxis/"*
+else
+    log "system sounds not staged (set PYXIS_INCLUDE_SOUNDS=1 for a private build)"
+fi
+
+# --- test fixtures (stage_test_fixtures) -------------------------------------
+if [ -d "$root/scripts/serial-tests/identity-icons" ]; then
+    mkdir -p "$out/usr/share/pyxis-test"
+    cp "$root/scripts/serial-tests/identity-icons/"*.png "$out/usr/share/pyxis-test/"
+fi
+
+# --- the custom kernel (build-kernel.sh) -------------------------------------
+# Laid out as a distribution kernel (/usr/lib/modules/<release>/vmlinuz) so
+# mkosi's initrd and UKI machinery find it.
+kimg="$root/target/boot/vmlinuz-geckoOS"                 # rename: lane D
+kbuild="$(ls -d "$root"/target/kernel/linux-* 2>/dev/null | head -n1 || true)"
+if [ -f "$kimg" ] && [ -n "$kbuild" ]; then
+    krel="$(make -s -C "$kbuild" kernelrelease)"
+    mkdir -p "$out/usr/lib/modules/$krel"
+    cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
+    if [ -d "$root/target/kernel-modules/lib/modules/$krel" ]; then
+        rsync -a "$root/target/kernel-modules/lib/modules/$krel/" "$out/usr/lib/modules/$krel/"
+    fi
+    log "kernel $krel staged"
+else
+    log "ERROR: no custom kernel (run scripts/build-kernel.sh): $kimg"
+    exit 1
+fi

@@ -1,0 +1,4 @@
+NAME="Pyxis"
+PRETTY_NAME="Pyxis"
+ID=pyxis
+ID_LIKE=debian

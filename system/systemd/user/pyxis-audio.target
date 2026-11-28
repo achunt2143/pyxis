@@ -1,0 +1,8 @@
+[Unit]
+Description=Pyxis audio (PipeWire, WirePlumber, PipeWire's Pulse server)
+# Debian's units. The Pulse server also listens on /run/pyxis/pulse/native
+# (/etc/pipewire/pipewire-pulse.conf.d/10-pyxis-apps.conf) for the apps' uids.
+Wants=pipewire.socket pipewire-pulse.socket wireplumber.service
+
+[Install]
+WantedBy=default.target

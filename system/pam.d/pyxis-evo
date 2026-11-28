@@ -1,0 +1,6 @@
+# PAMName= of pyxis-evo.service: no authentication, only a logind session on
+# seat0 so libseat's logind backend can take the VT and the devices.
+auth     required pam_permit.so
+account  required pam_permit.so
+session  required pam_unix.so
+session  required pam_systemd.so

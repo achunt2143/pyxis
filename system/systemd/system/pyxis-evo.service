@@ -1,0 +1,41 @@
+[Unit]
+Description=Pyxis Evo (Wayland compositor on seat0)
+Documentation=file:///usr/share/doc/pyxis/README
+Requires=user-runtime-dir@1000.service
+After=user-runtime-dir@1000.service systemd-logind.service systemd-udevd.service systemd-user-sessions.service pyxis-echo.service
+Wants=systemd-logind.service pyxis-echo.service
+# Evo owns tty1 (VT, KD_GRAPHICS): no getty there.
+Conflicts=getty@tty1.service autovt@tty1.service
+After=getty@tty1.service
+ConditionPathExists=/dev/tty0
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+Slice=pyxis.slice
+EnvironmentFile=/etc/pyxis/session.env
+# Runs as root (as it did under geckoOS-boot) but inside a logind session on
+# seat0, so libseat's logind backend can take the VT and DRM/input devices.
+# PAMName makes pam_systemd set XDG_RUNTIME_DIR=/run/user/0, hence the env
+# wrapper: Evo's sockets belong in the session user's runtime dir (session-user).
+PAMName=pyxis-evo
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} LIBSEAT_BACKEND=logind RUST_BACKTRACE=full /usr/bin/evo --tty-udev
+# wayland-0 is the shell's alone (and root's): evo/src/trust.rs treats a client
+# on it as trusted, apps arrive only through their pyxis-wlctx sockets.
+ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/wayland-0 40 geckouser:geckouser 0600
+StandardOutput=append:/var/log/evo.log
+StandardError=inherit
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=pyxis-session.target

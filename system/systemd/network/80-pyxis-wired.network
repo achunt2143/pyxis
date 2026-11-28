@@ -1,0 +1,11 @@
+# Replaces geckoOS-boot's "first NIC with a backing device, udhcpc -b".
+# Type=ether + Kind=!* is systemd's own wired match: it skips dummy0, sit0 etc.
+[Match]
+Type=ether
+Kind=!*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+RouteMetric=100

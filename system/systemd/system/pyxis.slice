@@ -1,0 +1,10 @@
+[Unit]
+Description=Pyxis system services and app sessions
+Before=slices.target
+
+[Slice]
+# Groups echo, evo, the shell and shift for accounting. systemd does not
+# support Delegate= on a slice, so AppHost's per-app cgroups live in a
+# delegated subtree of pyxis-echo.service instead (see that unit).
+MemoryAccounting=yes
+TasksAccounting=yes

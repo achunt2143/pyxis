@@ -1,0 +1,31 @@
+#!/bin/bash
+# Build script: opkg from pinned, checksummed source, into $DESTDIR (mkosi
+# installs it into the image). Port of create-rootfs.sh stage_opkg(); Debian
+# ships no opkg. Built with Debian's own libarchive/liblzma (BuildPackages), so
+# no version skew with the image. Flags as before: local .ipk only.
+set -euo pipefail
+
+OPKG_VERSION="${OPKG_VERSION:-0.10.0}"
+OPKG_SHA256="${OPKG_SHA256:-4d099e010a5d262b34184fee4766bc60a8c7439741fb210aa11d51704afd04d1}"
+OPKG_URL_BASE="${OPKG_URL_BASE:-https://downloads.yoctoproject.org/releases/opkg}"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+curl -fsSL -o "opkg-${OPKG_VERSION}.tar.gz" "${OPKG_URL_BASE}/opkg-${OPKG_VERSION}.tar.gz"
+echo "${OPKG_SHA256}  opkg-${OPKG_VERSION}.tar.gz" | sha256sum -c -
+tar xzf "opkg-${OPKG_VERSION}.tar.gz"
+cd "opkg-${OPKG_VERSION}"
+
+# The tarball ships a populated build/ with a stale CMakeCache.txt.
+rm -rf build
+cmake -B build-pyxis \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DWITH_CURL=OFF \
+    -DWITH_GPGME=OFF \
+    -DUSE_SOLVER_LIBSOLV=OFF \
+    -DWITH_XZ=ON
+cmake --build build-pyxis -j"$(nproc)"
+DESTDIR="$DESTDIR" cmake --install build-pyxis

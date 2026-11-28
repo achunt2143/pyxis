@@ -1,0 +1,15 @@
+[Unit]
+Description=Pyxis Shift (process bookkeeping and policy layer over systemd)
+Before=pyxis-echo.service
+
+[Service]
+Type=simple
+Slice=pyxis.slice
+ExecStart=/usr/bin/shift-daemon
+StandardOutput=append:/var/log/shift.log
+StandardError=inherit
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=pyxis-session.target
