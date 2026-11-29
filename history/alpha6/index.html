@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pyxis alpha 6</title>
+<meta name="description" content="Pyxis alpha 6: one name, firm ground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap">
+<style>
+/* Layout: a long guided walk; each feature is a text column beside its screenshot, framed in Pyxis's waterdrop corner (16 4 16 16). */
+:root {
+  --paper: #f5f3f6;
+  --card: #ffffff;
+  --ink: #26222b;
+  --quiet: #6b6473;
+  --line: #e1dce5;
+  --chip: #ebe7ee;
+  --red: #e23d3d;      /* the spinner's red, deepened for text */
+  --blue: #2a7ea6;     /* the spinner's blue, deepened for text */
+  --yellow: #c98a00;   /* the spinner's yellow, deepened for text */
+  --red-fill: #ff4a4a;
+  --blue-fill: #69cdff;
+  --yellow-fill: #ffb80d;
+  --shadow: 0 1px 2px rgba(38,34,43,.06), 0 10px 30px rgba(38,34,43,.10);
+  --display: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --body: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --drop: 16px 4px 16px 16px;
+  --drop-sm: 10px 3px 10px 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+    --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+  --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--body); font-size: 17px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* ---------- top ---------- */
+header.top { padding-block: 56px 28px; display: grid; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 14px; color: var(--quiet); font-size: 13px; letter-spacing: .32em; text-transform: uppercase; }
+.brand .shapes { display: inline-flex; gap: 6px; }
+h1 { font-family: var(--display); font-weight: 300; font-size: clamp(56px, 11vw, 120px); letter-spacing: .28em; line-height: 1; margin-right: -.28em; }
+.lede { font-size: clamp(19px, 2.3vw, 23px); max-width: 42ch; color: var(--ink); }
+.lede em { font-style: italic; font-weight: 700; }
+.hero-shot { margin-top: 8px; }
+
+nav.chapters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px 0; }
+nav.chapters a {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink);
+  background: var(--chip); padding: 7px 14px 7px 11px; border-radius: var(--drop-sm); font-size: 14px;
+}
+nav.chapters a:hover { background: var(--line); }
+
+/* ---------- shots ---------- */
+.shot {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in;
+  border-radius: var(--drop); overflow: hidden; box-shadow: var(--shadow); line-height: 0;
+}
+.shot img { width: 100%; height: auto; display: block; }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+figcaption { font-size: 14px; color: var(--quiet); line-height: 1.45; }
+
+/* ---------- chapters ---------- */
+section.chapter { padding-block: 72px 8px; border-top: 1px solid var(--line); margin-top: 56px; }
+.chapter-head { display: grid; gap: 12px; margin-bottom: 40px; max-width: 62ch; }
+.eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: .28em; text-transform: uppercase; color: var(--quiet); }
+h2 { font-family: var(--display); font-weight: 300; font-size: clamp(34px, 5vw, 52px); letter-spacing: .18em; text-transform: uppercase; line-height: 1.1; }
+.chapter-head p { color: var(--quiet); font-size: 18px; }
+
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; padding-block: 36px; }
+.feature + .feature { border-top: 1px dashed var(--line); }
+.feature.flip > .text { order: 2; }
+.feature.wide { grid-template-columns: 1fr; }
+.feature .text { display: grid; gap: 14px; min-width: 0; }
+h3 { font-weight: 700; font-size: 24px; line-height: 1.25; }
+.def { font-size: 18px; }
+.def em { font-style: italic; font-weight: 700; }
+ul.can { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ul.can li { position: relative; padding-left: 22px; }
+ul.can li::before {
+  content: ""; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px;
+  border-radius: 4px 1px 4px 4px; background: var(--blue-fill);
+}
+
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+
+footer { padding-block: 64px 72px; color: var(--quiet); font-size: 14px; border-top: 1px solid var(--line); margin-top: 72px; display: grid; gap: 6px; }
+
+/* lightbox */
+dialog#zoom { padding: 0; border: 0; background: transparent; max-width: min(1400px, 96vw); width: 96vw; }
+dialog#zoom::backdrop { background: rgba(10, 8, 14, .82); }
+dialog#zoom img { width: 100%; height: auto; display: block; border-radius: var(--drop); }
+dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: center; }
+
+@media (max-width: 860px) {
+  .feature, .feature.flip { grid-template-columns: 1fr; gap: 22px; }
+  .feature.flip > .text { order: 0; }
+}
+@media (max-width: 520px) {
+  .duo { grid-template-columns: 1fr; }
+  h1 { letter-spacing: .18em; margin-right: -.18em; }
+}
+
+/* history additions */
+.pager { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pager a { text-decoration: none; display: grid; gap: 2px; padding: 14px 18px; background: var(--card);
+  border-radius: var(--drop); box-shadow: var(--shadow); min-width: 0; color: var(--ink); }
+.pager a small { color: var(--quiet); font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+.pager a:hover { background: var(--chip); }
+.pager .next { margin-left: auto; text-align: right; }
+.crumb { font-size: 14px; } .crumb a { text-decoration: none; }
+.note { background: var(--card); border-radius: var(--drop); box-shadow: var(--shadow); padding: 18px 22px; color: var(--quiet); font-size: 15px; }
+.note b { color: var(--ink); }
+ul.not li::before { background: var(--red-fill); }
+ul.came li::before { background: var(--yellow-fill); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="tri" viewBox="0 0 14 14"><path d="M1.5 2.5h11L7 12z" /></symbol>
+    <symbol id="sq" viewBox="0 0 14 14"><rect x="2" y="2" width="10" height="10" rx="1.5" /></symbol>
+    <symbol id="ci" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" /></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+<header class="top">
+  <p class="crumb"><a href="../../">Pyxis docs</a> &rsaquo; <a href="../">Release history</a></p>
+  <div class="brand">
+    <span class="shapes" aria-hidden="true"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg></span>
+    Alpha 6 &middot; November 2026
+  </div>
+  <h1>ALPHA 6</h1>
+  <p class="lede">Alpha 5 gave Pyxis its look. Alpha 6 gives it <em>firm ground</em>: one name everywhere, Debian 13 built without root, systemd supervision, and Vela on Firefox ESR 153.</p>
+  <figure class="hero-shot">
+    <button class="shot" type="button"><img src="shots/cards.webp" alt="Alpha 6 Card Overview showing Files, Notes, Terminal and Vela running on Firefox ESR 153 with crisp waterdrop titlebar icons" width="1280" height="800"></button>
+    <figcaption>Card Overview in Alpha 6: Files, Notes, Terminal and Vela running on Firefox ESR 153, each with its waterdrop icon in the title strip and clean app titles.</figcaption>
+  </figure>
+  <nav class="chapters" aria-label="Sections">
+    <a href="#did"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</a>
+    <a href="#not"><svg width="12" height="12" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</a>
+    <a href="#next"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</a>
+    <a href="../../releases/alpha6/"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>Release notes</a>
+  </nav>
+  <p class="note"><b>About these pictures.</b> Every screenshot on this page comes from booting the Alpha 6 rootless <code>mkosi</code> Debian 13 &ldquo;trixie&rdquo; image in QEMU and walking a live session through apps, shortcuts, lock screen and crash recovery.</p>
+</header>
+
+<section class="chapter" id="did">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</div>
+    <h2>One name, firm ground</h2>
+    <p>Before installers and system updates add hundreds of new paths, Alpha 6 settles the name, the base distro, the init system, the browser branch and the licence.</p>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>One name, from kernel to About</h3>
+      <p class="def">Crates, Echo services, built-in app IDs (<code>org.pyxis.&lt;app&gt;</code>), paths, <code>window.pyxis</code>, the hostname and <code>/etc/os-release</code> now share one namespace &mdash; backed by <em>Apache-2.0</em> licensing across both repos (with Gecko patches staying <em>MPL-2.0</em>).</p>
+      <ul class="can">
+        <li>Settings &rarr; About and Quick Settings both read live OS metadata (<code>Pyxis 0.6.0-alpha6</code>, kernel <code>7.0.1-pyxis</code>, hostname <code>pyxis</code>).</li>
+        <li>A blocking brand lint keeps stray legacy names out of CI, while Beta 1 compatibility shims still answer <code>org.geckoOS.*</code> and <code>window.geckoOS</code> calls.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/settings-about.webp" alt="Settings About showing Pyxis 0.6.0-alpha6, Linux 7.0.1-pyxis and hostname pyxis" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Settings &rarr; About: live version, build ID, channel and <code>7.0.1-pyxis</code> kernel.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/quick-settings.webp" alt="Quick Settings panel showing Pyxis 0.6.0-alpha6 and live controls over Daylight" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Quick Settings pulls the live OS string from Echo instead of a hardcoded label.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>Vela on Firefox ESR 153</h3>
+      <p class="def">Vela moves off its old nightly snapshot onto <em>Firefox ESR 153 (153.8.0esr)</em>, built against a rootless Debian 13 sysroot.</p>
+      <ul class="can">
+        <li>All Pyxis patches (<code>pyxis://</code> protocol, bridge actors, kiosk windowing and chrome guards) rebased cleanly onto ESR 153.</li>
+        <li>No &ldquo;Nightly&rdquo; strings, no telemetry prompt bar shifting overlay geometry, and <code>F11</code> fullscreen preserved inside app windows.</li>
+        <li>All temporary pre-ESR test stand-ins are removed across the entire serial test suite.</li>
+      </ul>
+    </div>
+    <figure>
+      <button class="shot" type="button"><img src="shots/vela-esr.webp" alt="Vela browser running Firefox ESR 153 with its start page and waterdrop titlebar icon" loading="lazy" width="1280" height="800"></button>
+      <figcaption>Vela on ESR 153: clean start page, zero Nightly branding and a single compositor-drawn title bar.</figcaption>
+    </figure>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>Waterdrop identity in every window</h3>
+      <p class="def">File Manager becomes <em>Files</em> (<code>org.pyxis.files</code>), every built-in moves under <code>org.pyxis.&lt;app&gt;</code>, and every window wears its app icon and clean title across Evo&rsquo;s frosted chrome and Overview cards.</p>
+      <ul class="can">
+        <li>Bloom serializes each app&rsquo;s waterdrop badge cleanly at startup so Evo&rsquo;s title bars and Card Overview draw all eight app icons.</li>
+        <li>Transient <code>about:blank</code> suffixes are stripped before reaching window headers or cards.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/files.webp" alt="Files open in a floating frosted waterdrop window with its orange app icon in the title bar" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Files (<code>org.pyxis.files</code>): frosted waterdrop title bar, orange app icon and real Home storage.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/drawer.webp" alt="Applications drawer showing all eight built-in apps with Vela, Contacts, Files, App Installer, Notes, Settings, Tasks and Terminal" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Applications drawer: all eight built-in apps under <code>org.pyxis.*</code> IDs.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>systemd PID 1, Shift, and Remochi Terminal</h3>
+      <p class="def">The bespoke boot script is retired. <em>systemd</em> owns boot, seats, PipeWire and automatic recovery, while <em>Shift</em> becomes a real policy layer over transient units.</p>
+      <ul class="can">
+        <li>Killing <code>pyxis-shift</code>, <code>echo-daemon</code>, <code>evo</code> or <code>bloom</code> with <code>SIGKILL</code> recovers cleanly; apps in delegated cgroups survive <code>echo-daemon</code> restarts via <code>KillMode=process</code>.</li>
+        <li>Terminal is rebuilt on Remochi with multi-session panes, live foreground job status, exit codes, Mochi ANSI colours and real shell execution as the session user.</li>
+      </ul>
+    </div>
+    <figure>
+      <button class="shot" type="button"><img src="shots/terminal.webp" alt="Remochi Terminal showing a live interactive uname -a output on Linux pyxis 7.0.1-pyxis as geckouser" loading="lazy" width="1280" height="800"></button>
+      <figcaption>Remochi Terminal: interactive session as <code>geckouser@pyxis</code> running <code>Linux 7.0.1-pyxis</code>.</figcaption>
+    </figure>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>Hardened, rootless images</h3>
+      <p class="def">Images now build without <code>sudo</code> on Debian 13 &ldquo;trixie&rdquo; via <em>mkosi</em>, with kernel <code>dm-verity</code> support compiled in and device firewall/hardening verified live.</p>
+      <ul class="can">
+        <li>Default release images exclude unverified sound samples and boot straight to a real <code>pyxis login:</code> prompt with no passwordless root shell or unsigned-package override.</li>
+        <li>First-time password setup and lock-screen verification handle <code>systemd-sysusers</code> shadow entries cleanly.</li>
+        <li>All 35 on-device QEMU serial suites pass against the rebuilt image.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/lock.webp" alt="Pyxis lock screen over Daylight wallpaper inviting Press Enter to unlock or set a password in Settings" loading="lazy" width="1280" height="800"></button>
+        <figcaption>The lock screen with <code>systemd-sysusers</code> account handling fixed for password setup.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/desktop.webp" alt="Clean Alpha 6 desktop showing the Daylight wallpaper, status strip and launch bar" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Clean Alpha 6 desktop under systemd supervision and Debian 13 &ldquo;trixie&rdquo;.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="not">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</div>
+    <h2>What it couldn't do</h2>
+    <p>Settled decisions give the next milestone a straight runway, with these pieces explicitly left for Alpha 7 and beyond.</p>
+  </div>
+  <ul class="can not">
+    <li>No USB installer, A/B root switcher or automatic rollback yet; updates still mean building a fresh disk image.</li>
+    <li>Public release images omit system sounds until Pyxis synthesises its own licensable sound palette from source in Alpha 8.</li>
+    <li>Native <code>.ipk</code> apps run under separate per-app UIDs rather than full container/sandbox confinement.</li>
+    <li>Physical hardware bring-up (Wi-Fi firmware, Bluetooth, external monitors, suspend/resume) waits on Alpha 9.</li>
+    <li>Frosted title bars still sample the wallpaper behind them rather than windows stacked below.</li>
+  </ul>
+</section>
+
+<section class="chapter" id="next">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</div>
+    <h2>Alpha 7: install, update, recover</h2>
+  </div>
+  <ul class="can came">
+    <li>Bootable USB installer and first-boot user setup, ending the single-image VM workflow.</li>
+    <li>A/B read-only system partitions updated atomically with <code>systemd-sysupdate</code> and automatic boot-count rollback.</li>
+    <li>A standalone recovery environment built in Rust with Slint on <code>linuxkms</code> and Pyxis&rsquo;s own visual identity.</li>
+  </ul>
+</section>
+
+<footer>
+  <nav class="pager" aria-label="Other releases"><a class="prev" href="../../feature-guide/"><small>&larr; Earlier</small>Alpha 5: the feature guide</a></nav>
+  <span style="margin-top:28px">Pyxis alpha 6 &middot; November 2026. Booted from the rootless mkosi Debian 13 &ldquo;trixie&rdquo; image in QEMU.</span>
+</footer>
+
+</div>
+
+<dialog id="zoom" aria-label="Enlarged screenshot">
+  <img id="zoom-img" alt="">
+  <p id="zoom-cap"></p>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('zoom'), img = document.getElementById('zoom-img'), cap = document.getElementById('zoom-cap');
+  document.querySelectorAll('button.shot').forEach(function (b) {
+    var i = b.querySelector('img');
+    b.setAttribute('aria-label', 'Enlarge: ' + i.alt);
+    b.addEventListener('click', function () {
+      img.src = i.src; img.alt = i.alt; cap.textContent = i.alt;
+      if (dlg.showModal) dlg.showModal();
+    });
+  });
+  dlg.addEventListener('click', function () { dlg.close(); });
+})();
+</script>

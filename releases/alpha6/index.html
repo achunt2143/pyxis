@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pyxis alpha 6</title>
+<meta name="description" content="Alpha 6 (One name, firm ground): Debian 13 built without root, systemd supervision, Vela on Firefox ESR 153 and Apache-2.0 licensing.">
+<style>
+:root{--bg:#fafbfc;--fg:#1c2230;--mut:#5b6577;--line:#dde2ea;--code:#eef1f6;--acc:#2f6fed}
+@media(prefers-color-scheme:dark){:root{--bg:#0e121b;--fg:#e4e8f0;--mut:#98a2b5;--line:#262d3b;--code:#171d29;--acc:#7aa5ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 80px}
+h1,h2,h3,h4{line-height:1.25;margin:2em 0 .6em}h1{margin-top:0;font-size:2.1rem}
+h2{border-bottom:1px solid var(--line);padding-bottom:.3em}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+code{background:var(--code);padding:.12em .35em;border-radius:5px;font-size:.88em}
+pre{background:var(--code);padding:14px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:var(--mut)}
+</style></head><body><main>
+<p><a href="../../">&larr; Pyxis docs</a> &middot; <a href="../../history/alpha6/">Alpha 6 tour &rarr;</a></p>
+<div class="markdown-heading"><h1 class="heading-element">Pyxis alpha 6</h1><a id="user-content-pyxis-alpha-6" class="anchor" aria-label="Permalink: Pyxis alpha 6" href="#pyxis-alpha-6"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Alpha 6 (&quot;One name, firm ground&quot;) puts Pyxis on the foundation required for installation, atomic updates, and real hardware. The system now boots with <strong>systemd</strong> as PID 1 on a rootlessly built <strong>Debian 13 &quot;trixie&quot;</strong> image, speaks one <code>org.pyxis</code> namespace from kernel to shell, runs <strong>Vela</strong> on <strong>Firefox ESR 153</strong>, and ships under clear open-source licensing.</p>
+<div class="markdown-heading"><h2 class="heading-element">Highlights</h2><a id="user-content-highlights" class="anchor" aria-label="Permalink: Highlights" href="#highlights"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><strong>Pyxis everywhere.</strong> Crates, bus services (<code>org.pyxis.*</code>), built-in app IDs (<code>org.pyxis.&lt;app&gt;</code>, with File Manager now named <strong>Files</strong>), paths (<code>/usr/share/pyxis</code>, <code>pyxis/echo.sock</code>), bridge global (<code>window.pyxis</code>), hostname (<code>pyxis</code>), <code>/etc/os-release</code>, and the ESP label (<code>PYXIS-ESP</code>) all use one name.</li>
+<li><strong>Rootless Debian 13 &quot;trixie&quot; images.</strong> Built without <code>sudo</code> by <code>mkosi</code>, booting kernel <code>7.0.1-pyxis</code> (<code>dm-verity</code>, <code>overlayfs</code>, <code>squashfs</code>). Release images omit unverified third-party sound samples by default.</li>
+<li><strong>systemd PID 1 and real supervision.</strong> Replaces the old shell boot script with proper units, <code>logind</code> seat ownership on <code>tty1</code>, PipeWire/WirePlumber user units, delegated AppHost cgroups with <code>KillMode=process</code>, and <strong><code>org.pyxis.Shift</code></strong> wired over transient systemd units.</li>
+<li><strong>Vela on Firefox ESR 153 (<code>153.8.0esr</code>).</strong> Rebased onto ESR 153 with local toolchains and a rootless Debian 13 sysroot, free of <code>&quot;Nightly&quot;</code> branding and telemetry nags, with <code>F11</code> fullscreen preserved and temporary bridge stand-ins retired.</li>
+<li><strong>Clear open-source licensing.</strong> Both <code>geckos</code> and <code>pyxis-experience</code> ship under <strong>Apache-2.0</strong> (<code>LICENSE</code>, <code>NOTICE</code>, <code>THIRD_PARTY_NOTICES.md</code>), while Mozilla-derived Gecko patches remain <strong>MPL-2.0</strong>.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">One name, one licence</h2><a id="user-content-one-name-one-licence" class="anchor" aria-label="Permalink: One name, one licence" href="#one-name-one-licence"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>Built-in apps use reverse-DNS IDs (<code>org.pyxis.bloom</code>, <code>org.pyxis.files</code>, <code>org.pyxis.notes</code>, <code>org.pyxis.contacts</code>, <code>org.pyxis.tasks</code>, <code>org.pyxis.settings</code>, <code>org.pyxis.terminal</code>, <code>org.pyxis.browser</code>, <code>org.pyxis.installer</code>), with compatibility mapping in Nova and the shell SDK.</li>
+<li>Legacy <code>org.geckoOS.*</code> bus calls and <code>window.geckoOS</code> still work through Beta 1 and log each caller once (<code>alpha6-rename-compat</code>).</li>
+<li>Every public and internal name is tracked in <code>docs/identity/names.md</code>, enforced by a blocking brand lint across both repositories in CI.</li>
+<li>Dead pre-Alpha 6 code is gone (<code>appmanager.rs</code>, <code>LeftLauncher.tsx</code>, legacy GRUB recovery/debug entries), and Echo prunes registered services when client connections drop.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Firm ground: Debian 13, rootless builds, and systemd</h2><a id="user-content-firm-ground-debian-13-rootless-builds-and-systemd" class="anchor" aria-label="Permalink: Firm ground: Debian 13, rootless builds, and systemd" href="#firm-ground-debian-13-rootless-builds-and-systemd"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><code>mkosi/</code> builds Pyxis unprivileged on Debian 13 &quot;trixie&quot; in user namespaces (<code>make image</code> for release, <code>make image-dev</code> for KVM testing), removing root prompts from the normal build and verification loop.</li>
+<li><code>system/systemd/</code> brings up <code>pyxis-echo.service</code>, <code>pyxis-evo.service</code> (with clean single-session <code>tty1</code> <code>logind</code> ownership), <code>pyxis-shell.service</code> (<code>PartOf=pyxis-evo.service</code>), <code>pyxis-shift.service</code>, and <code>pyxis-session.target</code>.</li>
+<li>Killing <code>pyxis-shift</code>, <code>echo-daemon</code>, <code>evo</code>, or <code>bloom</code> with <code>SIGKILL</code> recovers automatically via systemd (<code>Restart=always</code>). Setting <code>KillMode=process</code> on <code>pyxis-echo.service</code> lets running apps stay alive across <code>echo-daemon</code> restarts and re-bind cleanly.</li>
+<li><code>Shift</code> (<code>org.pyxis.Shift</code>) replaces the old simulated bookkeeping layer with real transient systemd units and live <code>/proc</code> resource/process metrics.</li>
+<li>Release builds (<code>mkosi --directory mkosi build --force</code>) exclude <code>system-sounds/</code> (<code>PYXIS_INCLUDE_SOUNDS=1</code> opts in for private local builds) and omit passwordless autologin and unsigned-package markers, booting cleanly to <code>pyxis login:</code>.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Vela on Firefox ESR 153</h2><a id="user-content-vela-on-firefox-esr-153" class="anchor" aria-label="Permalink: Vela on Firefox ESR 153" href="#vela-on-firefox-esr-153"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>All <code>gecko/patches/pyxis/</code> patches rebase cleanly onto Firefox <code>153.8.0esr</code>, compiled against a rootless <code>trixie</code> sysroot (<code>GLIBC &lt;= 2.41</code>, <code>gecko/mozconfig-vela-esr</code>), with an ESR update runbook in <code>gecko/BUILD_RUNBOOK.md</code>.</li>
+<li>Suppressed the <code>--enable-release</code> telemetry infobar in Bloom and app profiles (<code>shell-user.js</code>, <code>nova.rs</code>) so overlay coordinates stay exact.</li>
+<li>Exempted <code>VK_F11</code> fullscreen keys from the <code>--pyxis-app</code> <code>#mainKeyset</code> key-disable loop in <code>browser-init.js</code>, keeping app-shortcut isolation while restoring <code>F11</code> fullscreen.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Apps and polish</h2><a id="user-content-apps-and-polish" class="anchor" aria-label="Permalink: Apps and polish" href="#apps-and-polish"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><strong>Terminal</strong> ships rebuilt on Remochi with multi-session support, live foreground job and folder status (<code>TerminalStatus</code>), process exit code handling (<code>TerminalClosed</code>), the accessible Mochi ANSI palette, and explicit <code>filesystem:read</code> / <code>filesystem:write</code> capabilities.</li>
+<li><strong>Quick Settings</strong> now queries <code>org.pyxis.system.getInfo</code> for the live OS name and version (<code>Pyxis 0.6.0-alpha6</code>), matching <strong>Settings → About</strong>.</li>
+<li>Fixed <code>useAppIdentity</code> icon SVG serialization (<code>renderToStaticMarkup</code>), restoring all eight waterdrop app icons in Evo&#x27;s frosted title bars and Card Overview.</li>
+<li>Stripped transient <code>about:blank</code> / <code>about:blank -</code> prefixes in Evo&#x27;s <code>title_label</code>, keeping window and card headers clean.</li>
+<li>Updated <code>accounts::hash_is_set</code> to recognize <code>systemd-sysusers</code>&#x27;s <code>&quot;!*&quot;</code> shadow field as unset so first-time password setup works out of the box.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Under the hood</h2><a id="user-content-under-the-hood" class="anchor" aria-label="Permalink: Under the hood" href="#under-the-hood"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>Settled architectural direction for Alpha 7+: <strong>D3</strong> (A/B read-only system images with a separate data partition updated by <code>systemd-sysupdate</code>) and <strong>D5</strong> (Slint on <code>linuxkms</code> with Pyxis identity coded in for the recovery environment).</li>
+<li><strong>35 / 35</strong> on-device QEMU serial suites (<code>scripts/serial-tests/*.txt</code>) passed on the Alpha 6 dev <code>mkosi</code> image, including <code>alpha6-hardening</code> (<code>nftables</code>, kernel sysctls, LSMs), <code>alpha6-supervision</code> (including live <code>kill -9 evo</code> recovery), <code>alpha6-rename-compat</code>, <code>alpha4-ipk-e2e</code>, <code>alpha4-exit-criteria</code>, <code>kiosk-relaunch</code>, <code>system-service</code>, and all 28 <code>alpha5-*</code> feature/animation/security suites.</li>
+<li>Interactive live device walkthrough visually inspected across 11 fresh screenshots, and clean release <code>mkosi</code> boot verified under QEMU to <code>pyxis login:</code>.</li>
+<li><code>cargo test --workspace</code>, <code>cargo clippy --workspace --no-deps --all-targets</code>, <code>scripts/regen-gecko-patches.sh --check</code>, <code>scripts/brand-lint.sh</code>, Vitest, ESLint, and <code>npm run build:all</code> all passed.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Known issues</h2><a id="user-content-known-issues" class="anchor" aria-label="Permalink: Known issues" href="#known-issues"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>Pyxis still runs as a VM disk image without a USB installer, A/B partition switcher, or recovery environment yet; those arrive in Alpha 7.</li>
+<li>Public release images omit system sounds until Pyxis renders its own licensable sound palette from source in Alpha 8.</li>
+<li>Native <code>.ipk</code> apps still run as separate per-app users rather than inside full OS-level sandboxes.</li>
+<li>Physical laptop hardware enablement (Wi-Fi, Bluetooth, suspend, external displays) begins in Alpha 9.</li>
+<li>Window title bars frost the wallpaper layer behind them rather than windows stacked underneath.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Trying it</h2><a id="user-content-trying-it" class="anchor" aria-label="Permalink: Trying it" href="#trying-it"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Pyxis boots as a raw disk image in QEMU (<code>bash scripts/emulate.sh</code> with 4 GB of memory recommended). For the visual walkthrough of Alpha 6, open <a href="../../history/alpha6/"><code>docs/history/alpha6/index.html</code></a>.</p>
+</main></body></html>
