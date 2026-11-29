@@ -48,9 +48,9 @@ jobs:
       - name: scripts/regen-gecko-patches.sh --check
         run: |
           # The script compares the patch series against a multi-GB Gecko
-          # checkout (target/gecko-src/gecko-dev, or $GECKO_SRC), which CI does
+          # checkout (target/gecko-src/esr153, or $GECKO_SRC), which CI does
           # not have. Skip loudly when it is absent rather than fail.
-          gecko="${GECKO_SRC:-target/gecko-src/gecko-dev}"
+          gecko="${GECKO_SRC:-target/gecko-src/esr153}"
           if [ ! -d "$gecko/.git" ]; then
             echo "::notice::SKIPPED: no Gecko checkout at $gecko; the patch series was not verified."
             exit 0

@@ -42,6 +42,8 @@ and rebases Vela onto Firefox ESR 153 (`153.8.0esr`).
 #### Fixed
 - `echo/src/services/accounts.rs` (`hash_is_set`) treats `systemd-sysusers`'s `"!*"` shadow field as unset so first-time password creation succeeds (`alpha5-lock`, `alpha5-root-dialog`).
 - Echo prunes `ServiceRegistry` entries when registering client connections disconnect.
+- `evo/src/shell/identity.rs` (`title_label`) ignores transient `about:blank` / `about:blank -` titles in window chrome and Card Overview.
+- Updated `.github/workflows/ci.yml`, `scripts/git-hooks/pre-commit`, `scripts/rebuild-and-verify.sh`, and legacy `alpha4`/`kiosk-relaunch` suites for `target/gecko-src/esr153`, rootless `mkosi`, and `org.pyxis.*` IDs; extended `alpha6-supervision` with live `kill -9 evo` recovery.
 
 ### Vela (Firefox ESR 153)
 

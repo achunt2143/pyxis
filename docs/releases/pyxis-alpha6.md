@@ -22,6 +22,7 @@ Architectural decisions **D1–D5**, **D9**, and project licensing are recorded 
 
 ## Verification
 
-- **32 / 32** on-device QEMU serial suites (`scripts/serial-tests/`) passed on the Alpha 6 `mkosi` dev image, including the new `alpha6-hardening` (`nftables`, sysctls, LSMs), `alpha6-supervision` (systemd PID 1, `org.pyxis.Shift`, clean `tty1` `logind` session, automatic crash recovery), and `alpha6-rename-compat` suites, plus `system-service` and all 28 `alpha5-*` feature/animation/security suites.
-- Clean release `mkosi --directory mkosi build --force` verified with `system-sounds/` excluded.
+- **35 / 35** on-device QEMU serial suites (`scripts/serial-tests/*.txt`) passed on the Alpha 6 `mkosi` dev image, including `alpha6-hardening` (`nftables`, sysctls, LSMs), `alpha6-supervision` (systemd PID 1, `org.pyxis.Shift`, clean `tty1` `logind` session, automatic crash recovery for `pyxis-shift`, `pyxis-echo`, `pyxis-evo`, and `pyxis-shell`), `alpha6-rename-compat`, `alpha4-ipk-e2e`, `alpha4-exit-criteria`, `kiosk-relaunch`, `system-service`, and all 28 `alpha5-*` feature/animation/security suites.
+- Interactive live device walkthrough visually inspected across 11 live screenshots (desktop, live OS version in Quick Settings, 8-app drawer, Settings → About, Files, Notes, interactive Terminal `uname -a`, Vela ESR 153 start page, Card Overview with waterdrop titlebar icons and clean headers, lock screen, and live post-`kill -9 evo` graphical recovery).
+- Clean release `mkosi --directory mkosi build --force` verified with `system-sounds/` and dev autologin/unsigned markers excluded, booting under QEMU to `pyxis login:`.
 - `cargo test --workspace`, `cargo clippy --workspace --no-deps --all-targets`, `scripts/regen-gecko-patches.sh --check`, `scripts/brand-lint.sh`, Vitest, ESLint, and `npm run build:all` all passed after final edits.

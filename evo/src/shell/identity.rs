@@ -360,8 +360,12 @@ pub fn title_label(name: Option<&str>, title: &str) -> TitleLabel {
         return TitleLabel { name: None, doc: None, plain: title.trim().to_string() };
     };
     let doc = strip_template(title);
-    // A page with no title of its own shows its address: nothing to add.
-    let adds = !doc.is_empty() && !doc.eq_ignore_ascii_case(name) && !doc.starts_with("pyxis://");
+    let bare = doc.trim_end_matches(|c: char| c == '-' || c.is_whitespace());
+    // A page with no title of its own shows its address or about:blank: nothing to add.
+    let adds = !bare.is_empty()
+        && !bare.eq_ignore_ascii_case("about:blank")
+        && !doc.eq_ignore_ascii_case(name)
+        && !doc.starts_with("pyxis://");
     TitleLabel { name: Some(name.to_string()), doc: adds.then(|| doc.to_string()), plain: String::new() }
 }
 
@@ -509,6 +513,9 @@ mod tests {
         assert_eq!(title_label(notes, "notes").doc, None, "the name again, in any case");
         assert_eq!(title_label(notes, "").doc, None);
         assert_eq!(title_label(notes, "pyxis://notes/index.html").doc, None, "a bare address adds nothing");
+        assert_eq!(title_label(notes, "about:blank").doc, None);
+        assert_eq!(title_label(notes, "about:blank -").doc, None);
+        assert_eq!(title_label(notes, "about:blank - \u{2014} Pyxis Vela").doc, None);
     }
 
     #[test]

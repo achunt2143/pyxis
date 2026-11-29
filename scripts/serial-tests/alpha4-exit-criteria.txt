@@ -129,8 +129,8 @@ echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --
 
 # ---------- a crash in an app must not take the shell or compositor ----------
 #!must 1
-# Count the vela process itself (comm "vela"): the boot supervisor's `sh -c` wrapper carries the same words.
-pgrep -ax vela | grep -c -- '--pyxis-app bloom'
+# Count the vela process itself (comm "vela"): systemd service/slice keeps it supervised.
+pgrep -ax vela | grep -c -- '--pyxis-app org.pyxis.bloom'
 #!must 1
 pgrep -c '[e]vo'
 #!must-not panicked

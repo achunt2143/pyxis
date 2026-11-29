@@ -6,15 +6,10 @@
 #     SUITES=all bash scripts/rebuild-and-verify.sh      # every scripts/serial-tests/*.txt
 #     SUITES="alpha5-identity alpha5-identity-evo" bash scripts/rebuild-and-verify.sh
 #
-# Exists because the rebuild is several steps, two of them need root, and
-# getting the order wrong (staging the test package *after* packaging, say)
-# produces an image that looks fine and is missing things. It also keeps the
-# sudo prompts together instead of stalling halfway through.
-#
-# Everything that does not need root -- the Rust release build, Bloom and the
-# app packages, the acceptance .ipk, and a check that every artifact the
-# rootfs copies is actually there -- is done first, so the root section is as
-# short as possible and nothing fails after the password.
+# Exists because the rebuild is several steps and getting the order wrong
+# (staging the test package *after* packaging, say) produces an image that
+# looks fine and is missing things. Everything builds rootlessly (Rust release,
+# Bloom/apps, acceptance .ipk, and mkosi --profile=dev) with no sudo required.
 #
 # Gecko is deliberately NOT rebuilt here (a `mach build` is hours). What that
 # means for a change under gecko/patches/pyxis:
@@ -149,7 +144,7 @@ fail=0
 DEFAULT_SUITES="alpha4-ipk-e2e system-service alpha4-exit-criteria kiosk-relaunch \
 alpha5-eyes alpha5-resize alpha5-notifications alpha5-audio alpha5-overlay \
 alpha5-fs-confine alpha5-wayland-trust alpha5-identity alpha5-identity-evo \
-alpha5-frost alpha5-lock"
+alpha5-frost alpha5-lock alpha6-hardening alpha6-supervision alpha6-rename-compat"
 SUITES="${SUITES:-$DEFAULT_SUITES}"
 if [ "$SUITES" = all ]; then
     SUITES=$(ls scripts/serial-tests/*.txt | xargs -n1 basename | sed 's/\.txt$//' | tr '\n' ' ')

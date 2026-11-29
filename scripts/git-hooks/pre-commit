@@ -3,7 +3,7 @@
 #
 # Install with: make install-hooks
 #
-# Why this exists: target/gecko-src/gecko-dev is gitignored, so a change made
+# Why this exists: target/gecko-src/esr153 is gitignored, so a change made
 # directly in that checkout is invisible to git. It builds fine, ships fine,
 # and is silently lost -- gecko/patches/pyxis/ is the only durable copy. An
 # audit found one such change (toolkit/actors/moz.build) already in that state.
@@ -26,7 +26,7 @@ cat <<'EOF'
 
 pre-commit: gecko/patches/pyxis/ is out of sync with the Gecko checkout.
 
-A Gecko source change exists only in target/gecko-src/gecko-dev (which is
+A Gecko source change exists only in target/gecko-src/esr153 (which is
 gitignored) and is not captured in the patch series. Committing now would
 lose it.
 

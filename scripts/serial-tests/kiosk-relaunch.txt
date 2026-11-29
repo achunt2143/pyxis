@@ -28,10 +28,10 @@ echo "=== LAUNCH 1 ==="
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
-#!must windowclass=files
+#!must windowclass=org.pyxis.files
 grep -a 'PYXIS-DIAG' /var/log/echo.log | tail -6
 WID=$(echo-cli call org.pyxis.nova Focus --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": [0-9]*' | grep -o '[0-9]*'); echo "WID=$WID"
-VELA1=$(pgrep -f '[-]-pyxis-app files' | head -1); echo "vela1=$VELA1"
+VELA1=$(pgrep -f '[-]-pyxis-app org.pyxis.files' | head -1); echo "vela1=$VELA1"
 
 echo "=== CLOSE VIA THE WINDOW, as the titlebar X does ==="
 #!must "success": true
@@ -60,14 +60,12 @@ echo "--- did a chromeless window get built? ---"
 tail -n +$(cat /tmp/mk) /var/log/echo.log | grep -a 'PYXIS-DIAG'
 
 echo "--- what Evo was handed ---"
-grep -a 'ack_configure' /var/log/evo.log | tail -4
-# A browser-chrome window is a second toplevel, or one stamped
-# vela-default instead of the app id.
+#!must "app_id": "org.pyxis.files"
 #!must-not vela-default
-grep -a 'ack_configure' /var/log/evo.log | tail -2
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"'
 
 echo "--- processes and sessions ---"
-pgrep -af '[-]-pyxis-app files' | head -3
+pgrep -af '[-]-pyxis-app org.pyxis.files' | head -3
 echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -A4 surfaces
 
 # ---------- the actual root cause: Evo never removed destroyed windows ----
@@ -94,12 +92,12 @@ echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"win
 echo "=== cycle C ==="
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' >/dev/null; sleep 18
 
-# Removal must actually happen — this line was absent from an entire session.
-#!must Removed window from workspace
-grep -a 'Removed window from workspace' /var/log/evo.log | tail -3
+# Removal must have dropped closed terminal windows (only cycle C remains).
+#!must 1
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -c '"org.pyxis.terminal"'
 
 # The regression guard counts APP windows: what evo.ListWindows reports, minus
-# the shell. ListWindows leaves the overlay out and Bloom (app id `bloom`) is
+# the shell. ListWindows leaves the overlay out and Bloom (`org.pyxis.bloom`) is
 # the desktop, so what remains is the apps. This used to read the workspace's
 # "total windows" log line and cap it at 3, a number that predates the overlay
 # and also counted the short-lived about:blank vela window each launch maps
@@ -111,7 +109,7 @@ grep -a 'Removed window from workspace' /var/log/evo.log | tail -3
 # browser-chrome window, an unstamped vela-default) makes it three.
 # Sentinels under 8 characters: the stripper ate WINDOW-COUNT-SANE (17) and
 # this assertion failed on every passing run until 2026-09-25.
-appwins() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"' | grep -vc '"bloom'; }
+appwins() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"' | grep -vc '"org.pyxis.bloom'; }
 #!must SANE
 n=$(appwins); [ "$n" -le 2 ] && echo SANE || echo "LEAK: $n app windows"
 echo "app windows: $(appwins)"

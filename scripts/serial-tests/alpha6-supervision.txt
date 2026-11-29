@@ -42,3 +42,24 @@ echo "shift pid after=$PID1"
 test "$PID1" -gt 1 -a "$PID1" != "$PID0" && echo RSTOK || echo BAD
 #!must memory_total_mb
 echo-cli call org.pyxis.Shift GetSystemResources --interface org.pyxis.Shift --args '{}'
+
+echo "=== Automatic systemd restart supervision (pyxis-evo + shell PartOf=) ==="
+EVO0=$(systemctl show -p MainPID --value pyxis-evo.service)
+SH0=$(systemctl show -p MainPID --value pyxis-shell.service)
+echo "evo before=$EVO0 shell before=$SH0"
+test "$EVO0" -gt 1 && kill -9 "$EVO0"
+for i in $(seq 1 40); do E_CUR=$(systemctl show -p MainPID --value pyxis-evo.service); S_CUR=$(systemctl show -p MainPID --value pyxis-shell.service); [ "$E_CUR" -gt 1 ] 2>/dev/null && [ "$E_CUR" != "$EVO0" ] && [ "$S_CUR" -gt 1 ] 2>/dev/null && [ "$S_CUR" != "$SH0" ] && echo-cli call org.pyxis.evo GetLockState --interface org.pyxis.evo --args '{}' 2>/dev/null | grep -q '"overlay": true' && break; sleep 1; done
+EVO1=$(systemctl show -p MainPID --value pyxis-evo.service)
+SH1=$(systemctl show -p MainPID --value pyxis-shell.service)
+echo "evo after=$EVO1 shell after=$SH1"
+#!must EVO-RSTOK
+test "$EVO1" -gt 1 -a "$EVO1" != "$EVO0" && echo EVO-RSTOK || echo "EVO-BAD $EVO0 -> $EVO1"
+#!must SHELL-PARTOF-RSTOK
+test "$SH1" -gt 1 -a "$SH1" != "$SH0" && echo SHELL-PARTOF-RSTOK || echo "SHELL-BAD $SH0 -> $SH1"
+#!must "org.pyxis.bloom"
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"'
+#!must "overlay": true
+echo-cli call org.pyxis.evo GetLockState --interface org.pyxis.evo --args '{}' | grep '"overlay"'
+#!must seat0
+#!must tty1
+loginctl list-sessions --no-pager
