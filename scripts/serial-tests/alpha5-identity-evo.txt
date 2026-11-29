@@ -74,13 +74,13 @@ test "$(setanim '{"mode":"full","scale":1}')" -ge 1 && echo ANIM-FULL || echo AN
 echo "=== a real app: its name, vela's template stripped ==="
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
-i=0; while [ $i -lt 40 ] && [ -z "$(wid notes)" ]; do sleep 1; i=$((i + 1)); done; sleep 8; idle; echo "notes window $(wid notes) after ${i}s"
+i=0; while [ $i -lt 40 ] && [ -z "$(wid org.pyxis.notes)" ]; do sleep 1; i=$((i + 1)); done; sleep 8; idle; echo "notes window $(wid org.pyxis.notes) after ${i}s"
 #!must TITLE-LABEL Notes
-echo "TITLE-LABEL $(wf notes title_label)"
+echo "TITLE-LABEL $(wf org.pyxis.notes title_label)"
 #!must-not pyxis://
-echo "label: $(wf notes title_label)"
+echo "label: $(wf org.pyxis.notes title_label)"
 #!must NOTES-NOT-BUSY
-test "$(wf notes busy)" = false && echo NOTES-NOT-BUSY || echo "NOTES-BUSY=$(wf notes busy)"
+test "$(wf org.pyxis.notes busy)" = false && echo NOTES-NOT-BUSY || echo "NOTES-BUSY=$(wf org.pyxis.notes busy)"
 #!shot identity-focused
 echo shot
 
@@ -108,7 +108,7 @@ echo shot
 setanim '{"mode":"full","scale":1}'
 # Notes, behind, still answers: only the silent client is busy.
 #!must NOTES-STILL-ANSWERS
-test "$(wf notes busy)" = false && echo NOTES-STILL-ANSWERS || echo NOTES-BUSY-TOO
+test "$(wf org.pyxis.notes busy)" = false && echo NOTES-STILL-ANSWERS || echo NOTES-BUSY-TOO
 i=0; while [ $i -lt 40 ] && ! grep -q PONG-RESUMED /tmp/probe.log; do sleep 0.5; i=$((i + 1)); done; sleep 1; echo "after pong: busy=$(wf busyprobe busy)"
 #!must PONG-RESUMED
 cat /tmp/probe.log
@@ -120,7 +120,7 @@ echo shot
 rm -f /tmp/probe2.log; (asapp busyprobe pyxis-wlprobe window busyprobe 60 --no-pong > /tmp/probe2.log 2>&1 &); sleep 4; B=$(lw | grep -c '"busy": true'); P2=$(echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk '/"app_id": "busyprobe"/ { on = 1 } on && /"window_id":/ { gsub(/[",:]/, ""); id = $2 } END { print id }'); echo-cli call org.pyxis.evo CloseWindow --interface org.pyxis.evo --args "{\"window_id\":$P2}" | grep -q '"success": true' && echo "busy=$B CLOSED-WHILE-BUSY"
 
 echo "=== maximized: square ==="
-NID=$(wid notes); echo "notes $NID"
+NID=$(wid org.pyxis.notes); echo "notes $NID"
 #!must MAXIMIZED
 echo-cli call org.pyxis.evo MaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -q '"success": true' && echo MAXIMIZED
 sleep 2; idle
@@ -141,7 +141,7 @@ echo shot
 setid /tmp/ident-none.json
 sleep 1
 #!must-not TITLE-STILL-NAMED
-L=$(wf notes title_label); echo "plain label: $L"; test "$L" = Notes && echo TITLE-STILL-NAMED || echo TITLE-PLAIN
+L=$(wf org.pyxis.notes title_label); echo "plain label: $L"; test "$L" = Notes && echo TITLE-STILL-NAMED || echo TITLE-PLAIN
 #!shot identity-plain
 echo shot
 setid /tmp/ident-light.json | grep -c ok

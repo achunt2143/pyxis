@@ -11,10 +11,50 @@ Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-11-28
+
+Alpha 6 ("One name, firm ground") moves Pyxis onto systemd as PID 1 on a
+rootlessly built Debian 13 "trixie" image, completes the `org.pyxis` rename
+with Beta 1 compatibility shims, establishes Apache-2.0 / MPL-2.0 licensing,
+and rebases Vela onto Firefox ESR 153 (`153.8.0esr`).
+
+### Licensing & Identity
+
+#### Added
+- `LICENSE` (`Apache-2.0`), `NOTICE`, and `THIRD_PARTY_NOTICES.md` across both repos; `gecko/patches/` retains `MPL-2.0` for Mozilla-derived code.
+- `docs/identity/names.md` names register and blocking `scripts/brand-lint.sh` + CI/nightly workflows under `.github/workflows/`.
+- Built-in app IDs migrated to `org.pyxis.<app>` and `"File Manager"` renamed to `"Files"`, with compatibility mapping in Nova (`alpha6-rename-compat`).
+
+#### Changed
+- Renamed crates (`pyxis-*`), bus services (`org.pyxis.*`), bridge global (`window.pyxis`), paths (`/usr/share/pyxis`, `$XDG_RUNTIME_DIR/pyxis/echo.sock`), `os-release`, hostname (`pyxis`), and `PYXIS-ESP`; Echo keeps `org.geckoOS.*` rewriting and logged `window.geckoOS` alias through Beta 1.
+
+### Systemd, Shift & Rootless Image (`mkosi`)
+
+#### Added
+- `system/systemd/` and `system/tmpfiles.d/` replacing `geckoOS-boot` with systemd units (`pyxis-echo`, `pyxis-evo`, `pyxis-shell`, `pyxis-shift`, `pyxis-session.target`), PipeWire/WirePlumber user units, `logind` seat ownership on `tty1`, and delegated `pyxis.slice` / `pyxis-echo.service` cgroups (`KillMode=process`).
+- Rootless Debian 13 "trixie" image build (`mkosi/`) and kernel `7.0.1-pyxis` (`CONFIG_DM_VERITY`, `OVERLAY_FS`, `SQUASHFS`); release builds omit `system-sounds/` unless `PYXIS_INCLUDE_SOUNDS=1` is set (`mkosi/mkosi.profiles/dev/`).
+- `alpha6-hardening`, `alpha6-supervision`, and `alpha6-rename-compat` serial test suites.
+
+#### Changed
+- `shift/` wired as the policy/resource layer over systemd transient units (`org.pyxis.Shift`); deleted legacy `appmanager.rs`, GRUB recovery/debug entries, and stale roadmap flags.
+- `echo/src/services/power.rs` uses `systemctl poweroff`/`reboot`; `echo/src/services/nova.rs` suppresses `--enable-release` telemetry infobar prompts in app profiles (`system/share/shell-user.js` for the shell).
+
+#### Fixed
+- `echo/src/services/accounts.rs` (`hash_is_set`) treats `systemd-sysusers`'s `"!*"` shadow field as unset so first-time password creation succeeds (`alpha5-lock`, `alpha5-root-dialog`).
+- Echo prunes `ServiceRegistry` entries when registering client connections disconnect.
+
+### Vela (Firefox ESR 153)
+
+#### Added
+- Rootless Debian 13 `trixie` target sysroot build recipe (`gecko/BUILD_RUNBOOK.md`) and `gecko/mozconfig-vela-esr` building `Pyxis Vela 153.8.0esr` with zero `GLIBC_2.42+` symbol dependencies.
+
+#### Changed
+- Rebased all `gecko/patches/pyxis/` patches onto `153.8.0esr` (`baseline-esr153`), removed `BRIDGE-OLD-VELA` / `IDENTITY-STAND-IN` stand-ins across suites, and exempted `VK_F11` fullscreen keys from the `--pyxis-app` `#mainKeyset` disable loop in `browser-init.js`.
+
 ### Echo
 
 #### Added
-- `org.geckoOS.terminal` `TerminalStatus` signal `{terminalId, cwd, job}`: `cwd` from `/proc/<shell>/cwd`, `job` is `{pid, command}` while the pty's foreground process group is not the shell's own (`command` is `/proc/<pgid>/cmdline` joined with spaces, at most 200 characters), else `null`. Sent once after `Open`, then only when `cwd` or `job` changes, checked after each read batch and on a 1 s tick from one thread shared by all sessions. Gated by the `terminal` capability in `signal_policy.rs` and the Gecko bridge's signal table.
+- `org.pyxis.terminal` `TerminalStatus` signal `{terminalId, cwd, job}`: `cwd` from `/proc/<shell>/cwd`, `job` is `{pid, command}` while the pty's foreground process group is not the shell's own (`command` is `/proc/<pgid>/cmdline` joined with spaces, at most 200 characters), else `null`. Sent once after `Open`, then only when `cwd` or `job` changes, checked after each read batch and on a 1 s tick from one thread shared by all sessions. Gated by the `terminal` capability in `signal_policy.rs` and the Gecko bridge's signal table.
 - `Open` takes an optional `cwd`: the shell starts there if it is an absolute path to a directory the session user can enter (the `chdir` runs in the child after the privilege drop), else in the user's home as before.
 
 #### Changed

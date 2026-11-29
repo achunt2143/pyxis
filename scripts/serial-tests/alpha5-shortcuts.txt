@@ -44,20 +44,20 @@ sleep 15
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 15
-read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
+read FF FID <<< "$(focused org.pyxis.files)"; read NF NID <<< "$(focused org.pyxis.notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
 #!must NOTES-FOCUSED
 test "$NF" = true && echo NOTES-FOCUSED || echo NOTES-NOT-FOCUSED
 
 echo "=== Alt+Tab goes to Files, and back ==="
 #!key alt tab
 sleep 2
-read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF; notes focused=$NF"
+read FF FID <<< "$(focused org.pyxis.files)"; read NF NID <<< "$(focused org.pyxis.notes)"; echo "files focused=$FF; notes focused=$NF"
 #!must TAB-TO-FILES
 test "$FF" = true -a "$NF" = false && echo TAB-TO-FILES || echo TAB-FAILED
 #!shot shortcuts-alt-tab
 #!key alt tab
 sleep 2
-read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF; notes focused=$NF"
+read FF FID <<< "$(focused org.pyxis.files)"; read NF NID <<< "$(focused org.pyxis.notes)"; echo "files focused=$FF; notes focused=$NF"
 #!must TAB-BACK-TO-NOTES
 test "$NF" = true -a "$FF" = false && echo TAB-BACK-TO-NOTES || echo TAB-BACK-FAILED
 
@@ -66,14 +66,14 @@ echo-cli call org.pyxis.evo MinimizeWindow --interface org.pyxis.evo --args "{\"
 sleep 2
 #!key alt tab
 sleep 3
-read FF FID <<< "$(focused files)"; echo "files focused=$FF"
+read FF FID <<< "$(focused org.pyxis.files)"; echo "files focused=$FF"
 #!must TAB-RESTORED
 test "$FF" = true && echo TAB-RESTORED || echo TAB-NOT-RESTORED
 
 echo "=== Shift+Alt+Tab walks the other way ==="
 #!key alt shift tab
 sleep 2
-read NF NID <<< "$(focused notes)"; echo "notes focused=$NF"
+read NF NID <<< "$(focused org.pyxis.notes)"; echo "notes focused=$NF"
 #!must SHIFT-TAB
 test "$NF" = true && echo SHIFT-TAB || echo SHIFT-TAB-FAILED
 
@@ -199,7 +199,7 @@ for i in $(seq 1 20); do test -z "$(orects)" && break; sleep 0.5; done
 #!must OVERLAY-GONE
 test -z "$(orects)" && echo OVERLAY-GONE || echo "OVERLAY-STILL-THERE $(orects)"
 O0=$(swc open); C0=$(swc commit); S0=$(swc step)
-appfocus() { for a in files notes tasks; do set -- $(focused $a); test "$1" = true && echo $a && return; done; }
+appfocus() { for a in org.pyxis.files org.pyxis.notes org.pyxis.tasks; do set -- $(focused $a); test "$1" = true && echo $a && return; done; }
 #!keydown alt
 #!key tab
 sleep 1
@@ -229,16 +229,16 @@ sleep 2
 echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"windows"' && echo EVO-ALIVE || echo EVO-GONE
 
 echo "=== Super+Q closes the focused app window, not the compositor ==="
-read NF NID <<< "$(focused notes)"; echo "notes focused=$NF id=$NID"
+read NF NID <<< "$(focused org.pyxis.notes)"; echo "notes focused=$NF id=$NID"
 # The switcher sections moved focus about: put it on Notes, which is what dies.
 echo-cli call org.pyxis.evo FocusWindow --interface org.pyxis.evo --args "{\"window_id\":$NID}" | grep -c '"success": true'
 sleep 2
 #!key meta_l q
 sleep 5
-read NF2 NID2 <<< "$(focused notes)"
+read NF2 NID2 <<< "$(focused org.pyxis.notes)"
 #!must NOTES-CLOSED
 test -z "$NID2" && echo NOTES-CLOSED || echo "NOTES-STILL-OPEN id=$NID2"
-read FF FID <<< "$(focused files)"
+read FF FID <<< "$(focused org.pyxis.files)"
 #!must FILES-SURVIVES
 test -n "$FID" && echo FILES-SURVIVES || echo FILES-GONE
 #!must EVO-STILL-ALIVE

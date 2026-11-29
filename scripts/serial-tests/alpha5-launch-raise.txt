@@ -24,7 +24,7 @@ sleep 15
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 15
-read FF FID <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
+read FF FID <<< "$(focused org.pyxis.files)"; read NF NID <<< "$(focused org.pyxis.notes)"; echo "files focused=$FF id=$FID; notes focused=$NF id=$NID"
 # A new window is not necessarily focused, so only require that Files is not
 # the focused one: otherwise the raise below proves nothing.
 #!must FILES-NOT-FOCUSED
@@ -36,7 +36,7 @@ echo "=== launching Files again raises its window ==="
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep raised
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -o '"windowId": *[0-9]*'
 sleep 2
-read FF FID2 <<< "$(focused files)"; read NF NID <<< "$(focused notes)"; echo "files focused=$FF id=$FID2; notes focused=$NF"
+read FF FID2 <<< "$(focused org.pyxis.files)"; read NF NID <<< "$(focused org.pyxis.notes)"; echo "files focused=$FF id=$FID2; notes focused=$NF"
 #!must FILES-RAISED
 test "$FF" = true -a "$NF" = false -a "$FID2" = "$FID" && echo FILES-RAISED || echo NOT-RAISED
 #!shot raise-after
@@ -47,7 +47,7 @@ echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep raised
 sleep 15
 #!must NOTES-BACK
-read NF NID <<< "$(focused notes)"; test -n "$NID" && echo NOTES-BACK || echo NOTES-GONE
+read NF NID <<< "$(focused org.pyxis.notes)"; test -n "$NID" && echo NOTES-BACK || echo NOTES-GONE
 
 echo "=== a minimized app is not frozen ==="
 # Minimizing used to SIGSTOP the app, so a closing minimized app never shut down.

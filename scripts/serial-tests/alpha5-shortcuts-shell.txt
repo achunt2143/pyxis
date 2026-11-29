@@ -91,7 +91,7 @@ START=$(fid)
 sleep 3
 #!shot shellkeys-switcher-open
 #!must BRIDGE-OK
-test "$(fullscreen_rects)" -ge 1 && echo BRIDGE-OK || echo "BRIDGE-OLD-VELA: Bloom never heard SwitcherChanged (see /var/log/vela.log); the switcher was not drawn"
+test "$(fullscreen_rects)" -ge 1 && echo BRIDGE-OK || echo "FAIL: Bloom did not draw switcher on Alt+Tab (see /var/log/vela.log)"
 #!must SWITCHER-LEAVES-KEYBOARD-TO-EVO
 test "$(okbd)" = false -a "$(fid)" = "$START" && echo SWITCHER-LEAVES-KEYBOARD-TO-EVO || echo "SWITCHER-TOOK-KEYBOARD overlay=$(okbd) focus=$(fid) start=$START"
 #!key tab

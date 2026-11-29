@@ -38,3 +38,8 @@ user_pref("extensions.enabledScopes", 0);
 user_pref("extensions.installDistroAddons", false);
 user_pref("extensions.systemAddon.update.enabled", false);
 user_pref("xpinstall.enabled", false);
+// Suppress ESR release-channel telemetry/data-reporting infobar on first paint.
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);

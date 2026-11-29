@@ -128,8 +128,10 @@ ED=$(pidof echo-daemon); ALL=$(for p in /proc/[0-9]*; do [ "$(awk '/^PPid:/{prin
 [ -n "$SH" ] && echo SHELL-FOUND || echo NO-SHELL
 echo "SIGNALS-SUITE-MARKER" > "$(readlink /proc/$SH/fd/0)"; sleep 3; echo wrote-marker
 #!shot signals-terminal
-# The app closes its window when its last shell's TerminalClosed arrives.
-kill -KILL $SH; sleep 4; echo killed
+# Exiting cleanly (code 0) closes the session and its window.
+#!type exit
+#!key ret
+sleep 4
 #!shot signals-terminal-closed
 #!must-not "appId": "org.pyxis.terminal"
 echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -o '"appId": "[^"]*"'
@@ -141,14 +143,8 @@ sleep 18
 #!shot signals-installer
 
 echo "=== the shell and the built-ins were refused nothing ==="
-# Not counted: the five calls and signals a vela from before the latest bridge
-# patch refuses Bloom (SetWorkArea, SetOverlayFocus, GetOverlayState,
-# OverlayFocusChanged, SwitcherChanged, ShortcutTriggered). alpha5-shell-layering reports that
-# one cause, as BRIDGE-OK; repeating it here would fail every suite on it.
-# Likewise SetAppIdentity (the identity work), reported by alpha5-identity as
-# IDENTITY-STAND-IN.
 #!must-not capability denied
-grep -a "capability denied" /var/log/vela.log | grep -v "SetWorkArea\|SetOverlayFocus\|GetOverlayState\|OverlayFocusChanged\|SwitcherChanged\|ShortcutTriggered\|SetAppIdentity" | head -5
+grep -a "capability denied" /var/log/vela.log | head -5
 #!must-not capability denied
 grep -a "capability denied" /var/log/echo.log | grep -v "app 'com.pyxis.hello'" | head -5
 # Nor did delivery fail, or a permission lookup (which would hold a

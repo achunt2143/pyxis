@@ -1,4 +1,10 @@
-# Pyxis / GeckoOS — Project Status & Module Overview
+# Pyxis — Project Status & Module Overview
+
+> **Alpha 6 Complete (2026-11-28 — "One name, firm ground"):**
+> - **Base & init:** Debian 13 "trixie" built without root by `mkosi` (`mkosi/`), kernel `7.0.1-pyxis` (`CONFIG_DM_VERITY`, `OVERLAY_FS`, `SQUASHFS`), **systemd** PID 1 (`system/systemd/`) with automatic crash supervision (`Restart=always`), `logind` seat management on `tty1`, delegated `pyxis-echo.service` cgroups (`KillMode=process`), and **`org.pyxis.Shift`** over systemd transient units.
+> - **Brand & licensing:** `org.pyxis` across crates, bus services, paths, and built-in app IDs (`org.pyxis.<app>`, Files named `"Files"`); `Apache-2.0` across `geckos` and `pyxis-experience` (`MPL-2.0` for `gecko/patches/`). Release `mkosi` builds omit unverified `system-sounds/` by default (`PYXIS_INCLUDE_SOUNDS=1` for private builds).
+> - **Vela ESR 153:** Rebased onto `153.8.0esr` (`gecko/mozconfig-vela-esr`, trixie sysroot, zero `GLIBC_2.42+` symbols) with `--enable-release` telemetry infobar suppressed and `VK_F11` fullscreen preserved.
+> - **Verified:** All **32/32** suites in `scripts/serial-tests/` passed on the dev `mkosi` image (`alpha6-hardening`, `alpha6-supervision`, `alpha6-rename-compat`, `system-service`, and all 28 `alpha5-*` suites), plus `cargo test --workspace`, `cargo clippy --workspace --no-deps --all-targets`, `scripts/regen-gecko-patches.sh --check`, `scripts/brand-lint.sh`, Vitest, ESLint, and `npm run build:all`. See `docs/releases/pyxis-alpha6.md`.
 
 Living status board for the whole system: what each module is, where it lives,
 how it works, and what's done / in progress / to-do / backlog per module.

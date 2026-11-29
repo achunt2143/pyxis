@@ -19,11 +19,11 @@ echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'; sleep 15
 echo-cli call org.pyxis.evo SetLumen --interface org.pyxis.evo --args '{"enabled":false}' | grep -c enabled
 setanim '{"mode":"full","scale":10}'
-for A in files notes tasks settings; do winact MinimizeWindow $(wid $A); done
+for A in org.pyxis.files org.pyxis.notes org.pyxis.tasks org.pyxis.settings; do winact MinimizeWindow $(wid $A); done
 sleep 12; act
-for A in files notes tasks settings; do winact RestoreWindow $(wid $A); done
+for A in org.pyxis.files org.pyxis.notes org.pyxis.tasks org.pyxis.settings; do winact RestoreWindow $(wid $A); done
 sleep 1
-for A in files notes tasks settings; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
+for A in org.pyxis.files org.pyxis.notes org.pyxis.tasks org.pyxis.settings; do echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'success|Error'; done
 sleep 20; act
 sleep 20
 mst

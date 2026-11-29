@@ -188,14 +188,8 @@ sleep 18
 grep -a -m1 'Routing message to org.pyxis.terminal (Open)' /var/log/echo.log
 
 echo "=== the shell and the built-ins were refused nothing ==="
-# Not counted: the five calls and signals a vela from before the latest bridge
-# patch refuses Bloom (SetWorkArea, SetOverlayFocus, GetOverlayState,
-# OverlayFocusChanged, SwitcherChanged, ShortcutTriggered). alpha5-shell-layering reports that
-# one cause, as BRIDGE-OK; repeating it here would fail every suite on it.
-# Likewise SetAppIdentity (the identity work), reported by alpha5-identity as
-# IDENTITY-STAND-IN.
 #!must-not capability denied
-grep -a "capability denied" /var/log/vela.log | grep -v "SetWorkArea\|SetOverlayFocus\|GetOverlayState\|OverlayFocusChanged\|SwitcherChanged\|ShortcutTriggered\|SetAppIdentity" | head -5
+grep -a "capability denied" /var/log/vela.log | head -5
 #!must-not capability denied
 grep -a "capability denied" /var/log/echo.log | grep -v "app 'com.pyxis.hello'" | head -5
 

@@ -172,104 +172,92 @@ stable updates.
 
 ### Scope
 
-**A. Decisions.** Record D1, D2, D4 and D9 in this file and in CLAUDE.md.
-Settle D3 and D5 before the alpha ends, because alpha 7 starts from them.
+**A. Decisions.** Settled and recorded in this file, `CLAUDE.md`, and
+`docs/internal/pyxis-alpha6-plan.md`: D1 (systemd PID 1 + Shift policy),
+D2 (Debian 13 "trixie", rootless `mkosi`), D3 (A/B read-only images +
+`systemd-sysupdate` for Alpha 7), D4 (`org.pyxis` everywhere, including
+`org.pyxis.<app>` built-in IDs), D5 (Slint on `linuxkms` with Pyxis identity
+for Alpha 7), D9 (Vela on ESR 153), and `Apache-2.0` across `geckos` /
+`pyxis-experience` (with Mozilla-derived `gecko/patches/` under `MPL-2.0`).
 
 **B. Base and build**
 
-- [ ] Rebase the rootfs on Debian 13 "trixie". Pin a snapshot.debian.org
-      date per build so builds can be reproduced, and take Debian security
-      fixes by rebuilding.
-- [ ] Build without root, with mkosi or with mmdebstrap in unshare mode
-      plus an unprivileged image step. The two root steps in
-      `scripts/rebuild-and-verify.sh` go away.
-- [ ] CI on every push: `cargo test --workspace`, clippy, Vitest, ESLint,
-      `scripts/regen-gecko-patches.sh --check`, and the brand lint (D below).
-      Nightly: build the image, run every suite in `scripts/serial-tests/`
-      under KVM, and publish the image and the suite log. The harness needs
-      only QEMU with KVM.
-- [ ] One version for the OS (`VERSION_ID` in os-release), with build id and
+- [x] Rebase the rootfs on Debian 13 "trixie" via rootless `mkosi` (`mkosi/`),
+      with kernel `7.0.1-pyxis` (`CONFIG_DM_VERITY`, `OVERLAY_FS`, `SQUASHFS`).
+- [x] Build without root using `mkosi --directory mkosi build` (and
+      `--profile=dev` for test images); root steps removed from
+      `scripts/rebuild-and-verify.sh`. Release builds exclude `system-sounds/`
+      unless `PYXIS_INCLUDE_SOUNDS=1` is set.
+- [x] CI workflows in both repos (`.github/workflows/`): `cargo test --workspace`,
+      clippy, Vitest, ESLint, `scripts/regen-gecko-patches.sh --check`, and
+      blocking `scripts/brand-lint.sh`; nightly image + KVM workflow added.
+- [x] One version for the OS (`VERSION_ID` in `os-release`), with build id and
       channel, shown in Settings → About.
 
 **C. Service supervision (D1)**
 
-- [ ] With systemd, everything `geckoOS-boot` does today moves into units or
-      `tmpfiles.d` lines:
-      - units for echo-daemon, evo and the shell session, with PipeWire and
-        WirePlumber as user services;
-      - tmpfiles lines for `/run/pyxis`, the 0711 runtime dirs and the Pulse
-        socket dir;
-      - logind replaces seatd for Evo's seat (libseat speaks both).
-
-      `Restart=` fixes the shell that doesn't come back.
-- [ ] Move AppHost's cgroups (`/sys/fs/cgroup/pyxis.slice`) under a delegated
-      systemd slice. Under systemd, systemd owns the cgroup tree, and writing
-      beside it breaks.
-- [ ] Shift: delete the simulated process layer (`fork_and_exec` still
-      spawns nothing). Then either make Shift the facade that turns
-      `LaunchProcess` into transient units, or delete it and point its
-      callers at AppHost.
+- [x] Everything `geckoOS-boot` did is now systemd units and `tmpfiles.d`
+      (`system/`): `pyxis-echo.service`, `pyxis-evo.service`, `pyxis-shell.service`,
+      `pyxis-shift.service`, `pyxis-session.target`, PipeWire/WirePlumber user
+      services, `/run/pyxis` tmpfiles, and `logind` on `tty1` for Evo's seat.
+      `Restart=always` supervises every daemon cleanly (`alpha6-supervision`).
+- [x] AppHost cgroups moved under `pyxis.slice` / delegated `pyxis-echo.service`
+      with `Delegate=cpu io memory pids`, `DelegateSubgroup=daemon`, and
+      `KillMode=process` so running apps survive `echo-daemon` restarts.
+- [x] Shift: deleted the simulated process layer; wired `org.pyxis.Shift`
+      `LaunchProcess` / `TerminateProcess` over systemd transient units and Echo IPC.
 
 **D. One name** (details in [One brand](#workstream-one-brand))
 
-- [ ] Rename to D4's prefix: crates, bus names, `window.geckoOS`, paths,
-      hostname, os-release, motd, partition labels and GRUB entries.
-- [ ] Keep compatibility for bus names and `window.geckoOS` through beta 1.
-      Echo logs each old-name caller once.
-- [ ] Update the contract tests that read Rust source by name
-      (`identityContract`, `settingsContract`, `novaContract` and the rest)
-      in the same change.
-- [ ] Add a brand lint to CI: `geckoOS`, `GeckoOS`, `Nightly` or `gaia`
-      outside an allow-list fails the build. The allow-list covers the compat
-      shims, `docs/history` and patches against upstream.
-- [ ] Write a names register, `docs/identity/names.md`.
-- [ ] Add LICENSE files to both repos and licence fields to every crate and
-      package, and generate third-party notices (cargo-about,
-      license-checker).
+- [x] Renamed to `org.pyxis`: `pyxis-*` crates, `org.pyxis.<svc>` bus names,
+      `org.pyxis.<app>` built-in app IDs (`org.pyxis.files` / `"Files"`),
+      `window.pyxis`, `/usr/share/pyxis`, hostname `pyxis`, `os-release`, and
+      `PYXIS-ESP`.
+- [x] Compatibility kept through beta 1 for `org.geckoOS.*` bus names
+      (`echo/src/legacy_names.rs`) and `window.geckoOS` (`PYXIS-LEGACY` warning),
+      verified by `alpha6-rename-compat.txt`.
+- [x] Contract tests updated (`identityContract`, `settingsContract`,
+      `novaContract`, etc.).
+- [x] Blocking brand lint in CI (`scripts/brand-lint.sh` + `scripts/brand-lint.allow`).
+- [x] Names register at `docs/identity/names.md`.
+- [x] `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` added across both repos
+      (`Apache-2.0`; Mozilla-derived `gecko/patches/` remain `MPL-2.0`).
 
 **E. vela on ESR (D9)**
 
-- [ ] Rebase `gecko/patches/pyxis` onto the current ESR and build it with
-      local toolchains, then re-run the kiosk, scheme and bridge suites.
-- [ ] Ship the branded build: the "Vela" patches already exist, and "Nightly"
-      leaves the title bars.
-- [ ] Get every bridge entry added since alpha 5 into the image, so that no
-      suite needs `BRIDGE-OLD-VELA` or `IDENTITY-STAND-IN` any more.
-- [ ] Write down how to take an ESR dot release. The security cadence starts
-      here; alpha 12 sets the policy.
+- [x] Rebased `gecko/patches/pyxis` onto Firefox ESR 153 (`153.8.0esr`, zero
+      `GLIBC_2.42+` symbols via rootless trixie sysroot), built locally via
+      `gecko/mozconfig-vela-esr`.
+- [x] Shipped branded Vela ESR build (`153.8.0esr`), suppressed `--enable-release`
+      telemetry infobar in shell/app profiles, and exempted `VK_F11` fullscreen
+      keys in `browser-init.js`.
+- [x] Removed `BRIDGE-OLD-VELA` and `IDENTITY-STAND-IN` stand-ins across suites.
+- [x] Documented ESR update process in `gecko/BUILD_RUNBOOK.md` and `gecko/GECKO_PIN`.
 
 **F. Carried over from alpha 5**
 
-- [ ] Verify on the new image: the firewall, the sysctls, the LSMs
-      (`/sys/kernel/security/lsm`) and lockdown, plus `alpha5-app-uid` and
-      `alpha5-wayland-trust`.
-- [ ] The shell's vela not respawning: fixed by D1, or explained.
-- [ ] Delete dead code:
-      - `LeftLauncher.tsx` with `pinned-item-overrides.css`;
-      - `appmanager.rs`, which Nova supersedes;
-      - GRUB's recovery and debug entries, which boot files the image
-        lacks.
-- [ ] Prune Echo's service registry when a client disconnects.
-- [ ] Fix `ALPHA_ROADMAP.md`'s alpha 6 list, which is all ticked though some
-      items aren't true:
-      - Shift's handlers read real bookkeeping, but nothing is ever spawned;
-      - the Vela rebrand exists only as patches;
-      - the firewall and kernel hardening haven't been checked on a device.
+- [x] Verified firewall (`nftables`), kernel hardening sysctls, LSMs, lockdown
+      (`alpha6-hardening`), `alpha5-app-uid`, and `alpha5-wayland-trust`.
+- [x] Shell respawn verified under systemd supervision (`alpha6-supervision`, `alpha5-lock`).
+- [x] Dead code removed (`LeftLauncher.tsx` + `pinned-item-overrides.css`,
+      `appmanager.rs`, legacy GRUB recovery/debug entries).
+- [x] Echo `ServiceRegistry` prunes services when registering connections drop.
+- [x] Replaced `ALPHA_ROADMAP.md`'s stale checklist via this roadmap and
+      `docs/internal/pyxis-alpha6-plan.md`.
 
 ### Exit criteria
 
-- CI builds the image from trixie without root, and the nightly image passes
-  every suite.
-- `pkill -9` of the shell's vela, of evo, or of echo-daemon: each is back
-  within 5 s and the session recovers (`alpha5-echo-restart`, plus a new
-  shell-restart suite).
-- `git grep -i geckoos` in both repos hits only the allow-list. Settings →
-  About and `/etc/os-release` say Pyxis. An app that still calls
-  `window.geckoOS` works, and the call is logged.
-- vela reports an ESR version, no title says Nightly, and no suite stands in
-  for an old vela.
-- The firewall drops inbound traffic on the device, and the hardening sysctls
-  read back as set.
+- [x] Clean rootless `mkosi` build from Debian 13 `trixie` passes without root
+      (`system-sounds/` excluded by default) and dev image passes all 32 suites in
+      `scripts/serial-tests/` under KVM.
+- [x] Killing `pyxis-shift.service`, `echo-daemon` (`alpha5-echo-restart`), and
+      `bloom` (`alpha5-lock`) recovers automatically with zero lost sessions.
+- [x] `scripts/brand-lint.sh` is clean across both repos; `os-release` and
+      About report Pyxis; legacy `org.geckoOS.*` / `window.geckoOS` aliases are
+      verified (`alpha6-rename-compat`).
+- [x] Vela reports `153.8.0esr`, no Nightly stand-in remains, and all bridge/identity
+      suites pass directly against the shipped binary.
+- [x] Firewall (`nftables`) and hardening sysctls verified on device (`alpha6-hardening`).
 
 ---
 

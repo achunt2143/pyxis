@@ -28,7 +28,7 @@ thumbs() { echo-cli call org.pyxis.evo GetWindowThumbnails --interface org.pyxis
 ms() { echo $(( $(date +%s%N) / 1000000 )); }
 
 echo "=== five app windows ==="
-for A in files notes tasks settings terminal; do echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 10; done
+for A in org.pyxis.files org.pyxis.notes org.pyxis.tasks org.pyxis.settings org.pyxis.terminal; do echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$A\"}" | grep -E 'sessionId|Error'; sleep 10; done
 sleep 5
 wins | grep -v bloom
 #!must FIVE-APP-WINDOWS
@@ -64,7 +64,7 @@ test $((T1 - T0)) -lt 2500 && echo LAT-CACHED-OK || echo "LAT-CACHED-SLOW $((T1 
 test "$(awk '{print $1}' /tmp/t1.txt | sort | tr '\n' ' ')" = "$(awk '{print $1}' /tmp/t2.txt | sort | tr '\n' ' ')" && echo SAME-WINDOWS-AGAIN || echo WINDOWS-CHANGED
 
 echo "=== asked for some ids, gets those ==="
-FID=$(wid files); NID=$(wid notes)
+FID=$(wid org.pyxis.files); NID=$(wid org.pyxis.notes)
 thumbs "{\"window_ids\":[$FID,$NID,99999],\"max_width\":200,\"max_height\":200}" | tee /tmp/t3.txt
 #!must ONLY-THE-ASKED
 test "$(wc -l < /tmp/t3.txt)" = 2 && awk '{ print $1 }' /tmp/t3.txt | grep -qx "$FID" && awk '{ print $1 }' /tmp/t3.txt | grep -qx "$NID" && echo ONLY-THE-ASKED || echo "WRONG-SET $(cat /tmp/t3.txt | wc -l)"

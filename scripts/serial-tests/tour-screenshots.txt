@@ -211,26 +211,26 @@ sleep 2
 flt org.pyxis.settings
 echo "STATE settings floating on Appearance: $(geom org.pyxis.settings)"
 #!shot tour-app-settings
-winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
+winact MaximizeWindow $(wid org.pyxis.settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_DT
 sleep 2
 flt org.pyxis.settings
 echo "STATE settings floating on Date and Time"
 #!shot tour-settings-datetime
-winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
+winact MaximizeWindow $(wid org.pyxis.settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_USERS
 sleep 2
 flt org.pyxis.settings
 echo "STATE settings floating on Users and Lock"
 #!shot tour-settings-users-lock
-winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
+winact MaximizeWindow $(wid org.pyxis.settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_SYS
 sleep 2
 flt org.pyxis.settings
 echo "STATE settings floating on System"
 #!shot tour-settings-system
 # Back to Appearance, so the app's next open (the motion shot) is its front page.
-winact MaximizeWindow $(wid settings) > /dev/null; sleep 4
+winact MaximizeWindow $(wid org.pyxis.settings) > /dev/null; sleep 4
 #!pointer click $RX $ROW_APP
 sleep 2
 flt org.pyxis.settings
@@ -305,7 +305,7 @@ lopen contacts
 lretry org.pyxis.contacts
 flt org.pyxis.contacts
 sleep 3
-echo "apps: files $(wid files) notes $(wid notes) tasks $(wid tasks) contacts $(wid contacts)"
+echo "apps: files $(wid org.pyxis.files) notes $(wid org.pyxis.notes) tasks $(wid org.pyxis.tasks) contacts $(wid org.pyxis.contacts)"
 #!key meta_l tab
 sleep 4
 echo "STATE cards overview open (Super+Tab)"
@@ -324,7 +324,7 @@ echo "=== 9. motion, in slow motion ==="
 echo "--- open (Bloom), Settings launched at scale 60, caught at about 40%, still soft and glowing (by 55% it is already sharp) ---"
 setanim '{"mode":"full","scale":60}'
 F0=$(lfr bloom); echo "bloom frames before: $F0"
-blaunch settings
+blaunch org.pyxis.settings
 #!must bloom-REACHED
 wlp bloom $F0 450 0.40
 echo "STATE a window opening: soft, tinted toward its accent, rounded wide, glow beneath"
@@ -340,35 +340,35 @@ flt org.pyxis.settings
 echo "--- minimize (Droplet), Files into the launch bar, at about 18% ---"
 setanim '{"mode":"full","scale":13}'
 # Files in front first: a ghost keeps its z-slot, so behind Settings the orb is hidden.
-winact FocusWindow $(wid files) > /dev/null
+winact FocusWindow $(wid org.pyxis.files) > /dev/null
 sleep 2
 F0=$(lfr droplet); echo "droplet frames before: $F0"
-winact MinimizeWindow $(wid files) > /dev/null
+winact MinimizeWindow $(wid org.pyxis.files) > /dev/null
 #!must droplet-REACHED
 wlp droplet $F0 300 0.18
 echo "STATE a window shrinking to an orb in its app's colour on its way to the bar"
 #!shot tour-motion-minimize
 wait_idle 40
 setanim '{"mode":"full","scale":1}'
-winact RestoreWindow $(wid files) > /dev/null
+winact RestoreWindow $(wid org.pyxis.files) > /dev/null
 sleep 3
 wait_idle 20
 echo "--- close (Evaporate), Notes at about 60%, the burn well under way ---"
 setanim '{"mode":"full","scale":60}'
 F0=$(lfr evaporate); echo "evaporate frames before: $F0"
 # Notes in front first, or it burns away behind Files.
-winact FocusWindow $(wid notes) > /dev/null
+winact FocusWindow $(wid org.pyxis.notes) > /dev/null
 sleep 2
-winact CloseWindow $(wid notes) > /dev/null
+winact CloseWindow $(wid org.pyxis.notes) > /dev/null
 #!must evaporate-REACHED
 wlp evaporate $F0 300 0.60
 echo "STATE a window dissolving from its close button with a glowing edge"
 #!shot tour-motion-close
 wait_idle 40
 setanim '{"mode":"full","scale":1}'
-bgone notes
+bgone org.pyxis.notes
 echo "--- show desktop (Recede), Super+D at scale 30, about 62% ---"
-echo "windows open: files $(wid files) tasks $(wid tasks) contacts $(wid contacts) settings $(wid settings)"
+echo "windows open: files $(wid org.pyxis.files) tasks $(wid org.pyxis.tasks) contacts $(wid org.pyxis.contacts) settings $(wid org.pyxis.settings)"
 setanim '{"mode":"full","scale":30}'
 F0=$(lfr recede); echo "recede frames before: $F0"
 #!key meta_l d

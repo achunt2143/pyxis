@@ -65,7 +65,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
-index 0091b91320..d3472edc88 100644
+index 0091b91320..ec75221542 100644
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
 @@ -184,6 +184,8 @@ var gBrowserInit = {
@@ -77,7 +77,7 @@ index 0091b91320..d3472edc88 100644
      // If opening a Taskbar Tab or AI window, add an attribute to the top-level element
      // to inform window styling.
      if (window.arguments?.[1] instanceof Ci.nsIPropertyBag2) {
-@@ -203,6 +205,39 @@ var gBrowserInit = {
+@@ -203,6 +205,47 @@ var gBrowserInit = {
          );
          window.document.documentElement.id = "taskbartab-" + taskbarTabId;
        }
@@ -92,8 +92,16 @@ index 0091b91320..d3472edc88 100644
 +        let appId = extraOptions.getPropertyAsAString("pyxisApp");
 +        let root = window.document.documentElement;
 +        root.setAttribute("pyxisapp", appId);
++        const keepKeys = new Set([
++          "key_enterFullScreen",
++          "key_exitFullScreen",
++          "key_enterFullScreen_compat",
++          "key_exitFullScreen_compat",
++        ]);
 +        for (let key of window.document.querySelectorAll("#mainKeyset > key")) {
-+          key.setAttribute("disabled", "true");
++          if (!keepKeys.has(key.id)) {
++            key.setAttribute("disabled", "true");
++          }
 +        }
 +        let windowClass = appId;
 +        if (extraOptions.hasKey("pyxisOverlay")) {
@@ -117,7 +125,7 @@ index 0091b91320..d3472edc88 100644
        if (extraOptions.hasKey("ai-window")) {
          document.documentElement.setAttribute("ai-window", true);
        }
-@@ -214,6 +249,16 @@ var gBrowserInit = {
+@@ -214,6 +257,16 @@ var gBrowserInit = {
        }
      }
  
@@ -134,7 +142,7 @@ index 0091b91320..d3472edc88 100644
      // Run menubar initialization first, to avoid CustomTitlebar code picking
      // up mutations from it and causing a reflow.
      BrowserUtils.callModulesFromCategory(
-@@ -690,6 +735,77 @@ var gBrowserInit = {
+@@ -690,6 +743,77 @@ var gBrowserInit = {
        }
      }
  

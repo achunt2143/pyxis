@@ -35,7 +35,7 @@ sleep 20
 BEFORE="$(surfaces)"; echo "bound before: $BEFORE"
 #!must BOUND-BEFORE-OK
 case "$BEFORE" in *'"surfaces":[1'*|*'"surfaces":[2'*|*'"surfaces":[3'*|*'"surfaces":[4'*|*'"surfaces":[5'*|*'"surfaces":[6'*|*'"surfaces":[7'*|*'"surfaces":[8'*|*'"surfaces":[9'*) echo BOUND-BEFORE-OK;; *) echo NOT-BOUND-BEFORE;; esac
-WINS="$(count files)"; echo "files windows: $WINS"
+WINS="$(count org.pyxis.files)"; echo "files windows: $WINS"
 
 echo "=== kill echo-daemon; the supervisor brings it back ==="
 OLD="$(pidof echo-daemon)"; echo "old pid: $OLD"
@@ -68,9 +68,9 @@ test "$AFTER" = "$BEFORE" && echo SAME-SURFACE || echo SURFACE-CHANGED
 
 echo "=== launching the app raises it instead of starting a second instance ==="
 #!must raised running instance
-pyxis-appctl launch files
+pyxis-appctl launch org.pyxis.files
 sleep 5
-NOW="$(count files)"; echo "files windows now: $NOW (was $WINS)"
+NOW="$(count org.pyxis.files)"; echo "files windows now: $NOW (was $WINS)"
 #!must NO-SECOND-WINDOW
 test "$NOW" = "$WINS" && echo NO-SECOND-WINDOW || echo SECOND-WINDOW
 #!shot echo-restart-after

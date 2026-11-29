@@ -1,0 +1,39 @@
+# Alpha 6 hardening: ESR 153 Vela, cgroups v2 delegation, socket modes,
+# dm-verity / overlay kernel readiness, and zero system-sounds in release layout.
+#
+#   scripts/serial-test.py --script scripts/serial-tests/alpha6-hardening.txt
+
+echo "=== ESR 153 Vela binary version ==="
+#!must Pyxis Vela 153.8.0esr
+/usr/lib/pyxis-gecko/vela --version
+
+echo "=== Delegated cgroup v2 subtree for Echo AppHost ==="
+#!must memory
+#!must pids
+cat /sys/fs/cgroup/pyxis.slice/pyxis-echo.service/cgroup.controllers
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
+sleep 4
+#!must memory
+#!must pids
+cat /sys/fs/cgroup/pyxis.slice/pyxis-echo.service/cgroup.subtree_control
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'success|Error'
+#!must CGOK
+grep "apphost: failed" /var/log/echo.log || echo CGOK
+
+echo "=== Socket ownership and permissions ==="
+#!must srw-------
+#!must geckouser geckouser
+ls -la /run/user/1000/wayland-0
+#!must srw-rw-rw-
+ls -la /run/user/1000/pyxis/echo.sock
+
+echo "=== Kernel verity and overlay support ==="
+#!must VEROK
+(grep -q dm_verity /proc/kallsyms || grep -q verity_target /proc/kallsyms) && echo VEROK || echo BADVER
+#!must overlay
+grep -w overlay /proc/filesystems
+
+echo "=== Per-app UID and capability isolation intact ==="
+#!must-not apphost: failed
+grep -i "apphost: failed" /var/log/echo.log | head -5 || true

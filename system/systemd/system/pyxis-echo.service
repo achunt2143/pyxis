@@ -21,10 +21,13 @@ ExecStartPost=/usr/libexec/pyxis/handover /run/user/1000/pyxis/echo.sock 20 geck
 # a delegated subtree. DelegateSubgroup puts echo's own process in
 # <unit>/daemon, which leaves the unit's cgroup itself free for AppHost's
 # app-<session> leaves (cgroup v2 forbids processes in a node with children
-# that has controllers enabled). PYXIS_CGROUP_ROOT is the knob apphost.rs
-# already reads (cgroup_root()), so no Rust change is needed to start. Stopping
-# echo kills the leaves with the unit (control-group KillMode), so no app
-# outlives the AppHost that tracked it.
+# (cgroup v2 forbids processes in a node with children that has controllers
+# enabled). PYXIS_CGROUP_ROOT is the knob apphost.rs already reads
+# (cgroup_root()), so no Rust change is needed to start. KillMode=process
+# keeps running apps in the delegated app-* leaves alive across an echo-daemon
+# crash or restart so Evo can re-bind their surfaces; systemd still tears down
+# all slices and cgroups cleanly at shutdown.
+KillMode=process
 Slice=pyxis.slice
 MemoryAccounting=yes
 TasksAccounting=yes

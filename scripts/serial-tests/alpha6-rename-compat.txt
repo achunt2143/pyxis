@@ -1,0 +1,50 @@
+# Alpha 6 identity & compat: Pyxis OS release metadata, org.pyxis.* built-ins,
+# "Files" window title, and pre-Alpha-6 compatibility aliases.
+#
+#   scripts/serial-test.py --script scripts/serial-tests/alpha6-rename-compat.txt
+
+echo "=== OS release metadata is Pyxis ==="
+#!must ID=pyxis
+#!must NAME="Pyxis"
+#!must VERSION="0.6.0-alpha6"
+cat /etc/os-release
+#!must OSOK
+grep -qi 'geckoos' /etc/os-release && echo BAD || echo OSOK # brand-lint: allow
+
+echo "=== Core org.pyxis.* IPC services reachable ==="
+#!must org.pyxis.nova
+#!must org.pyxis.filesystem
+#!must org.pyxis.installer
+#!must org.pyxis.system
+#!must org.pyxis.evo
+#!must org.pyxis.Shift
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -o '"destination": "org.pyxis.[^"]*"' | sort
+
+echo "=== Compatibility symlinks exist for /usr/share and runtime dir ==="
+#!must SYMOK
+test -L /usr/share/geckoOS && test -L /run/user/1000/geckoOS && echo SYMOK || echo BAD # brand-lint: allow
+
+echo "=== Built-in org.pyxis.files launches and displays as Files ==="
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
+sleep 18
+#!must "app_id": "org.pyxis.files"
+#!must "title_label": "Files"
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -E '"(app_id|title_label)"'
+
+echo "=== Legacy bus prefix alias resolves transparently and logs once ==="
+#!must "pong": true
+echo-cli call org.geckoOS.system ping --interface org.geckoOS.system --args '{}' # brand-lint: allow
+#!must LEGOK
+grep -aq "legacy bus name org.geckoOS.system" /var/log/echo.log && echo LEGOK || echo BAD # brand-lint: allow
+
+echo "=== Legacy bare appId compat launches org.pyxis.notes ==="
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"notes"}' | grep -E 'sessionId|Error'
+sleep 18
+#!must "app_id": "org.pyxis.notes"
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep '"app_id"'
+
+echo "=== clean up ==="
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'success|Error'
+echo-cli call org.pyxis.nova Close --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'success|Error'

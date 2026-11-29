@@ -170,7 +170,5 @@ waitst flowing 20
 
 echo "=== nothing refused on the way ==="
 #!must-not capability denied
-# SetAppIdentity is new in this vela's bridge (the identity work): an older
-# vela refuses it, which alpha5-identity reports as IDENTITY-STAND-IN.
-grep -a "capability denied" /var/log/vela.log | grep -i "settings\|time\|evo" | grep -v SetAppIdentity | head -5
+grep -a "capability denied" /var/log/vela.log | grep -i "settings\|time\|evo" | head -5
 grep -a "PYXIS-WALLPAPER" /var/log/vela.log | tail -12

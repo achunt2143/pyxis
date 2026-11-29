@@ -75,12 +75,7 @@ read DX DY DW DH <<< "$(orects | awk '$2 > 600 && $3 > 100 { print; exit }')"; e
 echo "=== Bloom reports the work area ==="
 read WT WB <<< "$(wa)"; echo "work area: top=$WT bottom=$WB"
 #!must BRIDGE-OK
-test "$WT" -gt 0 && echo BRIDGE-OK || echo "BRIDGE-OLD-VELA: SetWorkArea was refused (see /var/log/vela.log); standing in"
-# On a vela without the patch, say what Bloom would have said: the bar's
-# height, and the launch bar's (flush, so the screen below its top).
-if [ "$WT" = 0 ]; then evo SetWorkArea "{\"top\":36,\"bottom\":$((800 - DY))}" | grep -c success; fi
-sleep 1
-read WT WB <<< "$(wa)"; echo "work area now: top=$WT bottom=$WB"
+test "$WT" -gt 0 && echo BRIDGE-OK || echo "FAIL: SetWorkArea did not populate workArea (see /var/log/vela.log)"
 #!must WORK-AREA-SET
 test "$WT" -ge 30 -a "$WB" -ge 60 && echo WORK-AREA-SET || echo "WORK-AREA-MISSING top=$WT bottom=$WB"
 
@@ -119,8 +114,7 @@ test "$AVIS" = true -a "$AY" = "$WT" -a "$AH" = "$FH" && echo APP-STILL-UP || ec
 # Bloom asks Evo for the keyboard while the box is open.
 sleep 1
 #!must BRIDGE-OK
-test "$(okbd)" = true && echo BRIDGE-OK || echo "BRIDGE-OLD-VELA: SetOverlayFocus was refused (see /var/log/vela.log); standing in"
-if [ "$(okbd)" != true ]; then evo SetOverlayFocus '{"focused":true}' | grep -c success; sleep 1; fi
+test "$(okbd)" = true && echo BRIDGE-OK || echo "FAIL: SetOverlayFocus was not granted (see /var/log/vela.log)"
 #!must OVERLAY-HAS-KEYBOARD
 test "$(okbd)" = true && echo OVERLAY-HAS-KEYBOARD || echo OVERLAY-WITHOUT-KEYBOARD
 # The app lost the keyboard to the overlay.
@@ -154,7 +148,7 @@ echo "region: $(orects | tr '\n' ';')"
 #!must DRAWER-OPEN
 test "$(fullscreen_rects)" -ge 1 && echo DRAWER-OPEN || echo "DRAWER-NOT-OPEN (the click went to an app?)"
 #!must APPS-UP
-for a in files notes; do read X Y W H I F V <<< "$(geom $a)"; test "$V" = true || echo "$a-HIDDEN"; done; echo APPS-UP
+for a in org.pyxis.files org.pyxis.notes; do read X Y W H I F V <<< "$(geom $a)"; test "$V" = true || echo "$a-HIDDEN"; done; echo APPS-UP
 sleep 1
 if [ "$(okbd)" != true ]; then evo SetOverlayFocus '{"focused":true}' | grep -c success; sleep 1; fi
 #!shot layering-drawer
@@ -163,9 +157,6 @@ echo "=== Escape closes it, and the keyboard goes back to the app ==="
 sleep 2
 #!must DRAWER-CLOSED
 test "$(fullscreen_rects)" = 0 && echo DRAWER-CLOSED || echo DRAWER-STILL-OPEN
-# Bloom gives the keyboard back when its panel closes; with the old bridge
-# it cannot, so do it for it.
-if [ "$(okbd)" = true ]; then echo "BRIDGE-OLD-VELA: SetOverlayFocus(false) was refused; standing in"; evo SetOverlayFocus '{"focused":false}' | grep -c success; sleep 1; fi
 read X Y W H I NFOC V <<< "$(geom org.pyxis.notes)"; read X Y W H I FFOC V <<< "$(geom org.pyxis.files)"
 #!must KEYBOARD-RETURNED
 test "$(okbd)" = false -a "$NFOC" = true && echo KEYBOARD-RETURNED || echo "KEYBOARD-LOST overlay=$(okbd) notes=$NFOC files=$FFOC"
@@ -175,7 +166,6 @@ echo "=== something else taking the keyboard is reported, and closes the panel =
 CX=$((DX + 36)); CY=$((DY + DH / 2))
 #!pointer click $CX $CY
 sleep 2
-if [ "$(okbd)" != true ]; then evo SetOverlayFocus '{"focused":true}' | grep -c success; sleep 1; fi
 #!key alt tab
 sleep 2
 #!must OVERLAY-LOST-KEYBOARD

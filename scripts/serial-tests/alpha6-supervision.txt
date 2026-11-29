@@ -1,0 +1,44 @@
+# Alpha 6 supervision: systemd PID 1, pyxis-session.target, org.pyxis.Shift,
+# and automatic daemon restart supervision.
+#
+#   scripts/serial-test.py --script scripts/serial-tests/alpha6-supervision.txt
+
+echo "=== systemd PID 1 and session target ==="
+#!must systemd
+cat /proc/1/comm
+#!must active
+systemctl is-active pyxis-session.target
+#!must 0 loaded units listed
+systemctl --failed --no-pager
+
+echo "=== Shift registered on Echo and serving systemd/proc metrics ==="
+#!must org.pyxis.Shift
+echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -o '"destination": "org.pyxis.Shift"'
+#!must cpu_cores
+#!must memory_total_mb
+#!must load_avg
+echo-cli call org.pyxis.Shift GetSystemResources --interface org.pyxis.Shift --args '{}'
+#!must Method call successful
+echo-cli call org.pyxis.Shift ListProcesses --interface org.pyxis.Shift --args '{}'
+#!must pyxis-shift.service
+#!must pyxis-echo.service
+#!must pyxis-evo.service
+#!must pyxis-shell.service
+systemctl list-units --type=service --state=active --no-pager 'pyxis-*'
+
+echo "=== Single clean logind session on tty1 ==="
+#!must seat0
+#!must tty1
+loginctl list-sessions --no-pager
+
+echo "=== Automatic systemd restart supervision (shift-daemon) ==="
+PID0=$(systemctl show -p MainPID --value pyxis-shift.service)
+echo "shift pid before=$PID0"
+test "$PID0" -gt 1 && kill -9 "$PID0"
+sleep 4
+PID1=$(systemctl show -p MainPID --value pyxis-shift.service)
+echo "shift pid after=$PID1"
+#!must RSTOK
+test "$PID1" -gt 1 -a "$PID1" != "$PID0" && echo RSTOK || echo BAD
+#!must memory_total_mb
+echo-cli call org.pyxis.Shift GetSystemResources --interface org.pyxis.Shift --args '{}'

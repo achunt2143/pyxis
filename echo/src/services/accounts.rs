@@ -265,7 +265,7 @@ fn is_username(name: &str) -> bool {
 
 /// A shadow hash field that means "a password is set".
 pub fn hash_is_set(hash: &str) -> bool {
-    !matches!(hash, "" | "*" | "!" | "!!")
+    !matches!(hash, "" | "*" | "!" | "!!" | "!*")
 }
 
 pub struct AccountsService {
@@ -672,6 +672,7 @@ mod tests {
         assert!(!hash_is_set("*"));
         assert!(!hash_is_set("!"));
         assert!(!hash_is_set("!!"));
+        assert!(!hash_is_set("!*"));
         assert!(hash_is_set("$6$salt$hash"));
         // A locked account keeps its hash behind the bang: a password is set,
         // and nothing will match it.

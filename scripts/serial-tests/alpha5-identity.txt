@@ -25,9 +25,7 @@
 # The image's zone is UTC (no place), so Daylight runs its fixed day: the
 # pinned times below are night, dawn, midday and dusk on that day.
 #
-# Needs a vela rebuilt with SetAppIdentity in the bridge for Bloom to name the
-# title bars itself; on an older one the call is refused (logged once in
-# vela.log) and this suite stands in with echo-cli (IDENTITY-STAND-IN).
+# Bloom names the title bars directly via SetAppIdentity in ESR 153 Vela.
 #
 # LOOK at target/serial-shots/identity-shell-*.png:
 #   -night/-dawn/-midday/-dusk  the strip's ink and the bar's material follow
@@ -92,16 +90,13 @@ test -n "$(geom org.pyxis.notes)" && echo NOTES-UP || echo NOTES-NOT-UP
 read FX FY FW FH FID <<< "$(geom org.pyxis.files)"; read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; echo "files $FID $FX,$FY ${FW}x$FH; notes $NID $NX,$NY ${NW}x$NH"
 evo UnmaximizeWindow "{\"window_id\":$FID}" | grep -c success; sleep 3
 evo UnmaximizeWindow "{\"window_id\":$NID}" | grep -c success; sleep 3
-# Bloom sends the identity table itself on a vela that allows it; otherwise
-# stand in with what it would have sent for Notes (and Files without an icon).
-if grep -a "capability denied" /var/log/vela.log | grep -q SetAppIdentity; then echo "IDENTITY-STAND-IN (vela without SetAppIdentity)"; ICON="data:image/png;base64,$(base64 -w0 /usr/share/pyxis-test/notes.png)"; evo SetAppIdentity "{\"apps\":[{\"app_id\":\"notes\",\"name\":\"Notes\",\"accent\":\"#eab308\",\"icon\":\"$ICON\"},{\"app_id\":\"files\",\"name\":\"File Manager\",\"accent\":\"#d97706\"}],\"dark\":false}" | grep -c '"ok": true'; else echo IDENTITY-FROM-BLOOM; fi
 sleep 2
 #!must "title_label": "Notes"
 evo ListWindows | grep -o '"title_label": "Notes[^"]*"' | head -1
-# Bloom's name for Files is "File Manager" (registry and manifest); the
+# Bloom's name for Files is "Files" (registry and manifest); the
 # client's own title follows it when it adds anything.
-#!must "title_label": "File Manager
-evo ListWindows | grep -o '"title_label": "File Manager[^"]*"' | head -1
+#!must "title_label": "Files
+evo ListWindows | grep -o '"title_label": "Files[^"]*"' | head -1
 #!must "success": true
 echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args '{"title":"Standup in 10 min","body":"Launch bar offsets for bridge-deny","timeout":0}' | grep success
 sleep 3
@@ -177,7 +172,7 @@ sleep 4
 #!must BAR-BACK
 orects | awk '$1 == 0 && $2 == 736 && $3 == 1280 && $4 == 64 { f = 1 } END { print f ? "BAR-BACK" : "NO-BAR-RECT" }'
 
-echo "=== put things back; nothing refused but what the old vela lacks ==="
+echo "=== put things back; nothing refused ==="
 sset pyxis.wallpaper.pinnedTime null > /dev/null; echo unpinned
 #!must-not capability denied
-grep -a "capability denied" /var/log/vela.log | grep -v SetAppIdentity | head -5
+grep -a "capability denied" /var/log/vela.log | head -5

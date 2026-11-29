@@ -91,14 +91,15 @@ as_app test -S /run/user/1000/pyxis/echo.sock && echo ECHO-REACHABLE || echo ECH
 
 echo "=== through pyxis-wlctx: no host socket, no capabilities, only the given groups ==="
 # The command a real launch composes (nova.rs contained_launch), around a probe.
+EXPECT_GROUPS="1001 $(getent group video | cut -d: -f3) $(getent group render | cut -d: -f3)"
 #!must UID=1001
 #!must CAPS=0000000000000000
-#!must GROUPS=1001 44 109
+#!must GRPOK
 #!must HOST-SOCKET-HIDDEN
 #!must LINKED-ECHO
 #!must xdg_wm_base
 #!must-not zwlr_screencopy_manager_v1
-pyxis-wlctx --app-id probe.app --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 --hide /run/user/1000/wayland-0 --link pyxis=/run/user/1000/pyxis -- sh -c 'echo UID=$(id -u); echo CAPS=$(awk "/^CapEff/ { print \$2 }" /proc/self/status); echo GROUPS=$(id -G); [ -c /run/user/1000/wayland-0 ] && echo HOST-SOCKET-HIDDEN; [ -S /run/user/1001/pyxis/echo.sock ] && echo LINKED-ECHO; pyxis-wlprobe globals'
+pyxis-wlctx --app-id probe.app --uid 1001 --gid 1001 --groups video,render --runtime-dir /run/user/1001 --host-socket /run/user/1000/wayland-0 --hide /run/user/1000/wayland-0 --link pyxis=/run/user/1000/pyxis -- sh -c "echo UID=\$(id -u); echo CAPS=\$(awk '/^CapEff/ { print \$2 }' /proc/self/status); echo GROUPS=\$(id -G); [ \"\$(id -G)\" = \"$EXPECT_GROUPS\" ] && echo GRPOK || echo BADGRP; [ -c /run/user/1000/wayland-0 ] && echo HOST-SOCKET-HIDDEN; [ -S /run/user/1001/pyxis/echo.sock ] && echo LINKED-ECHO; pyxis-wlprobe globals"
 # The hidden path is hidden from the app only: Evo's socket is still there for the shell.
 #!must HOST-SOCKET-INTACT
 [ -S /run/user/1000/wayland-0 ] && echo HOST-SOCKET-INTACT

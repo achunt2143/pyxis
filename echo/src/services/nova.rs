@@ -2309,6 +2309,10 @@ user_pref("security.sandbox.warn_unprivileged_namespaces", false);
 user_pref("browser.tabs.crashReporting.sendReport", false);
 user_pref("browser.aboutConfig.showWarning", false);
 user_pref("datareporting.policy.firstRunURL", "");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 "#;
         let mut prefs = prefs.to_string();
@@ -3200,6 +3204,20 @@ mod tar_tests {
         let body = &source[source.find("fn write_profile_prefs").unwrap()..];
         assert!(body[..body.find("\n    }\n").unwrap()].contains(pref), "app profiles");
         assert!(include_str!("../../../system/share/shell-user.js").contains(pref), "the shell's profile");
+    }
+
+    #[test]
+    fn no_profile_surfaces_telemetry_infobar() {
+        // --enable-release ESR builds show a 51px data-submission notification
+        // bar unless both the shell and app profiles bypass it.
+        let bypass = r#"user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);"#;
+        let disabled = r#"user_pref("datareporting.policy.dataSubmissionEnabled", false);"#;
+        let source = include_str!("nova.rs");
+        let body = &source[source.find("fn write_profile_prefs").unwrap()..];
+        let fn_body = &body[..body.find("\n    }\n").unwrap()];
+        let shell_js = include_str!("../../../system/share/shell-user.js");
+        assert!(fn_body.contains(bypass) && fn_body.contains(disabled), "app profiles");
+        assert!(shell_js.contains(bypass) && shell_js.contains(disabled), "the shell's profile");
     }
 
     #[test]

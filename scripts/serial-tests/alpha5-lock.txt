@@ -122,7 +122,7 @@ echo "overlay: $(ostate)"
 #!must OVERLAY-HAS-THE-KEYBOARD
 ostate | grep -q '"keyboard":true' && echo OVERLAY-HAS-THE-KEYBOARD || echo "KEYBOARD=$(ostate)"
 #!must NO-APP-FOCUSED
-test "$(focused files)" = false && echo NO-APP-FOCUSED || echo "FILES-FOCUSED"
+test "$(focused org.pyxis.files)" = false && echo NO-APP-FOCUSED || echo "FILES-FOCUSED"
 #!must PHASE-LOCKED
 test "$(lf phase)" = locked && echo PHASE-LOCKED || echo "PHASE=$(lf phase)"
 
@@ -130,12 +130,12 @@ echo "=== while locked: a click on Files reaches nothing, shortcuts and thumbnai
 #!pointer click $FCX $FCY
 sleep 1
 #!must FILES-STILL-UNFOCUSED
-test "$(focused files)" = false && echo FILES-STILL-UNFOCUSED || echo "FILES-GOT-FOCUS"
+test "$(focused org.pyxis.files)" = false && echo FILES-STILL-UNFOCUSED || echo "FILES-GOT-FOCUS"
 TBX=$((FX + 40)); TBY=$((FY + 12)); echo "title bar $TBX,$TBY"
 #!pointer click $TBX $TBY
 sleep 1
 #!must STILL-LOCKED-AFTER-CLICKS
-test "$(lf locked)" = true -a "$(focused files)" = false && echo STILL-LOCKED-AFTER-CLICKS || echo "CLICKS-LEAKED $(lst)"
+test "$(lf locked)" = true -a "$(focused org.pyxis.files)" = false && echo STILL-LOCKED-AFTER-CLICKS || echo "CLICKS-LEAKED $(lst)"
 V0=$(astat veil)
 #!key meta_l l
 sleep 1
@@ -188,8 +188,7 @@ test "$(lf locked)" = true && echo STILL-LOCKED-NO-MAC || echo "UNLOCKED-NO-MAC 
 echo "refused now: $(lf refused_macs)"
 
 echo "=== the overlay dies while locked: still locked, and black ==="
-pkill -9 -f "profiles/bloom( |$)"; echo killed
-sleep 3
+systemctl stop pyxis-shell.service; sleep 1
 #!must STILL-LOCKED-WITHOUT-OVERLAY
 test "$(lf locked)" = true && echo STILL-LOCKED-WITHOUT-OVERLAY || echo "UNLOCKED-BY-DEATH $(lst)"
 #!must NO-OVERLAY
@@ -199,15 +198,18 @@ test "$(lf overlay)" = false && echo NO-OVERLAY || echo "OVERLAY-STILL=$(lf over
 #!pointer click $FCX $FCY
 sleep 1
 #!must FILES-UNTOUCHED-IN-THE-DARK
-test "$(focused files)" = false && echo FILES-UNTOUCHED-IN-THE-DARK || echo "FILES-FOCUSED-IN-THE-DARK"
-# pyxis-boot supervises the shell's vela (supervise_daemon), so a new
-# overlay should come up. On the 11-09 image it did not within 50 s (a probe on
-# 2026-11-12 saw no window at all for a minute after the kill): that is the
-# shell's supervision, not the lock, so it is printed here, not asserted. What
-# is asserted is Evo's half: still locked, whether or not a shell returns.
-echo "waiting for the supervised shell to restart..."
+test "$(focused org.pyxis.files)" = false && echo FILES-UNTOUCHED-IN-THE-DARK || echo "FILES-FOCUSED-IN-THE-DARK"
+echo "starting shell again and testing automatic crash supervision while locked..."
+systemctl start pyxis-shell.service
+lwait overlay true 500
+SHELL_PID=$(systemctl show -p MainPID --value pyxis-shell.service)
+pkill -9 -f "profiles/org.pyxis.bloom( |$)"; echo "killed $SHELL_PID"
+sleep 2
 lwait overlay true 500
 sleep 5
+NEW_SHELL_PID=$(systemctl show -p MainPID --value pyxis-shell.service)
+#!must SHELL-RESPAWNED
+test -n "$NEW_SHELL_PID" -a "$NEW_SHELL_PID" != "0" -a "$NEW_SHELL_PID" != "$SHELL_PID" && echo "SHELL-RESPAWNED $SHELL_PID -> $NEW_SHELL_PID" || echo "NO-RESPAWN $SHELL_PID -> $NEW_SHELL_PID"
 #!must RESTARTED-STILL-LOCKED
 test "$(lf locked)" = true && test "$(sflag locked)" = true && echo RESTARTED-STILL-LOCKED || echo "RESTARTED-STATE $(lst) $(sstate)"
 echo "shell back: $(lf overlay); overlay state: $(ostate)"
@@ -246,7 +248,7 @@ echo "veil: $(astat veil) clear: $(astat clear)"
 #!must FILES-BACK
 test -n "$(geom org.pyxis.files)" && echo FILES-BACK || echo FILES-GONE
 #!must KEYBOARD-HANDED-BACK
-test "$(focused files)" = true && echo KEYBOARD-HANDED-BACK || echo "FOCUS: files=$(focused files)"
+test "$(focused org.pyxis.files)" = true && echo KEYBOARD-HANDED-BACK || echo "FOCUS: files=$(focused org.pyxis.files)"
 #!must THUMBNAILS-BACK
 evo GetWindowThumbnails '{"max_width":200,"max_height":150}' | tr -d ' \n' | grep -q '"window_id"' && echo THUMBNAILS-BACK || echo "THUMBNAILS-STILL-EMPTY"
 

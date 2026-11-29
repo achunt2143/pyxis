@@ -35,8 +35,8 @@ notes() { echo "notifications=$(echo-cli call org.pyxis.notification list --inte
 echo "=== the overlay is up, and it is not a window anyone manages ==="
 #!must pyxis-overlay
 pgrep -a vela | grep -o -- '--pyxis-overlay [^ ]*' | head -1
-#!must bloom-overlay
-grep -a -o 'app_id=Some("org.pyxis.bloom-overlay")' /var/log/evo.log | head -1
+#!must "overlay": true
+echo-cli call org.pyxis.evo GetLockState --interface org.pyxis.evo --args '{}' | grep '"overlay"'
 #!must-not bloom-overlay
 echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep app_id
 #!must-not uniform
