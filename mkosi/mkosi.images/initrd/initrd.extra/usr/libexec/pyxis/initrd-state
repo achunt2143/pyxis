@@ -48,6 +48,9 @@ install -d -m 0755 "$root/var/lib/pyxis" "$root/var/lib/pyxis/etc" "$upper" "$wo
 # switch-root moves to the real root's /run with this mount on it.
 install -d -m 0755 /run/pyxis /run/pyxis/etc-lower
 mount --bind "$root/etc" /run/pyxis/etc-lower
+# Private, or the overlay mounted on /sysroot/etc next propagates onto this bind
+# (systemd keeps / shared) and hides the lower it is here to show.
+mount --make-private /run/pyxis/etc-lower
 mount -o remount,bind,ro /run/pyxis/etc-lower
 
 say "/etc overlay, upper $upper"
