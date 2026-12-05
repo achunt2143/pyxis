@@ -88,6 +88,10 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
             | "WorkspaceCreated" | "WorkspaceDeleted",
         ) => Capability("windows:manage"),
         ("evo", "OutputsChanged") => Capability("settings:write"),
+        (
+            "update",
+            "UpdateAvailable" | "UpdateProgress" | "UpdateReady" | "UpdateRolledBack",
+        ) => Capability("system:update"),
         _ => Privileged,
     }
 }
@@ -136,6 +140,10 @@ mod tests {
         assert_eq!(signal_rule("org.pyxis.evo", "OutputsChanged"), Capability("settings:write"));
         assert_eq!(signal_rule("org.pyxis.nova", "PermissionsChanged"), Capability("settings:write"));
         assert_eq!(signal_rule("org.pyxis.installer", "InstallFailed"), Capability("appManager:install"));
+        for s in ["UpdateAvailable", "UpdateProgress", "UpdateReady", "UpdateRolledBack"] {
+            assert_eq!(signal_rule("org.pyxis.update", s), Capability("system:update"), "{s}");
+        }
+        assert_eq!(signal_rule("org.pyxis.update", "Nonsense"), Privileged);
     }
 
     #[test]

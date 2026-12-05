@@ -122,7 +122,7 @@
     },
     "permissions": {
       "type": "array",
-      "description": "Requested app permissions (spec §19.1). `network.manage`, `notifications.manage`, `appmanager.install`, `appmanager.manage`, `settings.write`, `windows.manage`, `terminal`, `filesystem.user`, `filesystem.system` and `filesystem.apps` are privileged: any app may declare them, but they are granted only to apps on the platform trust list (spec §19.2).",
+      "description": "Requested app permissions (spec §19.1). `network.manage`, `notifications.manage`, `appmanager.install`, `appmanager.manage`, `settings.write`, `windows.manage`, `terminal`, `filesystem.user`, `filesystem.system`, `filesystem.apps` and `system.update` are privileged: any app may declare them, but they are granted only to apps on the platform trust list (spec §19.2).",
       "items": {
         "type": "string",
         "enum": [
@@ -149,7 +149,8 @@
           "terminal",
           "filesystem.user",
           "filesystem.system",
-          "filesystem.apps"
+          "filesystem.apps",
+          "system.update"
         ]
       },
       "uniqueItems": true

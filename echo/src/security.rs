@@ -240,6 +240,12 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             }
             _ => AccessRule::SystemOnly,
         },
+        "org.pyxis.update" => match method {
+            "getState" | "check" | "download" | "getHistory" | "setChannel" => {
+                AccessRule::Capability("system:update")
+            }
+            _ => AccessRule::SystemOnly,
+        },
         "org.pyxis.filesystem" => match method {
             "readDirectory" | "readFile" | "exists" | "stat" => {
                 AccessRule::Capability("filesystem:read")
@@ -676,6 +682,20 @@ mod tests {
         assert!(check_method_call_with_context(&app, "org.pyxis.network", "connectWifi", None, settings_ctx).is_ok());
         assert!(check_method_call_with_context(&app, "org.pyxis.terminal", "Open", None, settings_ctx).is_err());
         assert!(check_method_call_with_context(&app, "org.pyxis.installer", "Install", None, settings_ctx).is_err());
+        // system:update is its own capability: Settings holds it only when its
+        // manifest declares it, and nothing else grants the update methods.
+        for m in ["getState", "check", "download", "getHistory", "setChannel"] {
+            assert!(check_method_call_with_context(&app, "org.pyxis.update", m, None, settings_ctx).is_err(), "{m}");
+        }
+        let updater_caps = cap_vec(&["settings:write", "system:update"]);
+        let updater_ctx = AppCallContext {
+            app_id: Some("settings"),
+            granted_capabilities: Some(&updater_caps),
+        };
+        for m in ["getState", "check", "download", "getHistory", "setChannel"] {
+            assert!(check_method_call_with_context(&app, "org.pyxis.update", m, None, updater_ctx).is_ok(), "{m}");
+        }
+        assert!(check_method_call_with_context(&app, "org.pyxis.update", "nonsense", None, updater_ctx).is_err());
 
         // network:read alone reads but cannot join an access point or repoint DNS.
         let reader_caps = cap_vec(&["network:read"]);
