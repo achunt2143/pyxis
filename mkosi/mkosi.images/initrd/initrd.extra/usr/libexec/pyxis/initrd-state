@@ -41,6 +41,15 @@ else
 fi
 
 install -d -m 0755 "$root/var/lib/pyxis" "$root/var/lib/pyxis/etc" "$upper" "$work"
+
+# The image's own /etc stays reachable, read-only, at /run/pyxis/etc-lower once
+# the overlay covers it, so the update service can tell which upper files shadow
+# a file a new image changed (`etcShadowed`). /run is the initrd's tmpfs, which
+# switch-root moves to the real root's /run with this mount on it.
+install -d -m 0755 /run/pyxis /run/pyxis/etc-lower
+mount --bind "$root/etc" /run/pyxis/etc-lower
+mount -o remount,bind,ro /run/pyxis/etc-lower
+
 say "/etc overlay, upper $upper"
 mount -t overlay overlay \
     -o "lowerdir=$root/etc,upperdir=$upper,workdir=$work" "$root/etc"
