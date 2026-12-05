@@ -12,6 +12,7 @@ members = [
     "vroom",
     "rockhopper",
     "puppis",
+    "carina",
 ]
 
 resolver = "2"

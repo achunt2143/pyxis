@@ -1,0 +1,41 @@
+[package]
+name = "carina"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+description = "Pyxis Recovery: the small recovery system's menu, state machine and backends"
+
+[lib]
+name = "carina"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pyxis-carina"
+path = "src/main.rs"
+
+[[bin]]
+name = "pyxis-carina-shot"
+path = "src/bin/shot.rs"
+required-features = ["ui"]
+
+[features]
+default = []
+# The Slint UI with the software renderer, and the winit backend so it can be
+# previewed on a desktop. `cargo test` never needs this.
+ui = ["dep:slint", "dep:slint-build"]
+# What the recovery image builds: the UI on linuxkms (DRM/KMS and libinput, no
+# seat manager: nothing in Pyxis Recovery runs one).
+kms = ["ui", "slint/backend-linuxkms-noseat"]
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+libc = { workspace = true }
+slint = { version = "1.16", default-features = false, features = ["std", "compat-1-2", "renderer-software", "backend-winit"], optional = true }
+
+[build-dependencies]
+slint-build = { version = "1.16", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
