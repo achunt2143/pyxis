@@ -126,16 +126,18 @@ fn browser_start_prefs() -> String {
 // These MUST stay in lockstep with the users, groups and paths
 // scripts/create-rootfs.sh sets up. `--groups video,render` is what grants
 // DRI/GPU access (hardware GL instead of a software fallback).
-pub(crate) const GECKO_UID: u32 = 1000;
-pub(crate) const GECKO_GID: u32 = 1000;
-pub(crate) const GECKO_HOME: &str = "/home/geckouser";
+//
+// "geckouser" above is the image's default *session user*; from Alpha 7 the
+// installer may choose another, so nothing here names a number for the shell's
+// account: `crate::session_user::session_user()` is the one answer (uid, gid,
+// home, and the runtime dir and sockets under `/run/user/<uid>`).
 /// The user every Nova-launched app runs as.
 pub(crate) const APP_UID: u32 = 1001;
 pub(crate) const APP_GID: u32 = 1001;
 pub(crate) const APP_HOME: &str = "/home/pyxisapp";
 /// Apps' `$XDG_RUNTIME_DIR`: theirs, so Gecko can keep what it wants there.
 /// `pyxis-wlctx` makes it. The shell's own runtime dir is not one an app can
-/// list or write (see `SHELL_RUNTIME_DIR`).
+/// list or write (see `shell_runtime_dir`).
 #[allow(dead_code)]
 const APP_RUNTIME_DIR: &str = "/run/user/1001";
 /// Gives the launched app its own Wayland socket (a `wp_security_context_v1`
@@ -150,18 +152,25 @@ const APP_GROUPS: &str = "video,render";
 /// Pulse socket live here. Mode 0711, so an app can reach a path it knows
 /// (Echo's socket, which is mode 0666; the Pulse socket) but not list it.
 #[allow(dead_code)]
-const SHELL_RUNTIME_DIR: &str = "/run/user/1000";
-/// Evo's own socket: geckouser's and mode 0600, so only the shell and root can
-/// open it. Apps get it hidden from their mount namespace too.
-const HOST_SOCKET: &str = "/run/user/1000/wayland-0";
+fn shell_runtime_dir() -> String {
+    crate::session_user::session_user().runtime_dir()
+}
+/// Evo's own socket: the session user's and mode 0600, so only the shell and
+/// root can open it. Apps get it hidden from their mount namespace too.
+fn host_socket() -> String {
+    crate::session_user::session_user().host_socket()
+}
 /// What an app finds under its runtime dir as links into the shell's: the
 /// bridge (compiled into vela) reads `$XDG_RUNTIME_DIR/pyxis/echo.sock`. The
 /// `geckoOS` link is for a vela built before the rename, which reads  // brand-lint: allow
 /// `$XDG_RUNTIME_DIR/geckoOS/echo.sock`; drop it after one release.  // brand-lint: allow
-const APP_RUNTIME_LINKS: &[(&str, &str)] = &[
-    ("pyxis", "/run/user/1000/pyxis"),
-    ("geckoOS", "/run/user/1000/pyxis"),  // brand-lint: allow
-];
+fn app_runtime_links() -> [(&'static str, String); 2] {
+    let echo_dir = crate::session_user::session_user().echo_dir();
+    [
+        ("pyxis", echo_dir.clone()),
+        ("geckoOS", echo_dir),  // brand-lint: allow
+    ]
+}
 /// Where vela's PulseAudio client finds PipeWire's Pulse server: the second
 /// address it listens on (`10-pyxis-apps.conf`, which `create-rootfs.sh`
 /// writes), in a directory of its own. The default one, under the shell's
@@ -366,7 +375,8 @@ pub(crate) fn is_shell_app(app_id: &str) -> bool {
 /// The user and group an app's own files (profile, data dir) belong to.
 pub(crate) fn app_owner(app_id: &str) -> (u32, u32) {
     if is_shell_app(app_id) {
-        (GECKO_UID, GECKO_GID)
+        let shell = crate::session_user::session_user();
+        (shell.uid, shell.gid)
     } else {
         let uid = app_uid(app_id);
         (uid, app_gid_of(uid))
@@ -2424,11 +2434,11 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
             "--runtime-dir".to_string(),
             runtime_dir,
             "--host-socket".to_string(),
-            HOST_SOCKET.to_string(),
+            host_socket(),
             "--hide".to_string(),
-            HOST_SOCKET.to_string(),
+            host_socket(),
         ];
-        for (name, target) in APP_RUNTIME_LINKS {
+        for (name, target) in app_runtime_links() {
             args.push("--link".to_string());
             args.push(format!("{name}={target}"));
         }
@@ -3053,6 +3063,38 @@ mod tests {
 #[cfg(test)]
 mod tar_tests {
     use super::*;
+    use crate::session_user::{session_user, test_user, with_user};
+
+    fn shell_ids() -> (u32, u32) {
+        let u = session_user();
+        (u.uid, u.gid)
+    }
+
+    #[test]
+    fn a_non_1000_session_user_moves_the_shell_paths_and_owner() {
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(shell_runtime_dir(), "/run/user/1002");
+            assert_eq!(host_socket(), "/run/user/1002/wayland-0");
+            assert_eq!(app_owner("org.pyxis.bloom"), (1002, 1002));
+            assert_eq!(app_owner("bloom-overlay"), (1002, 1002));
+            // An ordinary app is still its own user, never the session user.
+            assert_ne!(app_owner("com.test.app").0, 1002);
+            let (exec, args) = Nova::contained_launch("com.test.app", vec!["/usr/bin/app".to_string()]);
+            assert_eq!(exec, WLCTX_BIN);
+            let after = |flag: &str| {
+                let i = args.iter().position(|a| a == flag).unwrap();
+                args[i + 1].clone()
+            };
+            assert_eq!(after("--host-socket"), "/run/user/1002/wayland-0");
+            assert_eq!(after("--hide"), "/run/user/1002/wayland-0");
+            assert!(args.contains(&"pyxis=/run/user/1002/pyxis".to_string()));
+            assert!(args.contains(&"geckoOS=/run/user/1002/pyxis".to_string())); // brand-lint: allow
+            assert!(
+                !args.iter().any(|a| a.contains("/run/user/1000/") || a.ends_with("/run/user/1000")),
+                "{args:?}"
+            );
+        });
+    }
 
     #[test]
     fn launches_run_through_the_context_helper_which_drops_the_privileges() {
@@ -3083,9 +3125,9 @@ mod tar_tests {
                 "--runtime-dir",
                 &expected_rt,
                 "--host-socket",
-                HOST_SOCKET,
+                "/run/user/1000/wayland-0",
                 "--hide",
-                HOST_SOCKET,
+                "/run/user/1000/wayland-0",
                 "--link",
                 "pyxis=/run/user/1000/pyxis",
                 "--link",
@@ -3102,17 +3144,17 @@ mod tar_tests {
     fn apps_are_not_the_shells_user() {
         // The point of the split: an app that is the shell's user could open
         // the host socket and arrive as trusted.
-        assert_ne!(APP_UID, GECKO_UID);
-        assert_ne!(APP_GID, GECKO_GID);
-        assert_ne!(APP_HOME, GECKO_HOME);
-        assert_ne!(APP_RUNTIME_DIR, SHELL_RUNTIME_DIR);
-        assert!(HOST_SOCKET.starts_with(SHELL_RUNTIME_DIR));
+        assert_ne!(APP_UID, session_user().uid);
+        assert_ne!(APP_GID, session_user().gid);
+        assert_ne!(APP_HOME, session_user().home);
+        assert_ne!(APP_RUNTIME_DIR, shell_runtime_dir());
+        assert!(host_socket().starts_with(&shell_runtime_dir()));
         assert_eq!(app_owner("com.test.app"), (app_uid("com.test.app"), app_gid("com.test.app")));
-        assert_ne!(app_owner("com.test.app").0, GECKO_UID);
+        assert_ne!(app_owner("com.test.app").0, session_user().uid);
         assert_ne!(app_uid("com.test.app"), app_uid("browser-window"));
         // The shell's own state stays the shell's.
-        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom"), shell_ids());
+        assert_eq!(app_owner("bloom"), shell_ids());
     }
 
     #[test]
@@ -3194,10 +3236,10 @@ mod tar_tests {
         assert_eq!(app_uid_in(&path, true, "org.pyxis.files"), APP_UID);
         assert!(!path.exists(), "shared mode records nothing");
         assert_eq!(app_gid_of(APP_UID), APP_GID);
-        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom-overlay"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom"), shell_ids());
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), shell_ids());
+        assert_eq!(app_owner("bloom"), shell_ids());
+        assert_eq!(app_owner("bloom-overlay"), shell_ids());
     }
 
     #[test]
@@ -3209,9 +3251,9 @@ mod tar_tests {
         Nova::insert_app_session_env("com.test.app", &mut env);
         assert_eq!(env["XDG_RUNTIME_DIR"], app_runtime_dir("com.test.app"));
         assert_eq!(env["HOME"], app_home("com.test.app"));
-        assert_ne!(env["HOME"], GECKO_HOME);
+        assert_ne!(env["HOME"], session_user().home);
         assert_eq!(env["PULSE_SERVER"], PULSE_SERVER);
-        assert!(!env.values().any(|v| v == GECKO_HOME || v == SHELL_RUNTIME_DIR));
+        assert!(!env.values().any(|v| *v == session_user().home || *v == shell_runtime_dir()));
         let src = include_str!("nova.rs");
         let body = &src[..src.find("#[cfg(test)]").unwrap()];
         assert_eq!(
@@ -4147,7 +4189,7 @@ mod tar_tests {
         assert!(is_shell_app("org.pyxis.bloom-overlay"));
         assert!(is_shell_app("bloom"));
         assert!(is_shell_app("bloom-overlay"));
-        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), shell_ids());
         assert_eq!(app_owner("org.pyxis.browser"), (app_uid("org.pyxis.browser"), app_gid("org.pyxis.browser")));
         // The shell's apps never take a uid from the table (Nova pre-composes
         // a launch for every app at reload, the shell's included).

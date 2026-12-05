@@ -41,8 +41,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use crate::services::accounts::{PasswdEntry, Users};
-use crate::services::nova::{GECKO_GID, GECKO_HOME, GECKO_UID};
-use crate::services::session::{current_session_user, SESSION_USER};
+use crate::session_user::session_user;
+use crate::services::session::current_session_user;
 use crate::IPCBus;
 
 pub const TERMINAL_IFACE: &str = "org.pyxis.terminal";
@@ -503,23 +503,26 @@ struct ShellLaunchPlan {
     drop_to: Option<PasswdEntry>,
 }
 
+/// The session user, from the install's own numbers: what a terminal drops
+/// to when the active user can't be resolved.
 fn default_unprivileged_user() -> PasswdEntry {
+    let shell = session_user();
     PasswdEntry {
-        name: SESSION_USER.to_string(),
-        uid: GECKO_UID,
-        gid: GECKO_GID,
+        name: shell.name,
+        uid: shell.uid,
+        gid: shell.gid,
         full_name: String::new(),
-        home: GECKO_HOME.to_string(),
+        home: shell.home,
     }
 }
 
 /// Resolve the non-root session user account whose interactive shell should
 /// run under the terminal PTY when `echo-daemon` runs as `root`.
-fn resolve_terminal_user(users: &Users, session_user: &str) -> PasswdEntry {
+fn resolve_terminal_user(users: &Users, active_user: &str) -> PasswdEntry {
     let candidate = users
-        .require_real(session_user)
+        .require_real(active_user)
         .ok()
-        .or_else(|| users.require_real(SESSION_USER).ok())
+        .or_else(|| users.require_real(&session_user().name).ok())
         .or_else(|| users.real_users().ok().and_then(|mut all| all.drain(..).next()))
         .unwrap_or_else(default_unprivileged_user);
     if candidate.uid == 0 || candidate.gid == 0 {
@@ -979,6 +982,28 @@ mod tests {
         assert_eq!(drop_fallback.uid, 1000);
         assert_eq!(drop_fallback.gid, 1000);
         assert_eq!(drop_fallback.home, "/home/geckouser");
+
+        // With another session user the fallback is *that* user, never the
+        // image's geckouser.
+        crate::session_user::with_user(crate::session_user::test_user("ada", 1002), || {
+            let both = tempfile::TempDir::new().unwrap();
+            fs::create_dir_all(both.path().join("etc")).unwrap();
+            fs::write(
+                both.path().join("etc/passwd"),
+                "root:x:0:0:root:/root:/bin/bash\n\
+                 geckouser:x:1000:1000:Gecko:/home/geckouser:/bin/bash\n\
+                 ada:x:1002:1002:Ada:/home/ada:/bin/sh\n",
+            )
+            .unwrap();
+            let plan = build_shell_launch_plan(true, &Users::with_root(both.path()), "root");
+            let drop = plan.drop_to.expect("root fallback must drop privileges");
+            assert_eq!((drop.name.as_str(), drop.uid), ("ada", 1002));
+            // No passwd at all: the session user's own numbers.
+            let bare = Users::with_root(dir.path().join("no-passwd"));
+            let drop = build_shell_launch_plan(true, &bare, "root").drop_to.unwrap();
+            assert_eq!((drop.name.as_str(), drop.uid, drop.gid), ("ada", 1002, 1002));
+            assert_eq!(drop.home, "/home/ada");
+        });
 
         // Verify env propagation on the constructed Command.
         let mut cmd = Command::new(&plan_alice.shell);

@@ -66,7 +66,8 @@ use rustix::process::{Gid, Uid};
 use serde_json::{json, Value};
 
 use super::{encode_content, over_read_limit, DEFAULT_MAX_READ_BYTES};
-use crate::services::nova::{app_owner, GECKO_GID, GECKO_HOME, GECKO_UID};
+use crate::services::nova::app_owner;
+use crate::session_user::session_user;
 
 /// The parent of every app's own directory. Root's, mode 0755, so nothing an
 /// app runs can add, remove or swap an entry in it.
@@ -250,8 +251,12 @@ pub(crate) struct Owner {
 }
 
 impl Owner {
-    /// The shell's user.
-    const SHELL: Owner = Owner { uid: GECKO_UID, gid: GECKO_GID };
+    /// The shell's user: the session user (`session_user`).
+    #[allow(non_snake_case)]
+    fn SHELL() -> Owner {
+        let shell = session_user();
+        Owner { uid: shell.uid, gid: shell.gid }
+    }
 
     /// Whoever owns app `id`'s own files: the app user, or the shell's user
     /// for a shell id (see `nova::app_owner`).
@@ -263,7 +268,8 @@ impl Owner {
     /// The active session user's `(Owner, home_path)`, falling back to `geckouser`.
     fn active_user_home() -> (Owner, PathBuf) {
         let active = crate::services::session::current_session_user();
-        if active != crate::services::session::SESSION_USER {
+        let shell = session_user();
+        if active != shell.name {
             if let Ok(entry) = crate::services::accounts::Users::system().require_real(&active) {
                 return (
                     Owner {
@@ -274,7 +280,7 @@ impl Owner {
                 );
             }
         }
-        (Self::SHELL, PathBuf::from(GECKO_HOME))
+        (Self::SHELL(), PathBuf::from(shell.home))
     }
 }
 
@@ -539,7 +545,7 @@ impl Jail {
                 writable: false,
                 absolute: true,
                 name: "the root filesystem",
-                owner: Owner::SHELL,
+                owner: Owner::SHELL(),
             },
             Scope::SystemElevated(_) => Jail {
                 root: PathBuf::from("/"),
@@ -1146,7 +1152,7 @@ mod tests {
                 writable,
                 absolute,
                 name: "the test jail",
-                owner: Owner::SHELL,
+                owner: Owner::SHELL(),
             };
             let root = jail.open_root().expect("open the jail's root");
             Fixture { dir, jail, root }
@@ -1180,18 +1186,32 @@ mod tests {
                 gid: app_gid("com.test.app")
             }
         );
-        assert_ne!(Owner::of_app("com.test.app"), Owner::SHELL);
+        assert_ne!(Owner::of_app("com.test.app"), Owner::SHELL());
         assert_ne!(app_uid("com.test.app"), app_uid("notes"));
         // The shell's own app (org.pyxis.bloom) keeps its own state under its own user.
-        assert_eq!(Owner::of_app("org.pyxis.bloom"), Owner::SHELL);
-        assert_eq!(Owner::of_app("bloom"), Owner::SHELL);
+        assert_eq!(Owner::of_app("org.pyxis.bloom"), Owner::SHELL());
+        assert_eq!(Owner::of_app("bloom"), Owner::SHELL());
         // `user` and `system` serve geckouser's home and the system's files.
-        assert_eq!(Jail::for_scope(&Scope::User).unwrap().owner, Owner::SHELL);
-        assert_eq!(Jail::for_scope(&Scope::System).unwrap().owner, Owner::SHELL);
+        assert_eq!(Jail::for_scope(&Scope::User).unwrap().owner, Owner::SHELL());
+        assert_eq!(Jail::for_scope(&Scope::System).unwrap().owner, Owner::SHELL());
         assert_eq!(
             Jail::for_scope(&Scope::SystemElevated("files".into())).unwrap().owner,
             Owner { uid: 0, gid: 0 }
         );
+    }
+
+    #[test]
+    fn the_shell_owner_is_the_session_user_not_1000() {
+        use crate::session_user::{test_user, with_user};
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(Owner::SHELL(), Owner { uid: 1002, gid: 1002 });
+            assert_eq!(Owner::of_app("org.pyxis.bloom"), Owner::SHELL());
+            assert_eq!(Owner::of_app("bloom-overlay"), Owner::SHELL());
+            // An ordinary app is neither the session user nor the old shell uid.
+            assert_ne!(Owner::of_app("com.test.app"), Owner::SHELL());
+            assert_ne!(Owner::of_app("com.test.app").uid, 1000);
+        });
+        assert_eq!(Owner::SHELL(), Owner { uid: 1000, gid: 1000 });
     }
 
     #[test]

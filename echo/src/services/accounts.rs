@@ -32,7 +32,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::session::{hash_password, now_ms, verify_password, Attempt, Limiter, SESSION_USER};
+use super::session::{hash_password, now_ms, verify_password, Attempt, Limiter};
 
 pub const ACCOUNTS_IFACE: &str = "org.pyxis.accounts";
 pub const METHOD_LIST: &str = "list";
@@ -429,14 +429,16 @@ impl AccountsService {
         }))
     }
 
-    /// `delete {user}` -> `{ok: true, user}`. Refuses to delete `geckouser`,
-    /// `pyxisapp`, or the currently active session user.
+    /// `delete {user}` -> `{ok: true, user}`. Refuses to delete the primary
+    /// session user (`session_user`, `geckouser` unless the installer chose
+    /// another), `pyxisapp`, or the currently active session user.
     pub fn delete(&self, body: &Value, active_user: &str) -> Result<Value> {
         let user = str_field(body, "user")?
             .ok_or_else(|| anyhow!("delete needs a string `user`"))?;
         self.users.require_real(&user)?;
-        if user == SESSION_USER {
-            return Err(anyhow!("cannot delete the primary user account ({SESSION_USER})"));
+        let primary = crate::session_user::session_user().name;
+        if user == primary {
+            return Err(anyhow!("cannot delete the primary user account ({primary})"));
         }
         if user == active_user {
             return Err(anyhow!("cannot delete the active session user ({active_user})"));
@@ -599,6 +601,12 @@ fn remove_user_line_atomic(path: &Path, user: &str, mode: u32) -> Result<()> {
     write_atomic(path, out.as_bytes(), mode)
 }
 
+/// Temp file in the target's own directory, then rename over it: one
+/// directory, no hard links, so it works on the Alpha 7 overlayfs `/etc` even
+/// when `passwd`/`shadow` are in the image underneath (checked 2026-12-05 on
+/// an unprivileged overlay mount, mode preserved). `chpasswd` itself is
+/// shadow-utils', which takes its lock files and backups the same way on any
+/// overlayfs (Docker's root filesystems run it daily).
 fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     let dir = path
         .parent()
@@ -891,6 +899,14 @@ mod tests {
         // Primary and active session users cannot be deleted.
         assert!(svc.delete(&json!({"user": "geckouser"}), "grace").is_err());
         assert!(svc.delete(&json!({"user": "grace"}), "grace").is_err());
+
+        // The primary user is the *session user*: with another one chosen,
+        // that account is the protected one.
+        crate::session_user::with_user(crate::session_user::test_user("ada", 1002), || {
+            let err = svc.delete(&json!({"user": "ada"}), "grace").unwrap_err();
+            assert!(err.to_string().contains("primary user account (ada)"), "{err}");
+        });
+        users.require_real("ada").unwrap();
 
         // Deleting a non-active secondary user removes them from passwd, shadow, and profiles.
         let deleted = svc.delete(&json!({"user": "grace"}), "geckouser").unwrap();
