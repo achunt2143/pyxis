@@ -418,17 +418,30 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// A root shell on this process's own console.
+/// A root shell on this process's own console. It gets its own session with
+/// the console as its controlling terminal, so job control and Ctrl-C work
+/// even when the console is a serial port (not carina's own).
 pub fn bash_shell() -> io::Result<ShellEnd> {
+    use std::os::unix::process::CommandExt;
+
     eprintln!("\nPyxis Recovery: a root shell. Your files, once unlocked, are under /run/carina/data.");
     eprintln!("Type exit to go back to the menu.\n");
-    Command::new("/bin/bash")
-        .arg("--login")
+    let mut cmd = Command::new("/bin/bash");
+    cmd.arg("--login")
         .env("HOME", "/root")
         .env("PS1", "(recovery) \\w # ")
-        .env("TERM", std::env::var("TERM").unwrap_or_else(|_| "linux".into()))
-        .status()
-        .map(|_| ShellEnd::Returned)
+        .env("TERM", std::env::var("TERM").unwrap_or_else(|_| "linux".into()));
+    // SAFETY: only async-signal-safe calls (setsid, ioctl) between fork and
+    // exec; a failure of either is not fatal (the shell just has no job control).
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::isatty(0) == 1 && libc::setsid() != -1 {
+                libc::ioctl(0, libc::TIOCSCTTY, 1);
+            }
+            Ok(())
+        });
+    }
+    cmd.status().map(|_| ShellEnd::Returned)
 }
 
 impl Backend for RealBackend {

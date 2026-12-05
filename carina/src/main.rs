@@ -1,13 +1,18 @@
 //! `pyxis-carina`: Pyxis Recovery's program.
 //!
 //! ```text
-//! pyxis-carina [--fake] [--text] [--ui]
+//! pyxis-carina [--fake] [--text] [--ui] [--shell=serial|screen]
 //! ```
 //!
 //! With no flags it runs the screen if this build has one and a display is
 //! there, and always the serial text mirror; with `--text` only the mirror.
 //! `--fake` swaps the real backend for the scripted one, to try the menu on a
 //! machine that has no Pyxis disk. Both renderers drive one machine.
+//!
+//! The root shell needs a console of its own. With only `--text` it runs right
+//! there. With `--ui`, the screen holds the display, so by default the shell
+//! is left to the launcher (exit code 42); `--shell=serial` (with `--text`)
+//! runs it on the serial console instead, which is what the test harness has.
 //!
 //! Exit codes (the launcher, `mkosi/recovery/.../pyxis-carina-launch`, reads
 //! them): 0 the machine is going down (reboot, power off or booting another
@@ -36,17 +41,20 @@ struct Args {
     fake: bool,
     text: bool,
     ui: bool,
+    shell_on_serial: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let (mut fake, mut text, mut ui) = (false, false, false);
+    let (mut fake, mut text, mut ui, mut shell_on_serial) = (false, false, false, false);
     for a in std::env::args().skip(1) {
         match a.as_str() {
             "--fake" => fake = true,
             "--text" => text = true,
             "--ui" => ui = true,
+            "--shell=serial" => shell_on_serial = true,
+            "--shell=screen" => shell_on_serial = false,
             "-h" | "--help" => {
-                println!("usage: pyxis-carina [--fake] [--text] [--ui]");
+                println!("usage: pyxis-carina [--fake] [--text] [--ui] [--shell=serial|screen]");
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument {other}")),
@@ -61,7 +69,10 @@ fn parse_args() -> Result<Args, String> {
     if ui {
         return Err("this build has no screen (build with --features kms or ui)".into());
     }
-    Ok(Args { fake, text, ui })
+    if shell_on_serial && !text {
+        return Err("--shell=serial needs --text".into());
+    }
+    Ok(Args { fake, text, ui, shell_on_serial })
 }
 
 fn main() -> ExitCode {
@@ -77,7 +88,7 @@ fn main() -> ExitCode {
     } else {
         let mut backend = RealBackend::new(Config::system());
         let gate = text::console::Gate::new();
-        if args.ui {
+        if args.ui && !args.shell_on_serial {
             // The screen holds the display: a shell can't share it, so ask
             // the launcher to run one on the console and come back.
             backend.set_shell(Box::new(|| Ok(ShellEnd::HandedToLauncher)));

@@ -1,0 +1,10 @@
+NAME="Pyxis Recovery"
+PRETTY_NAME="Pyxis Recovery"
+ID=pyxis-recovery
+ID_LIKE=debian
+IMAGE_ID=pyxis-recovery
+HOME_URL="https://pyxis.invalid/"
+# systemd-boot lists UKIs by this key: recovery sorts after every Pyxis slot
+# (whose ID is `pyxis`), so it is only the default when each slot has used up
+# its boot tries (tries-left 0 entries sort last, and this one has no counter).
+SORT_KEY=zz-pyxis-recovery

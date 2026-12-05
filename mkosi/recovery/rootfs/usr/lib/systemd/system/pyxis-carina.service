@@ -1,0 +1,27 @@
+[Unit]
+Description=Pyxis Recovery menu
+After=systemd-udevd.service systemd-udev-trigger.service
+Wants=systemd-udev-trigger.service
+# Nothing else is wanted, and nothing here must wait for a network.
+DefaultDependencies=no
+After=sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/pyxis-recovery/launch
+# The screen's console. The launcher picks serial itself when the kernel has
+# one (see launch).
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux HOME=/root
+Restart=always
+RestartSec=1
+# The menu is the system: if it dies, start it again, don't give up.
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target
