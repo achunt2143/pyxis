@@ -14,11 +14,12 @@ pub enum Tier {
     /// Root (0), the Echo daemon's own UID, or a system account below 1000.
     /// Passes every check.
     Root,
-    /// The shell (`geckouser`, 1000). Passes every rule except
+    /// The shell: the session user (`session_user::session_user()`, `geckouser`
+    /// 1000 unless the installer chose another). Passes every rule except
     /// [`AccessRule::RootOnly`] (process spawning, unscoped filesystem,
     /// reserved service registration).
     Shell,
-    /// Non-shell interactive user (`1002..10_000`).
+    /// A human user who is not the session user (`1000..10_000`, not 1001).
     User,
     /// Sandboxed application process (`1001` or per-app UIDs `10_000..60_000`).
     App,
@@ -68,24 +69,32 @@ impl PeerIdentity {
     }
 }
 
-/// Classifies a peer UID using the current daemon's effective UID.
+/// Classifies a peer UID using the current daemon's effective UID and the
+/// session user's.
 pub fn classify_uid(uid: u32) -> Tier {
     let daemon_uid = rustix::process::geteuid().as_raw();
     classify_uid_with_daemon(uid, daemon_uid)
 }
 
-/// Classifies `uid` into [`Tier`] relative to `daemon_uid`:
+/// [`classify_uid_with`] for the current session user.
+pub fn classify_uid_with_daemon(uid: u32, daemon_uid: u32) -> Tier {
+    classify_uid_with(uid, daemon_uid, crate::session_user::session_user().uid)
+}
+
+/// Classifies `uid` into [`Tier`] relative to `daemon_uid` and `shell_uid`
+/// (the session user's):
 /// - `Root`: `0`, `daemon_uid`, or a system account below `1000`
-/// - `Shell`: `1000` (unless it is the daemon's own uid)
-/// - `User`: `1002..10_000`
+/// - `Shell`: `shell_uid` (never the daemon's own uid, never below 1000: the
+///   session user is always a real user, see `session_user`)
+/// - `User`: any other uid in `1000..10_000` except 1001
 /// - `App`: `1001`, `10_000..60_000`, and anything else above (`nobody`,
 ///   65534, included): a uid nobody planned for gets the least.
-pub fn classify_uid_with_daemon(uid: u32, daemon_uid: u32) -> Tier {
+pub fn classify_uid_with(uid: u32, daemon_uid: u32, shell_uid: u32) -> Tier {
     if uid == 0 || uid == daemon_uid || uid < 1000 {
         Tier::Root
-    } else if uid == 1000 {
+    } else if uid == shell_uid {
         Tier::Shell
-    } else if (1002..10_000).contains(&uid) {
+    } else if uid != 1001 && (1000..10_000).contains(&uid) {
         Tier::User
     } else {
         Tier::App
@@ -511,6 +520,44 @@ mod tests {
         assert_eq!(classify_uid_with_daemon(65534, 0), Tier::App);
         // Same UID as daemon itself is Root even if inside another range.
         assert_eq!(classify_uid_with_daemon(1005, 1005), Tier::Root);
+    }
+
+    #[test]
+    fn the_shell_tier_follows_the_session_user() {
+        use crate::session_user::{test_user, with_user};
+        // The session user is the installer's first user, not geckouser.
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(classify_uid_with_daemon(1002, 0), Tier::Shell);
+            // geckouser's old uid is just another human user now.
+            assert_eq!(classify_uid_with_daemon(1000, 0), Tier::User);
+            assert_eq!(classify_uid_with_daemon(1003, 0), Tier::User);
+            assert_eq!(classify_uid_with_daemon(1001, 0), Tier::App);
+            assert_eq!(classify_uid_with_daemon(10_000, 0), Tier::App);
+            assert_eq!(classify_uid_with_daemon(0, 0), Tier::Root);
+            assert_eq!(classify_uid_with_daemon(999, 0), Tier::Root);
+            // Never root, never the daemon's own uid.
+            assert_eq!(classify_uid_with_daemon(1002, 1002), Tier::Root);
+        });
+        // And back to the default outside it.
+        assert_eq!(classify_uid_with_daemon(1000, 0), Tier::Shell);
+        assert_eq!(classify_uid_with_daemon(1002, 0), Tier::User);
+        // The pure form, for any pair.
+        assert_eq!(classify_uid_with(5000, 0, 5000), Tier::Shell);
+        assert_eq!(classify_uid_with(1000, 0, 5000), Tier::User);
+    }
+
+    #[test]
+    fn a_non_1000_session_user_passes_shell_rules_and_still_not_root_only() {
+        use crate::session_user::{test_user, with_user};
+        with_user(test_user("ada", 1002), || {
+            let shell = PeerIdentity { uid: 1002, gid: 1002, pid: 1, tier: classify_uid_with_daemon(1002, 0) };
+            let old = PeerIdentity { uid: 1000, gid: 1000, pid: 1, tier: classify_uid_with_daemon(1000, 0) };
+            // The shell can do what the shell could; the former 1000 can not.
+            assert!(check_method_call(&shell, "org.pyxis.evo", "SetOverlayRegion").is_ok());
+            assert!(check_method_call(&old, "org.pyxis.evo", "SetOverlayRegion").is_err());
+            assert!(check_method_call(&shell, "org.pyxis.process", "spawn").is_err());
+            assert!(check_service_registration(&shell, "org.pyxis.evo").is_err());
+        });
     }
 
     #[test]

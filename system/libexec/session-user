@@ -1,0 +1,77 @@
+#!/bin/sh
+# session-user [FIELD]
+#
+# The session user: the account the shell runs as, and whose uid is the shell
+# tier on Echo's bus. echo/src/session_user.rs resolves it by the same rules
+# and a test runs this script against the same fixtures.
+#
+#   /var/lib/pyxis/session-user   one line, the user name; written by the
+#                                 installer and first-boot setup
+#   absent, or not a usable user  geckouser (1000:1000, /home/geckouser)
+#
+# A name is usable when /etc/passwd has it with a uid in 1000..9999, not 1001
+# (pyxisapp, the fallback app user) and not pyxisapp itself.
+#
+# With no argument it prints the name. FIELD is name, uid, gid, home or
+# runtime-dir (/run/user/<uid>); "env" prints SESSION_NAME=... lines.
+# PYXIS_ROOT (a directory standing in for /) and PYXIS_SESSION_USER_FILE exist
+# for the tests.
+set -u
+want="${1:-name}"
+root="${PYXIS_ROOT:-}"
+file="${PYXIS_SESSION_USER_FILE:-$root/var/lib/pyxis/session-user}"
+passwd="$root/etc/passwd"
+
+default_name=geckouser
+default_numbers="1000 1000 /home/geckouser"
+
+# lookup NAME: prints "uid gid home" when NAME is a usable user.
+lookup() {
+    [ -r "$passwd" ] || return 1
+    awk -F: -v n="$1" '
+        $1 == n && $3 ~ /^[0-9]+$/ &&
+        $3 >= 1000 && $3 < 10000 && $3 != 1001 && $1 != "pyxisapp" {
+            print $3, ($4 ~ /^[0-9]+$/ ? $4 : $3), ($6 != "" ? $6 : "/home/" $1)
+            found = 1; exit }
+        END { exit !found }' "$passwd"
+}
+
+name=""
+if [ -r "$file" ]; then
+    name=$(sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;q}' "$file")
+    # POSIX portable-ish user names, at most 32 characters.
+    case "$name" in
+        '' | *[!a-z0-9_-]* | [!a-z_]*) name="" ;;
+    esac
+    [ "${#name}" -le 32 ] || name=""
+fi
+
+fields=""
+[ -n "$name" ] && fields=$(lookup "$name")
+if [ -z "$fields" ]; then
+    # Absent or unusable: geckouser, with the passwd entry's numbers when
+    # there is one, else the image's.
+    name="$default_name"
+    fields=$(lookup "$name") || fields="$default_numbers"
+fi
+# shellcheck disable=SC2086
+set -- $fields
+uid=$1 gid=$2 home=$3
+
+case "$want" in
+    name) echo "$name" ;;
+    uid) echo "$uid" ;;
+    gid) echo "$gid" ;;
+    home) echo "$home" ;;
+    runtime-dir) echo "/run/user/$uid" ;;
+    env)
+        echo "SESSION_NAME=$name"
+        echo "SESSION_UID=$uid"
+        echo "SESSION_GID=$gid"
+        echo "SESSION_HOME=$home"
+        ;;
+    *)
+        echo "usage: session-user [name|uid|gid|home|runtime-dir|env]" >&2
+        exit 2
+        ;;
+esac

@@ -7,6 +7,7 @@ pub mod routing;
 pub mod signals;
 pub mod services;
 pub mod security;
+pub mod session_user;
 pub mod signal_policy;
 pub mod legacy_names;
 
