@@ -1,0 +1,21 @@
+[Unit]
+Description=Pyxis boot health check (decides whether this system image is blessed)
+# Runs late: after the whole session is started. It polls (120 s) rather than
+# depending on any one unit, so a unit that never starts is reported, not hung on.
+After=multi-user.target pyxis-session.target pyxis-echo.service pyxis-evo.service pyxis-shell.service
+Before=boot-complete.target
+DefaultDependencies=no
+# systemd-bless-boot.service pulls in boot-complete.target only on an entry
+# with a boot counter; RequiredBy= below makes this unit gate it.
+Wants=pyxis-session.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pyxis/session.env
+ExecStart=/usr/libexec/pyxis/pyxis-health-check
+TimeoutStartSec=170
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+RequiredBy=boot-complete.target

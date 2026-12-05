@@ -1,0 +1,86 @@
+#!/bin/bash
+# Boot health check (Alpha 7, docs/internal/pyxis-install-update-recovery-plan.md
+# section 4.3). Run by pyxis-health-check.service, which is RequiredBy
+# boot-complete.target: systemd-bless-boot marks this boot's UKI entry good
+# only if this exits 0. Waits up to PYXIS_HEALTH_TIMEOUT seconds (120) for all
+# three of
+#   echo   `org.pyxis.system ping` answers
+#   evo    `org.pyxis.system listServices` lists org.pyxis.evo as reachable
+#   shell  /run/pyxis/shell-first-paint exists (Evo writes it when the trusted
+#          Bloom toplevel first commits a buffer)
+# On failure it writes $HEALTH_DIR/<version>.json
+#   {"version","at":<epoch ms>,"failed":["echo"|"evo"|"shell"],"detail":"..."}
+# and exits 1; if this boot has a boot counter (the entry is `+N-M`), it then
+# reboots so the next try, or the older entry once the tries are gone, happens
+# without waiting for a person.
+set -u
+
+TIMEOUT="${PYXIS_HEALTH_TIMEOUT:-120}"
+MARKER="${PYXIS_FIRST_PAINT_FILE:-/run/pyxis/shell-first-paint}"
+HEALTH_DIR="${PYXIS_HEALTH_DIR:-/var/lib/pyxis/update/health}"
+CLI="${ECHO_CLI:-/usr/bin/echo-cli}"
+OSREL="${PYXIS_OS_RELEASE:-/etc/os-release}"
+BOOTCOUNT_VAR=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+
+log() { echo "pyxis-health-check: $*"; }
+
+version="$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$OSREL" | head -n1)"
+[ -n "$version" ] || version=unknown
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/ }"; s="${s//$'\t'/ }"
+    printf '%s' "$s"
+}
+
+check_echo()  { timeout 5 "$CLI" ping >/dev/null 2>&1; }
+check_evo() {
+    timeout 5 "$CLI" call org.pyxis.system --interface org.pyxis.system listServices 2>/dev/null |
+        tr -d ' \n\t' |
+        grep -Eq '"destination":"org\.pyxis\.evo"[^{}]*"reachable":true'
+}
+check_shell() { [ -e "$MARKER" ]; }
+
+# Dev images only: force a failure so the rollback path can be tested without
+# building a broken image (kernel command line pyxis.health=fail, or the file
+# /etc/pyxis/health-fail).
+forced=0
+if [ -e /etc/pyxis/dev-image ] &&
+   { grep -qw 'pyxis.health=fail' /proc/cmdline || [ -e /etc/pyxis/health-fail ]; }; then
+    forced=1
+    log "forced failure (pyxis.health=fail or /etc/pyxis/health-fail on a dev image)"
+fi
+
+start=$SECONDS
+while :; do
+    failed=()
+    check_echo  || failed+=(echo)
+    check_evo   || failed+=(evo)
+    check_shell || failed+=(shell)
+    if [ "$forced" = 0 ] && [ "${#failed[@]}" -eq 0 ]; then
+        log "ok after $((SECONDS - start)) s (version $version)"
+        rm -f "$HEALTH_DIR/$version.json" 2>/dev/null || true
+        exit 0
+    fi
+    [ "$forced" = 1 ] && failed=(shell)
+    [ $((SECONDS - start)) -ge "$TIMEOUT" ] && break
+    [ "$forced" = 1 ] && [ $((SECONDS - start)) -ge 3 ] && break
+    sleep 1
+done
+
+list=""
+for f in "${failed[@]}"; do list="${list:+$list,}\"$f\""; done
+detail="not healthy after $((SECONDS - start)) s: ${failed[*]}"
+[ "$forced" = 1 ] && detail="forced failure (pyxis.health=fail)"
+log "FAILED: $detail"
+mkdir -p "$HEALTH_DIR" 2>/dev/null
+tmp="$HEALTH_DIR/.$version.json.$$"
+printf '{"version":"%s","at":%s,"failed":[%s],"detail":"%s"}\n' \
+    "$(json_escape "$version")" "$(( $(date +%s) * 1000 ))" "$list" "$(json_escape "$detail")" > "$tmp" &&
+    mv -f "$tmp" "$HEALTH_DIR/$version.json"
+
+if [ -e "$BOOTCOUNT_VAR" ] && [ -z "${PYXIS_HEALTH_NO_REBOOT:-}" ]; then
+    log "this entry has a boot counter: rebooting for the next try"
+    systemctl --no-block reboot
+fi
+exit 1

@@ -1,0 +1,23 @@
+# The root slot (Alpha 7, plan section 4.2). The source URL below is the
+# image's default; /etc/pyxis/update.conf (base=, channel=) overrides it through
+# a drop-in that `pyxis-update-config` writes under /run/sysupdate.d/.
+# The target is whichever root slot is labelled `_empty`; after the write
+# sysupdate labels it `pyxis_<version>`. ProtectVersion keeps the running
+# version's slot from being chosen.
+
+[Transfer]
+ProtectVersion=%A
+Verify=yes
+
+[Source]
+Type=url-file
+Path=https://updates.pyxis.invalid/stable
+MatchPattern=pyxis_@v.root.raw.zst
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=pyxis_@v
+MatchPartitionType=root
+ReadOnly=1
+InstancesMax=2

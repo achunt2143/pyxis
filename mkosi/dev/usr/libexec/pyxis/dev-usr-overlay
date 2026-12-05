@@ -1,0 +1,21 @@
+#!/bin/bash
+# Dev images only. The root is read-only (Alpha 7 A/B), but the serial harness's
+# `--push LOCAL:/usr/bin/evo` lays files over /usr before the daemons start
+# (apply-test-overlay), and a dev loop wants to do the same by hand. So each
+# directory under /usr that anything is pushed into gets a writable overlayfs
+# here: the image's directory below, a scratch layer on /var above, wiped each
+# boot so a test always starts from the image. A pushed systemd unit needs
+# `systemctl daemon-reload` (systemd read /usr/lib/systemd before this ran).
+#
+# Not one overlay on /usr itself: systemd-sysupdate finds the disk to write the
+# other root slot to from /usr's backing device, and an overlay has none.
+set -eu
+base=/var/lib/pyxis/dev-usr
+rm -rf "$base"
+for d in bin sbin lib libexec share local; do
+    [ -d "/usr/$d" ] && [ ! -L "/usr/$d" ] || continue
+    install -d -m 0755 "$base/$d/upper" "$base/$d/work"
+    mount -t overlay overlay \
+        -o "lowerdir=/usr/$d,upperdir=$base/$d/upper,workdir=$base/$d/work" "/usr/$d"
+done
+echo "dev-usr-overlay: /usr/{bin,sbin,lib,libexec,share,local} are writable (scratch layer $base)"

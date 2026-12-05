@@ -1,0 +1,46 @@
+#!/bin/bash
+# Runs in the initrd, after /sysroot (the read-only root slot) is mounted and
+# before switch-root. Plan: docs/internal/pyxis-install-update-recovery-plan.md
+# section 1.
+#
+#   /var   the partition labelled pyxis-data, or a tmpfs with pyxis.live=1
+#          (live/ISO boot: nothing is kept)
+#   /etc   overlayfs: lower the image's /etc, upper and work under
+#          /var/lib/pyxis/etc/ on /var, so everything written to /etc at run
+#          time (shadow, localtime, machine-id, NetworkManager, ...) survives
+#          a reboot and is out of the next image's way.
+set -eu
+
+root=/sysroot
+dev=/dev/disk/by-partlabel/pyxis-data
+upper="$root/var/lib/pyxis/etc/upper"
+work="$root/var/lib/pyxis/etc/work"
+
+say() { echo "pyxis-state: $*"; }
+
+if grep -qw 'pyxis.live=1' /proc/cmdline; then
+    say "live boot: /var on tmpfs"
+    mount -t tmpfs -o mode=0755,size=50% tmpfs "$root/var"
+else
+    n=0
+    until [ -b "$dev" ]; do
+        udevadm settle --timeout=5 >/dev/null 2>&1 || true
+        [ -b "$dev" ] && break
+        n=$((n + 1))
+        if [ "$n" -ge 40 ]; then
+            say "no partition labelled pyxis-data after 40 tries"
+            exit 1
+        fi
+        sleep 1
+    done
+    # Journal replay and a quick consistency pass; 0 and 1 are clean/fixed.
+    rc=0; e2fsck -p "$dev" >/dev/null 2>&1 || rc=$?
+    [ "$rc" -le 1 ] || say "e2fsck of $dev returned $rc, mounting anyway"
+    say "/var on $dev"
+    mount -t ext4 -o rw,nodev,nosuid "$dev" "$root/var"
+fi
+
+install -d -m 0755 "$root/var/lib/pyxis" "$root/var/lib/pyxis/etc" "$upper" "$work"
+say "/etc overlay, upper $upper"
+mount -t overlay overlay \
+    -o "lowerdir=$root/etc,upperdir=$upper,workdir=$work" "$root/etc"

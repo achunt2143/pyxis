@@ -1,0 +1,14 @@
+[Unit]
+Description=Dev image: writable overlay on the read-only /usr
+ConditionPathExists=/etc/pyxis/dev-image
+DefaultDependencies=no
+After=local-fs.target
+Before=pyxis-test-overlay.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/dev-usr-overlay
+
+[Install]
+WantedBy=sysinit.target

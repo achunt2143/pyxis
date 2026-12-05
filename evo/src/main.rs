@@ -30,6 +30,9 @@ fn main() {
     //     tracing_subscriber::fmt().compact().init();
     // }
 
+    // A restarted compositor must not inherit the last run's first-paint marker.
+    pyxis_evo::shell::first_paint::reset();
+
     // Print Pyxis banner
     print_gecko_banner();
 

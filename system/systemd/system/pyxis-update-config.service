@@ -1,0 +1,12 @@
+[Unit]
+Description=Point systemd-sysupdate at the configured update server
+Before=pyxis-echo.service
+ConditionPathExists=/etc/pyxis/update.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/pyxis-update-config
+
+[Install]
+WantedBy=multi-user.target

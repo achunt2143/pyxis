@@ -1,0 +1,37 @@
+#!/bin/bash
+# Point systemd-sysupdate's two transfers at the server named in
+# /etc/pyxis/update.conf (base=URL, channel=NAME; plan section 4.1). Writes
+# drop-ins under /run/sysupdate.d/, so the image's transfers stay as shipped
+# and nothing persistent changes. Run at boot by pyxis-update-config.service and
+# again by whoever changes update.conf (the update service on setChannel).
+set -eu
+CONF="${PYXIS_UPDATE_CONF:-/etc/pyxis/update.conf}"
+OUT="${PYXIS_SYSUPDATE_RUN:-/run/sysupdate.d}"
+
+base=""; channel=""
+if [ -r "$CONF" ]; then
+    while IFS='=' read -r key value; do
+        value="${value%%#*}"; value="${value%"${value##*[![:space:]]}"}"
+        case "$key" in
+            base) base="$value" ;;
+            channel) channel="$value" ;;
+        esac
+    done < <(grep -E '^(base|channel)=' "$CONF" || true)
+fi
+[ -n "$base" ] || { echo "pyxis-update-config: no base= in $CONF, leaving the image defaults" >&2; exit 0; }
+channel="${channel:-stable}"
+case "$channel" in
+    dev|beta|stable) ;;
+    *) echo "pyxis-update-config: unknown channel '$channel'" >&2; exit 1 ;;
+esac
+base="${base%/}"
+case "$base" in
+    http://*|https://*) ;;
+    *) echo "pyxis-update-config: base must be an http(s) URL" >&2; exit 1 ;;
+esac
+
+for t in 50-root 60-uki; do
+    mkdir -p "$OUT/$t.transfer.d"
+    printf '[Source]\nPath=%s/%s\n' "$base" "$channel" > "$OUT/$t.transfer.d/10-pyxis-source.conf"
+done
+echo "pyxis-update-config: $base/$channel"

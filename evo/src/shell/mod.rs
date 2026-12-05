@@ -7,7 +7,7 @@ use smithay::xwayland::XWaylandClientData;
 use smithay::wayland::drm_syncobj::DrmSyncobjCachedState;
 
 use smithay::{
-    backend::renderer::utils::on_commit_buffer_handler,
+    backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state},
     desktop::{
         layer_map_for_output, space::SpaceElement, LayerSurface, PopupKind, PopupManager, Space,
         WindowSurfaceType,
@@ -50,6 +50,7 @@ mod grabs;
 mod animation;
 mod geometry_anim;
 pub(crate) mod busy;
+pub mod first_paint;
 pub(crate) mod frost;
 pub(crate) mod identity;
 pub(crate) mod lock;
@@ -186,6 +187,12 @@ impl<BackendData: Backend> CompositorHandler for EvoState<BackendData> {
             // when it came back.
             if let Some(window) = self.tracked_window_for_surface(&root) {
                 window.0.on_commit();
+                if window.is_shell()
+                    && with_renderer_surface_state(surface, |state| state.buffer().is_some())
+                        .unwrap_or(false)
+                {
+                    first_paint::note_shell_commit();
+                }
                 let mapped = self.is_window_mapped(&window);
                 if window.placement_pending() && mapped {
                     self.settle_placement(&window);
