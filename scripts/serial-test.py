@@ -89,11 +89,45 @@ faster, and nothing the tty or a stray kernel message does can corrupt them:
     `pyxisout`). The guest writes a tar to the raw device and syncs, and the
     host reads it back. Both directions are sha256-checked.
 
+Install and update tests (alpha 7) need hardware the root image alone does
+not give them:
+
+  * `--cdrom ISO` attaches a CD-ROM. With no explicit `--image` the root
+    image is then NOT attached, so the guest boots the ISO (`--image none`
+    drops it without a cdrom, to boot an installed `--disk`). Give `--image`
+    as well to keep it: the image boots first and the ISO second, unless
+    `--boot cdrom` says otherwise. A guest booted from the ISO is not
+    checked for the Pyxis root (an installer has none to find).
+  * `--disk blank:SIZE[:NAME]` (e.g. `blank:24G`) is a fresh qcow2 under
+    target/serial-disks/ (never /tmp, which is RAM), attached as a virtio
+    disk. `--disk PATH` attaches an existing image, written through (it is
+    the thing under test: an installed disk, booted a second time). Repeat
+    the flag for more disks. The serials are `pyxdisk0`, `pyxdisk1`, ...
+    in order, so the guest sees `/dev/disk/by-id/virtio-pyxdisk0` and the
+    shell has `$PYXDISK0`, `$PYXDISK1`, ... set to those paths. A blank disk
+    is deleted when the run ends, unless `--keep-disk`: it is then named
+    target/serial-disks/blank-<time>.qcow2 (or `NAME.qcow2`), printed at
+    the end, and handed back with `--disk PATH` in the next run.
+    The two transfer disks (`pyxisin`, `pyxisout`) are virtio disks too, and
+    a CD-ROM is `/dev/sr0`: a program that picks "the" disk must go by serial.
+  * `--nvram PATH` keeps the UEFI variables between runs (made from the
+    firmware's template if PATH is absent). An installer adds an EFI boot
+    entry; without this the next run starts with none.
+  * `--update-server DIR` serves DIR over HTTP (ranges supported) on a free
+    host port, for the length of the run. The guest reaches it at
+    `http://10.0.2.2:<port>`, which the shell has as `$UPDATE_URL`, so a suite
+    line is `curl -fsS $UPDATE_URL/SHA256SUMS`. The server logs what the
+    guest fetched and says so at the end.
+  * Boot order is explicit (`bootindex`) for every one of these, so the
+    firmware's own order never decides what boots.
+
 Usage:
     scripts/serial-test.py --script scripts/serial-tests/alpha4-ipk-e2e.txt
     scripts/serial-test.py -c 'uname -a' -c 'opkg list-installed | head'
     scripts/serial-test.py --push local.ipk:/tmp/local.ipk -c 'ls -l /tmp'
     scripts/serial-test.py --push target/release/evo:/usr/bin/evo --screenshot desk.png
+    scripts/serial-test.py --cdrom pyxis.iso --disk blank:24G --keep-disk --nvram nv.fd --script install.txt
+    scripts/serial-test.py --image none --disk target/serial-disks/blank-….qcow2 --nvram nv.fd --script booted.txt
 """
 
 from __future__ import annotations
@@ -101,7 +135,9 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import http.server
 import io
+import json
 import os
 import shlex
 import shutil
@@ -111,7 +147,9 @@ import sys
 import re
 import tarfile
 import tempfile
+import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 try:
@@ -134,6 +172,15 @@ def _default_image() -> Path:
 
 IMAGE = _default_image()
 SHOT_DIR = PROJECT_ROOT / "target/serial-shots"
+# Blank disks (`--disk blank:SIZE`) live here: on real disk, never in /tmp.
+DISK_DIR = PROJECT_ROOT / "target/serial-disks"
+# Blank disks the run did not keep are named tmp-*; one left by a run that was
+# killed is swept after this long.
+STALE_DISK_SECONDS = 24 * 3600
+# virtio-blk serial of the Nth `--disk`; virtio serials hold 20 characters.
+DISK_SERIAL = "pyxdisk{}"
+# The host as slirp's guest sees it.
+HOST_FROM_GUEST = "10.0.2.2"
 
 # virtio-blk serials of the two transfer disks, which the guest finds under
 # /sys/block/vd*/serial. pyxis-boot applies XFER_IN before starting any
@@ -281,10 +328,150 @@ def kvm_args() -> list[str]:
     return []
 
 
+@dataclass
+class Disk:
+    """One `--disk`: an image the guest sees as a virtio disk."""
+    path: Path
+    fmt: str
+    serial: str
+    blank: bool = False   # made by this run
+    keep: bool = True     # survives the run
+
+
+def parse_disk(spec: str, index: int, keep: bool) -> Disk:
+    """`blank:SIZE[:NAME]` makes a fresh qcow2; anything else is an image path."""
+    serial = DISK_SERIAL.format(index)
+    if spec.startswith("blank:"):
+        size, _, name = spec[len("blank:"):].partition(":")
+        if not re.fullmatch(r"\d+(\.\d+)?[KMGT]?", size):
+            sys.exit(f"--disk blank:SIZE wants a size like 24G, got {spec!r}")
+        DISK_DIR.mkdir(parents=True, exist_ok=True)
+        if name:
+            if not re.fullmatch(r"[\w.-]+", name):
+                sys.exit(f"--disk blank:SIZE:NAME wants a plain name, got {name!r}")
+            path, keep = DISK_DIR / f"{name}.qcow2", True
+        elif keep:
+            path = DISK_DIR / f"blank-{time.strftime('%Y%m%d-%H%M%S')}-{index}.qcow2"
+        else:
+            path = DISK_DIR / f"tmp-{int(time.time())}-{os.getpid()}-{index}.qcow2"
+        path.unlink(missing_ok=True)
+        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(path), size], check=True)
+        return Disk(path, "qcow2", serial, blank=True, keep=keep)
+    path = Path(spec)
+    if not path.is_file():
+        sys.exit(f"--disk: no such image {path} (use blank:SIZE for a new one)")
+    info = subprocess.run(["qemu-img", "info", "--output=json", str(path)],
+                          capture_output=True, text=True)
+    if info.returncode != 0:
+        sys.exit(f"--disk: qemu-img cannot read {path}: {info.stderr.strip()}")
+    return Disk(path.resolve(), json.loads(info.stdout)["format"], serial)
+
+
+def sweep_stale_disks() -> None:
+    """Remove unkept blank disks that a killed run left behind."""
+    for old in DISK_DIR.glob("tmp-*.qcow2"):
+        try:
+            if time.time() - old.stat().st_mtime > STALE_DISK_SECONDS:
+                old.unlink()
+        except OSError:
+            pass
+
+
+class UpdateServer:
+    """`--update-server DIR`: DIR over HTTP on a free loopback port.
+
+    Loopback only: slirp forwards the guest's 10.0.2.2 to the host's
+    127.0.0.1, so nothing on the LAN can see it. Byte ranges are served
+    (http.server has none, and curl resumes with them). Every request is
+    recorded as (path, status), for a suite or the end-of-run report.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.requests: list[tuple[str, int]] = []
+        requests = self.requests
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, directory=str(root), **kw)
+
+            def log_message(self, fmt, *a):  # quiet: the run prints a summary
+                pass
+
+            def send_head(self):
+                path = Path(self.translate_path(self.path))
+                if not path.is_file():
+                    requests.append((self.path, 404))
+                    return super().send_head() if path.is_dir() else self._missing()
+                size = path.stat().st_size
+                start, end, status = 0, size - 1, 200
+                match = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+                if match and (match[1] or match[2]):
+                    if match[1]:
+                        start = int(match[1])
+                        end = min(int(match[2]), size - 1) if match[2] else size - 1
+                    else:  # the last N bytes
+                        start = max(size - int(match[2]), 0)
+                    if start >= size or start > end:
+                        requests.append((self.path, 416))
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return None
+                    status = 206
+                requests.append((self.path, status))
+                self.send_response(status)
+                self.send_header("Content-Type", self.guess_type(str(path)))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(end - start + 1))
+                if status == 206:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.end_headers()
+                fh = path.open("rb")
+                fh.seek(start)
+                return _Limited(fh, end - start + 1)
+
+            def _missing(self):
+                self.send_error(404, "File not found")
+                return None
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.url = f"http://{HOST_FROM_GUEST}:{self.port}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class _Limited(io.RawIOBase):
+    """The first `n` bytes of a file object, for SimpleHTTPRequestHandler to copy."""
+
+    def __init__(self, fh, n: int) -> None:
+        self.fh, self.left = fh, n
+
+    def read(self, size: int = -1) -> bytes:
+        size = self.left if size < 0 else min(size, self.left)
+        data = self.fh.read(size)
+        self.left -= len(data)
+        return data
+
+    def readable(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        self.fh.close()
+        super().close()
+
+
 class Guest:
-    def __init__(self, image: Path, overlay: bool, memory: int, logfile,
+    def __init__(self, image: Path | None, overlay: bool, memory: int, logfile,
                  pushes: list[tuple[Path, str]], kernel: Path | None = None,
-                 initrd: Path | None = None, append: str = "") -> None:
+                 initrd: Path | None = None, append: str = "",
+                 cdrom: Path | None = None, disks: list[Disk] | None = None,
+                 nvram_path: Path | None = None, boot_cdrom_first: bool = False) -> None:
         # Next to the image, NOT tempfile.mkdtemp(). /tmp is a 16 GB tmpfs on
         # this machine — i.e. RAM — so putting a qcow2 overlay there means the
         # guest's writes are backed by the host's memory, competing with the
@@ -293,13 +480,20 @@ class Guest:
         # host down to 3 GB free, at which point subprocesses started failing
         # outright. The image directory is on real disk and already holds
         # multi-GB artefacts.
-        image = image.resolve()
-        scratch = image.parent / ".serial-test"
+        # With no root image (an ISO or an installed disk boots instead) the
+        # scratch goes beside the blank disks, in target/.
+        if image is not None:
+            image = image.resolve()
+        scratch = (image.parent if image else PROJECT_ROOT / "target") / ".serial-test"
         scratch.mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="run-", dir=scratch))
         self.logfile = logfile
 
-        if overlay:
+        disks = disks or []
+        drive = None
+        if image is None:
+            pass
+        elif overlay:
             self.disk = self.tmp / "overlay.qcow2"
             subprocess.run(
                 ["qemu-img", "create", "-f", "qcow2", "-F", "raw",
@@ -309,6 +503,25 @@ class Guest:
             drive = f"file={self.disk},format=qcow2,media=disk,if=none,id=root"
         else:
             drive = f"file={image},format=raw,media=disk,if=none,id=root"
+
+        # Every boot device gets an explicit bootindex, in this order: the root
+        # image, the CD-ROM, then the --disk images (the CD-ROM first when
+        # asked, or when there is no root image, which is the same order).
+        # The firmware's own order never decides.
+        order = (["cdrom"] if boot_cdrom_first and cdrom else []) \
+            + (["root"] if image else []) + (["cdrom"] if cdrom and not boot_cdrom_first else []) \
+            + [d.serial for d in disks]
+        bootindex = {name: i for i, name in enumerate(order)}
+        self.boots_cdrom = bool(cdrom) and order[0] == "cdrom"
+        extra: list[str] = []
+        if cdrom:
+            extra += ["-drive", f"file={cdrom},media=cdrom,if=none,id=cd0,format=raw,readonly=on",
+                      "-device", f"ide-cd,drive=cd0,bootindex={bootindex['cdrom']}"]
+        for n, d in enumerate(disks):
+            extra += ["-drive", f"file={d.path},format={d.fmt},if=none,id=extra{n}",
+                      "-device", f"virtio-blk-pci,drive=extra{n},serial={d.serial},"
+                                 f"bootindex={bootindex[d.serial]}"]
+        self.extra_disks = disks
 
         self.pushes = pushes
         self.xfer_out = self.tmp / "xfer-out.img"
@@ -332,8 +545,15 @@ class Guest:
 
         self.qmp_path = self.tmp / "qmp.sock"
         code, vars_template = find_ovmf()
-        nvram = self.tmp / "OVMF_VARS.fd"
-        shutil.copy(vars_template, nvram)
+        if nvram_path:
+            # Kept between runs: an installer's EFI boot entry lives here.
+            nvram = nvram_path
+            if not nvram.exists():
+                nvram.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(vars_template, nvram)
+        else:
+            nvram = self.tmp / "OVMF_VARS.fd"
+            shutil.copy(vars_template, nvram)
 
         self.argv = [
             "qemu-system-x86_64",
@@ -344,12 +564,13 @@ class Guest:
             *kvm_args(),
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={nvram}",
-            "-drive", drive,
             # bootindex: the firmware boots the root disk, never a transfer
             # disk or the NIC, whatever PCI slots the devices land in. See
             # emulate.sh, where a moved slot left the VM at a PXE prompt.
-            "-device", "virtio-blk-pci,drive=root,bootindex=0",
+            *(["-drive", drive,
+               "-device", f"virtio-blk-pci,drive=root,bootindex={bootindex['root']}"] if image else []),
             *xfer,
+            *extra,
             # egl-headless + virtio-vga-gl: Evo will not start without a GL
             # backend, and a guest whose compositor died answers every Echo
             # call with a timeout that looks like an IPC bug.
@@ -371,6 +592,8 @@ class Guest:
             "-rtc", "base=localtime,driftfix=slew",
         ]
         if kernel:
+            if image is None:
+                sys.exit("--kernel needs a root image (the command line names its root)")
             # Boot this kernel instead of the image's, with the image's own
             # command line. A kernel change can then be tested without a
             # rootfs rebuild. The image's modules still come from the image,
@@ -749,7 +972,23 @@ class Guest:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--image", type=Path, default=IMAGE)
+    ap.add_argument("--image", default=None,
+                    help=f"root image (default {IMAGE}; with --cdrom, none), or `none` "
+                         "to attach no root image")
+    ap.add_argument("--cdrom", type=Path, metavar="ISO",
+                    help="attach a CD-ROM; with no --image the guest boots it")
+    ap.add_argument("--disk", action="append", default=[], metavar="blank:SIZE[:NAME]|PATH",
+                    help="attach a virtio disk (repeatable): a fresh qcow2, or an existing "
+                         "image written through; serials pyxdisk0, pyxdisk1, ...")
+    ap.add_argument("--keep-disk", action="store_true",
+                    help="keep the blank disks after the run (the path is printed)")
+    ap.add_argument("--nvram", type=Path, metavar="PATH",
+                    help="keep the UEFI variables in PATH between runs")
+    ap.add_argument("--boot", choices=("auto", "cdrom"), default="auto",
+                    help="`cdrom` boots the CD-ROM before the root image")
+    ap.add_argument("--update-server", type=Path, metavar="DIR",
+                    help="serve DIR over HTTP; the guest sees it at $UPDATE_URL "
+                         "(http://10.0.2.2:<port>)")
     ap.add_argument("-c", "--command", action="append", default=[],
                     help="command to run (repeatable)")
     ap.add_argument("--script", type=Path,
@@ -785,8 +1024,22 @@ def main() -> int:
                     help="leave the guest up and hand over an interactive console")
     args = ap.parse_args()
 
-    if not args.image.exists():
-        sys.exit(f"image not found: {args.image}\nRun: make build-release")
+    # The root image: explicit, `none`, or the default unless a CD-ROM is the
+    # thing to boot.
+    if args.image == "none" or (args.image is None and args.cdrom):
+        image = None
+    else:
+        image = Path(args.image) if args.image else IMAGE
+        if not image.exists():
+            sys.exit(f"image not found: {image}\nRun: make build-release")
+    if args.cdrom and not args.cdrom.is_file():
+        sys.exit(f"--cdrom: no such file {args.cdrom}")
+    if image is None and not (args.cdrom or args.disk):
+        sys.exit("--image none leaves nothing to boot: pass --cdrom or --disk")
+    if args.update_server and not args.update_server.is_dir():
+        sys.exit(f"--update-server: not a directory: {args.update_server}")
+    if args.keep_disk and not any(d.startswith("blank:") for d in args.disk):
+        sys.exit("--keep-disk is for --disk blank:SIZE (an existing --disk is always kept)")
 
     commands = list(args.command)
     if args.script:
@@ -848,18 +1101,33 @@ def main() -> int:
             pushes.append((source, remote))
 
     log = args.transcript.open("w") if args.transcript else None
-    guest = Guest(args.image, not args.no_overlay, args.memory, log, pushes,
-                  args.kernel, args.initrd if args.kernel else None, args.append)
+    sweep_stale_disks()
+    disks = [parse_disk(spec, n, args.keep_disk) for n, spec in enumerate(args.disk)]
+    server = UpdateServer(args.update_server) if args.update_server else None
+    if server:
+        print(f"[update-server] {args.update_server} at {server.url}")
+    guest = Guest(image, not args.no_overlay, args.memory, log, pushes,
+                  args.kernel, args.initrd if args.kernel else None, args.append,
+                  args.cdrom, disks, args.nvram, args.boot == "cdrom")
     failures = 0
     try:
         guest.boot(args.boot_timeout)
         # Any shell answers the probe, including the initramfs's rescue
         # shell after "could not resolve root device". Make sure this is the
         # Pyxis root before a suite runs in the wrong system and "fails".
-        if "PYX-OS" not in guest.run("test -x /usr/bin/echo-daemon -o -x /usr/sbin/pyxis-boot && echo PYX-OS"):
+        if guest.boots_cdrom:
+            print("[boot] booted from the CD-ROM: not checking for the Pyxis root")
+        elif "PYX-OS" not in guest.run("test -x /usr/bin/echo-daemon -o -x /usr/sbin/pyxis-boot && echo PYX-OS"):
             sys.exit("[fail] booted, but not into the Pyxis root: no echo-daemon or pyxis-boot "
                      "(an initramfs rescue shell? see --transcript)")
         guest.run(GUEST_ENV)
+        # What the harness attached, as the shell's `$VAR`s (which is also how
+        # `#!pointer` coordinates are read, so a suite can use them anywhere).
+        exports = [f"UPDATE_URL={server.url}"] if server else []
+        exports += [f"PYXDISK{n}=/dev/disk/by-id/virtio-{d.serial}" for n, d in enumerate(disks)]
+        if exports:
+            guest.run("export " + " ".join(exports))
+            print("[boot] guest env: " + " ".join(exports))
         if args.settle:
             print(f"[boot] settling {args.settle}s for daemons")
             guest.run(f"sleep {args.settle}", timeout=args.settle + 30)
@@ -962,6 +1230,15 @@ def main() -> int:
     finally:
         if not args.keep_running:
             guest.shutdown()
+        if server:
+            server.stop()
+            fetched = ", ".join(f"{path} {status}" for path, status in server.requests) or "nothing"
+            print(f"\n[update-server] the guest fetched: {fetched}")
+        for d in disks:
+            if d.blank and not d.keep:
+                d.path.unlink(missing_ok=True)
+            elif d.blank:
+                print(f"[disk] kept {d.path} (next run: --disk {d.path})")
         if log:
             log.close()
             print(f"\n[transcript] {args.transcript}")

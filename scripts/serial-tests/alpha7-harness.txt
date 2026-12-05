@@ -1,0 +1,31 @@
+# Alpha 7 harness: the hardware install/update tests are built on.
+# Checks that --disk blank:SIZE is visible by id and --update-server is
+# reachable from the guest at $UPDATE_URL. It uses only what the image has.
+#
+#   scripts/serial-test.py --disk blank:2G \
+#       --update-server scripts/serial-tests/alpha7-harness-fixture \
+#       --script scripts/serial-tests/alpha7-harness.txt
+
+# The blank disk, by its stable id, and the shell's $PYXDISK0 naming it.
+#!must virtio-pyxdisk0
+ls /dev/disk/by-id/
+#!must DISK-IS-BLOCK
+test -b "$PYXDISK0" && echo DISK-IS-BLOCK
+# 2 GiB, as asked. (The transfer disks are other serials.)
+#!must SIZE-OK
+test "$(blockdev --getsize64 $PYXDISK0)" -eq 2147483648 && echo SIZE-OK
+# Blank: no filesystem or partition table signature.
+#!must BLANK
+blkid -p $PYXDISK0 >/dev/null 2>&1 && echo HAS-SIGNATURE || echo BLANK
+
+# The update server, over slirp's gateway address.
+#!must http://10.0.2.2:
+echo $UPDATE_URL
+#!must pyxis-harness-ok
+curl -fsS $UPDATE_URL/harness.txt
+# A missing file is a 404, not an empty success.
+#!must HTTP-404
+curl -s -o /dev/null -w '%{http_code}\n' $UPDATE_URL/no-such-file | grep -q 404 && echo HTTP-404
+# Byte ranges, which http.server lacks and curl resumes with.
+#!must RANGE-OK
+test "$(curl -fsS -r 0-3 $UPDATE_URL/harness.txt)" = "pyxi" && echo RANGE-OK
