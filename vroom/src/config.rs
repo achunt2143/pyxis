@@ -19,6 +19,15 @@ use crate::error::{PyxisError, Result};
 /// and the `PYXIS_APP_ID` Evo binds windows by), so it is fixed by the
 /// platform, not chosen at packaging time.
 pub const ID_PATTERN: &str = r"^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*$";
+/// Where ipk apps live on the device, and opkg's `dest` root: the system
+/// image is read-only (Alpha 7), so packages install onto the data partition.
+/// A package's payload paths are relative to this root (`<id>/appinfo.json`),
+/// never absolute. Keep in step with `system/etc/opkg/opkg.conf` and Nova's
+/// `USER_APPS_ROOT`.
+pub const APPS_ROOT: &str = "/var/lib/pyxis/apps";
+/// Directory names under [`APPS_ROOT`] that are not apps: opkg keeps its own
+/// state in `<dest>/var/lib/opkg`, so an app may not take the id `var`.
+pub const RESERVED_APP_DIRS: &[&str] = &["var"];
 pub const VERSION_PATTERN: &str = r"^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)?$";
 
 /// The permission vocabulary a `pyxis.json` may declare in `permissions[]`,
@@ -110,6 +119,9 @@ pub enum NativeBuilder {
 pub enum InstallMode {
     #[serde(rename = "bundled-app")]
     BundledApp,
+    /// Installs into `/usr/bin`. Kept so old `pyxis.json` files parse and
+    /// get a clear error: `/usr` is read-only from Alpha 7, and opkg's dest is
+    /// the apps root, so nothing can land there.
     #[serde(rename = "system-bin")]
     SystemBin,
 }
@@ -244,6 +256,12 @@ impl Project {
                 c.id, ID_PATTERN
             )));
         }
+        if RESERVED_APP_DIRS.contains(&c.id.as_str()) {
+            return Err(PyxisError::Config(format!(
+                "id `{}` is reserved (opkg keeps its state in {APPS_ROOT}/{})",
+                c.id, c.id
+            )));
+        }
         if !ver_re.is_match(&c.version) {
             return Err(PyxisError::Config(format!(
                 "version `{}` must be semantic ({})",
@@ -338,6 +356,12 @@ impl Project {
                         "native apps must not use package.architecture == \"all\"".into(),
                     ));
                 }
+                if pdk.install_mode == Some(InstallMode::SystemBin) {
+                    return Err(PyxisError::Config(format!(
+                        "pdk.installMode \"system-bin\" is no longer supported: /usr is read-only \
+                         and packages install under {APPS_ROOT}; use \"bundled-app\""
+                    )));
+                }
             }
         }
 
@@ -391,9 +415,23 @@ impl Project {
         self.config.pdk.as_ref().and_then(|p| p.binary_name.as_deref())
     }
 
-    /// Installed app root (spec §5): `/usr/pyxis/applications/<app-id>`.
+    /// Installed app root on the device (spec §5): `/var/lib/pyxis/apps/<app-id>`.
     pub fn app_root(&self) -> String {
-        format!("/usr/pyxis/applications/{}", self.config.id)
+        format!("{APPS_ROOT}/{}", self.config.id)
+    }
+
+    /// The same directory as a package payload path: relative to opkg's
+    /// `dest` root, which is [`APPS_ROOT`] (spec §5, §10).
+    pub fn app_dir_in_package(&self) -> &str {
+        &self.config.id
+    }
+
+    /// Maps a target path under [`APPS_ROOT`] to its place in the staged tree.
+    pub fn staged_path(&self, target: &str) -> Option<PathBuf> {
+        Path::new(target)
+            .strip_prefix(APPS_ROOT)
+            .ok()
+            .map(|rel| self.stage_pkg_dir().join(rel))
     }
 
     /// Native entrypoint path on the target per install mode (spec §7.3).
@@ -401,26 +439,18 @@ impl Project {
         let bin = self
             .binary_name()
             .ok_or_else(|| PyxisError::Config("native apps require pdk.binaryName".into()))?;
-        Ok(match self.install_mode() {
-            InstallMode::BundledApp => format!("/opt/pyxis/apps/{}/bin/{}", self.config.id, bin),
-            InstallMode::SystemBin => format!("/usr/bin/{bin}"),
-        })
+        Ok(format!("{}/bin/{}", self.app_root(), bin))
     }
 
     /// Where a shipped service unit installs on the target (spec §11.2):
-    /// bundled-app native apps keep units under their payload root (enabled
-    /// by absolute path); everything else goes into systemd's unit dir.
+    /// under the app's own root (the system image is read-only), enabled by
+    /// absolute path.
     pub fn service_unit_install_path(&self, unit: &str) -> String {
         let base = Path::new(unit)
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| unit.to_string());
-        match (self.config.runtime, self.install_mode()) {
-            (Runtime::Native, InstallMode::BundledApp) => {
-                format!("/opt/pyxis/apps/{}/services/{}", self.config.id, base)
-            }
-            _ => format!("/usr/lib/systemd/system/{base}"),
-        }
+        format!("{}/services/{}", self.app_root(), base)
     }
 
     pub fn services(&self) -> &[ServiceConfig] {

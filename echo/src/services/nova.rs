@@ -53,18 +53,27 @@ pub const NOVA_IFACE: &str = "org.pyxis.nova";
 
 /// System (read-only, shipped with the image) app root.
 const SYSTEM_APPS_ROOT: &str = "/usr/share/pyxis/apps";
-/// User-installed (writable data partition) app root.
+/// The writable app root, on the data partition. Two kinds of app share it:
+/// `nova.Install` tarballs (`manifest.webapp`, tier `user`) and opkg packages
+/// (`appinfo.json`, tier `opkg`); see [`classify_data_dir`] for how a
+/// directory is told apart. It is opkg's `dest` (`system/etc/opkg/opkg.conf`),
+/// so opkg's own state is in `var/lib/opkg` under it: [`NOT_APP_DIRS`].
 const USER_APPS_ROOT: &str = "/var/lib/pyxis/apps";
-/// opkg/ipk-installed app root (SDK/PDK packaging spec §5/§10:
-/// `vroom/docs/pyxis-sdk-pdk-spec.md`). Apps here carry `appinfo.json`
-/// (webOS-style), not `manifest.webapp`; both runtimes (`web`/`native`)
-/// are allowed. Packages land here via `opkg install` of a Vroom-built
-/// `.ipk`; their `postinst` calls `pyxis-appctl rescan` → `nova.Reload`.
-const PYXIS_APPS_ROOT: &str = "/usr/pyxis/applications";
+/// opkg/ipk-installed apps (SDK/PDK packaging spec §5/§10:
+/// `vroom/docs/pyxis-sdk-pdk-spec.md`) live in the same root as user apps
+/// (the image's `/usr` is read-only, so opkg's `dest` is on the data
+/// partition). They carry `appinfo.json` (webOS-style), not
+/// `manifest.webapp`; both runtimes (`web`/`native`) are allowed. Packages
+/// land here via `opkg install` of a Vroom-built `.ipk`; their `postinst`
+/// calls `pyxis-appctl rescan` → `nova.Reload`.
+const PYXIS_APPS_ROOT: &str = USER_APPS_ROOT;
+/// Directories under the apps root that are not apps: opkg's `dest` keeps
+/// its status file and `info/` in `<dest>/var/lib/opkg`. Skipped silently.
+const NOT_APP_DIRS: &[&str] = &["var"];
 /// Nova-owned root for the derived native `manifest.json` of ipk apps.
 /// Deliberately NOT the app dir itself: a web app's staged payload may
 /// legitimately contain its own `manifest.json` (a PWA manifest), and
-/// `/usr/pyxis/applications` is opkg-owned — Nova must not write into
+/// the app dir is opkg-owned — Nova must not write into
 /// either. AppHost scans this as a third root.
 pub const NOVA_NATIVE_ROOT: &str = "/var/lib/pyxis/nova/native";
 /// Per-app Gecko profile root.
@@ -324,6 +333,21 @@ pub(crate) fn app_home(app_id: &str) -> String {
     }
 }
 
+/// Which tier an app directory under the shared data root belongs to.
+/// `manifest.webapp` is what `nova.Install` requires of a tarball, so a
+/// directory that has one is a `user` app whatever else it holds (a tarball
+/// can't pass as a package by adding an `appinfo.json`); one with only an
+/// `appinfo.json` is an opkg package; anything else is not an app.
+pub(crate) fn classify_data_dir(dir: &Path) -> Option<AppTier> {
+    if dir.join("manifest.webapp").is_file() {
+        Some(AppTier::User)
+    } else if dir.join("appinfo.json").is_file() {
+        Some(AppTier::Opkg)
+    } else {
+        None
+    }
+}
+
 /// Whether `app_id` is part of the shell, run by the boot script as
 /// geckouser. Its profile stays geckouser's.
 pub(crate) fn is_shell_app(app_id: &str) -> bool {
@@ -470,7 +494,7 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
 /// This is the interim stand-in for a real signing trust root: the list is
 /// compiled into Nova and therefore baked into the image, so an `.ipk`
 /// cannot add itself to it (unlike a marker file under an opkg-writable
-/// path). Being installed to the root-owned `/usr/pyxis/applications` is
+/// path). Being installed to the root-owned apps root is
 /// *not* sufficient on its own — every ipk app lands there, so that path
 /// would gate nothing.
 ///
@@ -800,7 +824,7 @@ enum ManifestSource {
     /// `manifest.webapp` under the system/user app roots; Nova owns the
     /// full install/uninstall lifecycle.
     WebApp,
-    /// `appinfo.json` under `/usr/pyxis/applications`; opkg owns the files,
+    /// `appinfo.json` under the shared data root; opkg owns the files,
     /// Nova only indexes/launches.
     AppInfo,
 }
@@ -926,7 +950,7 @@ impl RegistryEntry {
     /// AppHost reads it off disk — which is why `load_one_appinfo` joins
     /// `app_dir` onto appinfo's `icon`. But `info_json` goes over the bridge
     /// to a web app, where an absolute host path resolves against the origin
-    /// root and 404s (`pyxis://<id>/usr/pyxis/applications/<id>/icon.png`),
+    /// root and 404s (`pyxis://<id>/var/lib/pyxis/apps/<id>/icon.png`),
     /// besides needlessly telling the app where it lives on disk.
     ///
     /// manifest.webapp apps already store relative paths, so they pass
@@ -1069,6 +1093,27 @@ impl Nova {
                     Some(s) => s.to_string(),
                     None => continue,
                 };
+                // The data root holds both opkg and user apps: each is read
+                // in its own pass, and only by what its directory contains.
+                if root == Path::new(USER_APPS_ROOT) {
+                    // `.verify-*` is `install`'s work dir.
+                    if id.starts_with('.') || NOT_APP_DIRS.contains(&id.as_str()) {
+                        continue;
+                    }
+                    match classify_data_dir(&app_dir) {
+                        Some(found_tier) if found_tier == tier => {}
+                        Some(_) => continue,
+                        None => {
+                            if tier == AppTier::User {
+                                tracing::warn!(
+                                    "nova: skipping {}: neither manifest.webapp nor appinfo.json",
+                                    app_dir.display()
+                                );
+                            }
+                            continue;
+                        }
+                    }
+                }
                 // A user-tier app may not take an id a root-mediated tier
                 // already owns. Roots are scanned in trust order, so any
                 // incumbent here was installed with at least as much
@@ -2608,6 +2653,18 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
         }
 
         let final_dir = user_root.join(&manifest.id);
+        // The data root is opkg's dest too. A package dir the registry
+        // doesn't know (an invalid appinfo.json) is still opkg's, and
+        // replacing it would leave the package "installed" with no payload.
+        if classify_data_dir(&final_dir) == Some(AppTier::Opkg) {
+            return Err(anyhow!(
+                "cannot install '{}': {} belongs to an opkg package; \
+                 `opkg remove {}` first",
+                manifest.id,
+                final_dir.display(),
+                manifest.id
+            ));
+        }
         if final_dir.exists() {
             fs::remove_dir_all(&final_dir)
                 .with_context(|| format!("remove previous install at {}", final_dir.display()))?;
@@ -3755,6 +3812,45 @@ mod tar_tests {
     }
 
     #[test]
+    fn the_shared_data_root_is_told_apart_by_what_each_dir_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let mk = |name: &str, files: &[&str]| {
+            let d = root.path().join(name);
+            fs::create_dir_all(&d).unwrap();
+            for f in files {
+                fs::write(d.join(f), "{}").unwrap();
+            }
+            d
+        };
+        assert_eq!(classify_data_dir(&mk("ipk", &["appinfo.json"])), Some(AppTier::Opkg));
+        assert_eq!(classify_data_dir(&mk("tarball", &["manifest.webapp"])), Some(AppTier::User));
+        // A tarball can't pass as a package by adding an appinfo.json: the
+        // manifest.webapp nova.Install requires keeps it in the user tier.
+        assert_eq!(
+            classify_data_dir(&mk("both", &["manifest.webapp", "appinfo.json"])),
+            Some(AppTier::User)
+        );
+        assert_eq!(classify_data_dir(&mk("var", &[])), None);
+        assert_eq!(classify_data_dir(&root.path().join("missing")), None);
+        // opkg's own state lives in `var/` under its dest.
+        assert!(NOT_APP_DIRS.contains(&"var"));
+        assert_eq!(PYXIS_APPS_ROOT, USER_APPS_ROOT);
+        // vroom, opkg.conf and Nova agree on the root.
+        assert!(include_str!("../../../system/etc/opkg/opkg.conf")
+            .lines()
+            .any(|l| l == format!("dest pyxis {USER_APPS_ROOT}")));
+        assert_eq!(vroom_apps_root(), USER_APPS_ROOT);
+    }
+
+    /// `pyxis_vroom::config::APPS_ROOT`, read from its source: echo does not
+    /// depend on vroom.
+    fn vroom_apps_root() -> String {
+        let src = include_str!("../../../vroom/src/config.rs");
+        let line = src.lines().find(|l| l.starts_with("pub const APPS_ROOT")).unwrap();
+        line.split('"').nth(1).unwrap().to_string()
+    }
+
+    #[test]
     fn tier_manifest_formats() {
         assert_eq!(AppTier::System.manifest_source(), ManifestSource::WebApp);
         assert_eq!(AppTier::User.manifest_source(), ManifestSource::WebApp);
@@ -3812,11 +3908,11 @@ mod tar_tests {
     #[test]
     fn info_json_icons_are_relative_to_the_app_origin() {
         // Found on device: an ipk app's GetInfo returned
-        // icons["64"] = "/usr/pyxis/applications/<id>/icon.png", because
+        // icons["64"] = "/var/lib/pyxis/apps/<id>/icon.png", because
         // load_one_appinfo joins app_dir so the derived NATIVE manifest has
         // an absolute path AppHost can read. Handing that same value to a
         // pyxis:// client resolves against the origin root and 404s.
-        let dir = "/usr/pyxis/applications/com.example.app";
+        let dir = "/var/lib/pyxis/apps/com.example.app";
         let e = entry_with_icon(dir, &format!("{dir}/icon.png"), AppTier::Opkg);
         assert_eq!(e.info_json()["icons"]["64"], "icon.png");
         // The native manifest keeps the absolute path it needs.
@@ -3840,7 +3936,7 @@ mod tar_tests {
         // there is no relative form to recover. Pass it through unchanged
         // rather than inventing one — the client's icon fallback handles it.
         let e = entry_with_icon(
-            "/usr/pyxis/applications/com.example.app",
+            "/var/lib/pyxis/apps/com.example.app",
             "/opt/somewhere/else.png",
             AppTier::Opkg,
         );

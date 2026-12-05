@@ -52,7 +52,7 @@ const APPS_ROOT: &str = "/usr/share/pyxis/apps";
 /// resolution, per `nova-runtime-host-plan.md` §4.
 const USER_APPS_ROOT: &str = "/var/lib/pyxis/apps";
 /// Nova-derived manifests for opkg/ipk-installed apps (appinfo.json under
-/// /usr/pyxis/applications — see `services::nova::NOVA_NATIVE_ROOT`'s doc
+/// the shared data apps root — see `services::nova::NOVA_NATIVE_ROOT`'s doc
 /// comment for why those manifests can't live in the app dir itself).
 /// Checked last: system, then user, then ipk-derived.
 const NOVA_NATIVE_ROOT: &str = "/var/lib/pyxis/nova/native";
@@ -230,6 +230,15 @@ impl AppHost {
             Self::nova_native_root(),
         ] {
             let dir = root.join(app_id);
+            // The user root is also opkg's `dest`: an ipk app's payload may
+            // carry a `manifest.json` of its own (a PWA manifest) that must
+            // never be read as an AppHost manifest, which names a program
+            // to run. Only Nova's own `nova.Install` apps (they have a
+            // `manifest.webapp`) are read here; ipk apps go through the
+            // manifest Nova derives into `NOVA_NATIVE_ROOT`.
+            if root == Self::user_apps_root() && !dir.join("manifest.webapp").is_file() {
+                continue;
+            }
             if dir.join("manifest.json").is_file() {
                 return Some(dir);
             }

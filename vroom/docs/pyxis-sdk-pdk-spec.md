@@ -57,70 +57,65 @@ A package contains:
 
 Pyxis separates application identity from executable payload.
 
-> The app root is `/usr/pyxis/applications`. Earlier drafts of this spec used
-> `/usr/palm/applications`, inherited from webOS — Pyxis is not a webOS OSE
-> fork and does not use the Palm namespace. The directory *structure* (app
-> metadata separate from payload) is kept; only the vendor name changed.
+> The app root is `/var/lib/pyxis/apps` (Alpha 7). Earlier drafts used
+> `/usr/palm/applications` (inherited from webOS, never a Pyxis path) and,
+> until Alpha 6, `/usr/pyxis/applications`. The system image is read-only from
+> Alpha 7, so packages install onto the writable data partition. The directory
+> *structure* (app metadata separate from payload) is kept.
+
+**Package paths are relative to opkg's `dest` root.** The image's
+`opkg.conf` declares `dest pyxis /var/lib/pyxis/apps`, so a package carries
+`<app-id>/appinfo.json`, never an absolute `/usr/...` or `/opt/...` path.
+opkg's own state (status file, `info/`) lives in `<dest>/var/lib/opkg`, which
+is why the id `var` is reserved. Nothing a package installs may fall outside
+`<app-id>/`: `/usr`, `/etc` and `/opt` are not writable on a device.
 
 ### 5.1 Web apps
 
 Web apps install under:
 
 ```text
-/usr/pyxis/applications/<app-id>/
+/var/lib/pyxis/apps/<app-id>/
 ```
 
 This directory must contain `appinfo.json` and all app assets.
 
 ### 5.2 Native apps
 
-Native apps install app metadata under:
+Native apps install app metadata and payload together under:
 
 ```text
-/usr/pyxis/applications/<app-id>/
+/var/lib/pyxis/apps/<app-id>/appinfo.json
+/var/lib/pyxis/apps/<app-id>/bin/<executable>
+/var/lib/pyxis/apps/<app-id>/lib/...
+/var/lib/pyxis/apps/<app-id>/resources/...
 ```
 
-Executable payload may be installed in one of two supported modes:
-
-#### Mode A: system-bin mode
-
-```text
-/usr/bin/<command>
-/usr/lib/<package>/...
-/usr/share/<package>/...
-```
-
-Use this mode for apps that expose reusable CLI tools, services, or traditional Linux desktop binaries.
-
-#### Mode B: bundled-app mode
-
-```text
-/opt/pyxis/apps/<app-id>/bin/<executable>
-/opt/pyxis/apps/<app-id>/lib/...
-/opt/pyxis/apps/<app-id>/resources/...
-```
-
-Use this mode for self-contained applications that should remain isolated from the main root filesystem.
+(bundled-app mode.) The earlier *system-bin* mode (`/usr/bin/<command>`) was
+removed: it needs a writable `/usr`. `pyxis.json` with
+`pdk.installMode: "system-bin"` is refused. The data partition is mounted
+without `noexec` so bundled binaries run.
 
 ### 5.3 Recommendation
 
-- Use **Mode A** for system utilities and apps with shared binaries.
-- Use **Mode B** for consumer-facing GUI applications to simplify uninstallation and sandboxing.
+Ship self-contained applications: everything the app needs under
+`/var/lib/pyxis/apps/<app-id>/`, which also makes uninstalling and sandboxing
+simple.
 
 ## 6. Required files for all GUI apps
 
 Every GUI app, regardless of runtime, must ship:
 
 ```text
-/usr/pyxis/applications/<app-id>/appinfo.json
-/usr/pyxis/applications/<app-id>/icon.png
+/var/lib/pyxis/apps/<app-id>/appinfo.json
+/var/lib/pyxis/apps/<app-id>/icon.png
 ```
 
 Recommended additional files:
 
 ```text
-/usr/pyxis/applications/<app-id>/README.md
-/usr/pyxis/applications/<app-id>/assets/...
+/var/lib/pyxis/apps/<app-id>/README.md
+/var/lib/pyxis/apps/<app-id>/assets/...
 ```
 
 ## 7. appinfo.json specification
@@ -184,7 +179,7 @@ Required keys:
 ### 7.3 Runtime-specific meaning of `main`
 
 - If `type` is `web`, `main` must be a relative path inside the app root, typically `index.html`.
-- If `type` is `native`, `main` must be an absolute path to an executable installed by the package, such as `/opt/pyxis/apps/com.example.app.notes/bin/notes` or `/usr/bin/pyxis-notes`.
+- If `type` is `native`, `main` must be an absolute path to an executable installed by the package, such as `/var/lib/pyxis/apps/com.example.app.notes/bin/notes`, under the app's own root.
 
 ### 7.4 Proposed JSON schema
 
@@ -351,7 +346,7 @@ exit 0
 
 The Pyxis shell must follow these rules:
 
-1. Scan installed applications from `/usr/pyxis/applications/*/appinfo.json`.
+1. Scan installed applications from `/var/lib/pyxis/apps/*/appinfo.json`.
 2. Validate each manifest before indexing.
 3. Ignore invalid manifests but log them.
 4. Cache a registry database for fast lookup.
@@ -371,17 +366,19 @@ Apps may ship companion services.
 
 ### 11.1 Web service helpers
 
-A web app may install service helper binaries or scripts outside its app root and reference them in the `services` array.
+A web app may ship service helper binaries or scripts inside its app root and reference them in the `services` array.
 
 ### 11.2 Native services
 
-A native package may install system services under:
+A package ships each service unit in its own app root:
 
 ```text
-/usr/lib/systemd/system/
-/usr/libexec/
-/opt/pyxis/apps/<app-id>/services/
+/var/lib/pyxis/apps/<app-id>/services/<unit>
 ```
+
+and enables it by absolute path (`systemctl enable --now <path>`; the link is
+written under `/etc`, which is a writable overlay). `/usr/lib/systemd/system`
+and `/usr/libexec` are on the read-only image and not available to packages.
 
 The package should use maintainer scripts to enable or reload services only if Pyxis policy permits packaged service activation.
 
@@ -531,14 +528,11 @@ dist/pkg/
 ├── CONTROL/
 │   ├── control
 │   └── postinst
-└── usr/
-    └── pyxis/
-        └── applications/
-            └── com.example.app.clock/
-                ├── appinfo.json
-                ├── index.html
-                ├── assets/...
-                └── icon.png
+└── com.example.app.clock/        (relative to opkg's dest root, /var/lib/pyxis/apps)
+    ├── appinfo.json
+    ├── index.html
+    ├── assets/...
+    └── icon.png
 ```
 
 ### 14.6 Runtime rules
@@ -625,48 +619,25 @@ The PDK must:
 8. Optionally generate maintainer scripts
 9. Build the `.ipk`
 
-### 15.5 Native install modes
+### 15.5 Native install layout
 
-#### bundled-app mode
-
-```text
-dist/pkg/
-├── CONTROL/
-│   ├── control
-│   └── postinst
-├── opt/
-│   └── pyxis/
-│       └── apps/
-│           └── com.example.app.notes/
-│               ├── bin/notes
-│               ├── lib/...
-│               └── resources/...
-└── usr/
-    └── pyxis/
-        └── applications/
-            └── com.example.app.notes/
-                ├── appinfo.json
-                └── icon.png
-```
-
-#### system-bin mode
+Payload paths are relative to opkg's dest root (`/var/lib/pyxis/apps`, §5):
 
 ```text
 dist/pkg/
 ├── CONTROL/
 │   ├── control
 │   └── postinst
-├── usr/
-│   ├── bin/
-│   │   └── pyxis-notes
-│   ├── lib/
-│   │   └── pyxis-notes/...
-│   └── pyxis/
-│       └── applications/
-│           └── com.example.app.notes/
-│               ├── appinfo.json
-│               └── icon.png
+└── com.example.app.notes/
+    ├── appinfo.json
+    ├── icon.png
+    ├── bin/notes
+    ├── lib/...
+    └── resources/...
 ```
+
+There is one mode (bundled-app). `system-bin` was removed with the read-only
+system image (§5.2).
 
 ### 15.6 Native runtime rules
 
@@ -686,7 +657,7 @@ dist/pkg/
   "vendor": "Example Corp",
   "title": "Notes",
   "type": "native",
-  "main": "/opt/pyxis/apps/com.example.app.notes/bin/notes",
+  "main": "/var/lib/pyxis/apps/com.example.app.notes/bin/notes",
   "icon": "icon.png",
   "uiRevision": 1
 }
@@ -738,8 +709,8 @@ Both SDKs must converge on the same packaging API.
   "version": "1.0.0",
   "runtime": "native",
   "architecture": "aarch64",
-  "appRoot": "/usr/pyxis/applications/com.example.app.notes",
-  "entrypoint": "/opt/pyxis/apps/com.example.app.notes/bin/notes",
+  "appRoot": "/var/lib/pyxis/apps/com.example.app.notes",
+  "entrypoint": "/var/lib/pyxis/apps/com.example.app.notes/bin/notes",
   "packageFile": "dist/com.example.app.notes_1.0.0_aarch64.ipk"
 }
 ```
@@ -957,8 +928,13 @@ implies*, and is reported as `tier` in `nova.List`/`nova.GetInfo`.
 | Tier | Root | Installed by | Manifest |
 | --- | --- | --- | --- |
 | `system` | `/usr/share/pyxis/apps` | the image build | `manifest.webapp` |
-| `opkg` | `/usr/pyxis/applications` | `opkg install` (root) | `appinfo.json` |
+| `opkg` | `/var/lib/pyxis/apps` | `opkg install` (root) | `appinfo.json` |
 | `user` | `/var/lib/pyxis/apps` | `nova.Install` (tarball) | `manifest.webapp` |
+
+`opkg` and `user` apps share one directory tree, so the tier is read off each
+app directory: one holding `manifest.webapp` is `user` (that file is what
+`nova.Install` requires, so a tarball can't pass as an ipk), one holding only
+`appinfo.json` is `opkg`, and anything else (opkg's own `var/`) is not an app.
 
 `system` and `opkg` are **root-mediated**: something with root privilege made
 a deliberate decision to place the app. `user` is not — it is an unsigned
@@ -1006,7 +982,7 @@ Everything below applies to all nine.
   refusal; the declaration survives in the app's recorded permissions for
   display and tooling, but grants nothing.
 - **Neither half is sufficient alone.** Keying on tier alone would grant app
-  management to every ipk on the system — `/usr/pyxis/applications` is
+  management to every ipk on the system — `/var/lib/pyxis/apps` is
   root-owned, but *every* ipk lands there, so that path gates nothing. Keying
   on id alone would let a user-installed app claim a trusted id and inherit
   its authority.
@@ -1119,8 +1095,8 @@ Standard exit classes:
 
 These defaults are recommended for Pyxis v1:
 
-- app root: `/usr/pyxis/applications/<app-id>`
-- native GUI payload root: `/opt/pyxis/apps/<app-id>`
+- app root: `/var/lib/pyxis/apps/<app-id>`
+- native GUI payload root: `/var/lib/pyxis/apps/<app-id>`
 - package tool: `opkg-build`
 - install tool: `opkg`
 - launcher refresh command: `pyxis-appctl rescan`
@@ -1139,10 +1115,10 @@ com.example.app.clock_1.0.0_all.ipk
 Contains:
 
 ```text
-/usr/pyxis/applications/com.example.app.clock/appinfo.json
-/usr/pyxis/applications/com.example.app.clock/index.html
-/usr/pyxis/applications/com.example.app.clock/assets/app.js
-/usr/pyxis/applications/com.example.app.clock/icon.png
+/var/lib/pyxis/apps/com.example.app.clock/appinfo.json
+/var/lib/pyxis/apps/com.example.app.clock/index.html
+/var/lib/pyxis/apps/com.example.app.clock/assets/app.js
+/var/lib/pyxis/apps/com.example.app.clock/icon.png
 ```
 
 ### 24.2 Native app package example
@@ -1154,10 +1130,10 @@ com.example.app.notes_1.0.0_aarch64.ipk
 Contains:
 
 ```text
-/opt/pyxis/apps/com.example.app.notes/bin/notes
-/opt/pyxis/apps/com.example.app.notes/lib/libnotescore.so
-/usr/pyxis/applications/com.example.app.notes/appinfo.json
-/usr/pyxis/applications/com.example.app.notes/icon.png
+/var/lib/pyxis/apps/com.example.app.notes/bin/notes
+/var/lib/pyxis/apps/com.example.app.notes/lib/libnotescore.so
+/var/lib/pyxis/apps/com.example.app.notes/appinfo.json
+/var/lib/pyxis/apps/com.example.app.notes/icon.png
 ```
 
 ## 25. Non-goals for v1

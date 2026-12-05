@@ -158,7 +158,7 @@ fn scaffold_native(spec: &NewProject) -> Result<()> {
             "# {title}\n\nA Pyxis native app.\n\n\
              - `pyxis build` — runs `make`, producing `build/{bin}`.\n\
              - `pyxis package` — emits `dist/{id}_0.1.0_{arch}.ipk` (bundled-app mode:\n\
-               binary installs to `/opt/pyxis/apps/{id}/bin/{bin}`).\n\
+               binary installs to `/var/lib/pyxis/apps/{id}/bin/{bin}`).\n\
              - `pyxis install --device <name>` — installs to a device from `~/.config/pyxis/devices.json`.\n",
             title = spec.title,
             id = spec.id,
