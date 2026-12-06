@@ -35,6 +35,36 @@ outputs. The image lands in `target/mkosi/pyxis.raw`, packages are cached in
 sound samples (off by default: licence unconfirmed). Move the package snapshot
 with `mkosi --snapshot=YYYYMMDDTHHMMSSZ`.
 
+## A/B layout (Alpha 7, lane image-ab)
+
+Plan: `docs/internal/pyxis-install-update-recovery-plan.md` sections 1, 4.2, 4.3.
+The built disk is GPT: `PYXIS-ESP` (1 GiB), root A `pyxis_<ver>` (3 GiB ext4,
+read-only), root B `_empty` (3 GiB, no filesystem; sysupdate writes it),
+`pyxis-data` (ext4, 4 GiB in the built image). `mkosi.repart/` has one file per
+partition, and 10-root-a.conf records how the slot size was measured.
+
+| Piece | Where |
+|---|---|
+| UKI name and command line | `mkosi.conf`: `KernelCommandLine=root=PARTLABEL=pyxis_%v ro ...`, `UnifiedKernelImageFormat=pyxis_%v+&c` (`%v` is `mkosi.version`; the tries come from `/etc/kernel/tries`, `system/etc/kernel/tries`, = 3). The partition label is `pyxis_%A` (repart reads `IMAGE_VERSION` from the image's os-release). |
+| `/var` on `pyxis-data`, `/etc` overlay, `pyxis.live=1` | `mkosi.images/initrd/`: mkosi's default initrd plus `pyxis-state.service` (initrd), which mounts both under `/sysroot`. `mkosi.conf` uses its output (`Initrds=%O/initrd`). |
+| `/home` | symlink to `/var/home`, made in `mkosi.postinst.chroot`; homes by `system/tmpfiles.d/pyxis.conf` |
+| sysupdate | `system/sysupdate.d/{50-root,60-uki}.transfer` (-> `/usr/lib/sysupdate.d`); `system/libexec/pyxis-update-config` + `pyxis-update-config.service` turn `/etc/pyxis/update.conf` (`mkosi.sync`) into `/run/sysupdate.d` drop-ins. Packages: `systemd-container` (the only trixie package with systemd-sysupdate, binary `/usr/lib/systemd/systemd-sysupdate`), `gpgv`; `systemd-bless-boot` is in `systemd-boot`. |
+| health check | `system/libexec/pyxis-health-check`, `pyxis-health-check.service` (`RequiredBy=boot-complete.target`); Evo writes `/run/pyxis/shell-first-paint` (`evo/src/shell/first_paint.rs`) |
+| dev profile | `mkosi/dev/`: `dev-usr-overlay` puts writable overlays on `/usr/{bin,sbin,lib,libexec,share,local}` (scratch layer in `/var/lib/pyxis/dev-usr`, wiped each boot), because `--push` writes there and the root is read-only |
+
+Things that wrote under `/usr` or `/etc` at run time: `/etc` writes (shadow,
+localtime, hostname, machine-id) land in the overlay and persist; the tmpfiles
+`L /usr/share/geckoOS` line was removed (mkosi.sync makes the link),
+`/etc/pyxis/keys` is made at build time. **Nova and opkg still install apps
+under `/usr/pyxis/applications`, which no longer works on the read-only root**;
+the `state-move` lane moves that to `/var/lib/pyxis/apps`.
+
+The serial harness's QMP socket path is under the image's directory, which is
+longer than the 108 bytes a unix socket allows in a worktree
+(`.claude/worktrees/<name>/target/mkosi/.serial-test/run-*/qmp.sock`): hardlink
+the image to a short directory and pass `--image` (hardlink again after each
+rebuild).
+
 ## Layout
 
 | Path | Becomes |

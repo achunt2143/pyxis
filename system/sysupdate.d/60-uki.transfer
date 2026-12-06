@@ -1,0 +1,23 @@
+# The UKI that boots the new root slot (Alpha 7, plan section 4.2). Written to
+# the ESP with three boot tries, so systemd-boot counts them down and falls back
+# to the older entry if pyxis-health-check never blesses it.
+# Source: see 50-root.transfer.
+
+[Transfer]
+ProtectVersion=%A
+Verify=yes
+
+[Source]
+Type=url-file
+Path=https://updates.pyxis.invalid/stable
+MatchPattern=pyxis_@v.efi
+
+[Target]
+Type=regular-file
+Path=/EFI/Linux
+PathRelativeTo=boot
+MatchPattern=pyxis_@v+@l-@d.efi pyxis_@v+@l.efi pyxis_@v.efi
+Mode=0444
+TriesLeft=3
+TriesDone=0
+InstancesMax=2

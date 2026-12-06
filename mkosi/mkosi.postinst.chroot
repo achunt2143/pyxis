@@ -7,6 +7,11 @@ set -euo pipefail
 systemctl set-default graphical.target
 systemctl enable systemd-networkd.service systemd-resolved.service \
     systemd-timesyncd.service nftables.service tmp.mount
+# systemd-container's own update timers (enabled by Debian's preset) would check
+# for updates and reboot behind the update service's back; Echo's
+# org.pyxis.update drives systemd-sysupdate itself (plan section 4.4).
+systemctl mask systemd-sysupdate.timer systemd-sysupdate.service \
+    systemd-sysupdate-reboot.timer systemd-sysupdate-reboot.service
 # pyxis-test-overlay is a no-op without /etc/pyxis/dev-image (dev profile).
 systemctl enable pyxis-test-overlay.service
 # PipeWire's units are Debian's; system/systemd/user/pyxis-audio.target (enabled
@@ -15,6 +20,12 @@ systemctl enable pyxis-test-overlay.service
 systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service || true
 # Note: /etc/resolv.conf symlink to stub-resolv.conf is set in mkosi.finalize
 # outside the chroot because mkosi bind-mounts host resolv.conf during chroot.
+
+# Alpha 7 (A/B, plan section 1): /home lives on the data partition, which the
+# initrd mounts at /var, so /home is a symlink to /var/home. Home directories
+# are made by tmpfiles (system/tmpfiles.d/pyxis.conf), not here.
+rmdir /home 2>/dev/null || true
+ln -sfn var/home /home
 
 # sudo refuses a sudoers.d file that is not 0440 (git can't store the mode).
 chmod 0440 /etc/sudoers.d/pyxis

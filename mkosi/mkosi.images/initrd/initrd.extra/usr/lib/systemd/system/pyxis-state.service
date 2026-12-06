@@ -1,0 +1,14 @@
+[Unit]
+Description=Mount /var and the writable /etc overlay under /sysroot
+DefaultDependencies=no
+# The root is already mounted (read-only, from root=PARTLABEL=pyxis_<ver> ro).
+After=initrd-root-fs.target
+Requires=initrd-root-fs.target
+Before=initrd-parse-etc.service initrd-fs.target
+ConditionPathExists=/etc/initrd-release
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/initrd-state
+TimeoutStartSec=120
