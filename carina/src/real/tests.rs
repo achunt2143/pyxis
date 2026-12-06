@@ -460,11 +460,11 @@ fn reinstall_rig(cmdline: &str) -> Rig {
     r.touch("sys/pyxis_0.7.0/partition", "2\n");
     r.touch("run/esp/EFI/Linux/pyxis_0.7.0.efi", "old");
     r.touch("run/esp/EFI/Linux/pyxis_0.7.1+0-3.efi", "bad");
-    r.touch("run/usb/pyxis/pyxis_0.7.2.root.raw.zst", "rootimage");
+    r.touch("run/usb/pyxis/pyxis_0.7.2.root.raw.xz", "rootimage");
     r.touch("run/usb/pyxis/pyxis_0.7.2.efi", "newuki");
     r.touch(
         "run/usb/pyxis/SHA256SUMS",
-        "aaa  pyxis_0.7.2.root.raw.zst\nbbb  pyxis_0.7.2.efi\n",
+        "aaa  pyxis_0.7.2.root.raw.xz\nbbb  pyxis_0.7.2.efi\n",
     );
     r.touch("run/usb/pyxis/SHA256SUMS.gpg", "sig");
     r.touch("keys/pyxis.gpg", "key");
@@ -488,7 +488,7 @@ fn a_reinstall_verifies_then_writes_over_the_failed_slot_then_boots_it_once() {
 
     // The failed slot (pyxis_0.7.1 on /dev/sda3), relabelled for the new version.
     let write_line = &r.log()[write];
-    assert!(write_line.contains("pyxis_0.7.2.root.raw.zst") && write_line.ends_with("by-partlabel/pyxis_0.7.1"), "{write_line}");
+    assert!(write_line.contains("pyxis_0.7.2.root.raw.xz") && write_line.ends_with("by-partlabel/pyxis_0.7.1"), "{write_line}");
     assert!(r.log()[label].ends_with("/sda 3 pyxis_0.7.2"), "{}", r.log()[label]);
     assert!(write_line.contains("set -o pipefail"));
 
@@ -497,7 +497,8 @@ fn a_reinstall_verifies_then_writes_over_the_failed_slot_then_boots_it_once() {
     assert_eq!(fs::read_to_string(r.p("run/esp/EFI/Linux/pyxis_0.7.2+3.efi")).unwrap(), "newuki");
     assert!(r.p("run/esp/EFI/Linux/pyxis_0.7.0.efi").exists());
     assert!(!r.p("run/esp/EFI/Linux/pyxis_0.7.2+3.efi.part").exists());
-    assert!(r.log()[oneshot].ends_with("set-oneshot pyxis_0.7.2+3.efi"));
+    // systemd-boot names the entry without its counter.
+    assert!(r.log()[oneshot].ends_with("set-oneshot pyxis_0.7.2.efi"));
     // Both mounts are let go.
     assert!(r.log().iter().filter(|l| l.starts_with("umount")).count() >= 2);
 }
@@ -538,7 +539,7 @@ fn a_checksum_mismatch_refuses_before_anything_is_written() {
 #[test]
 fn files_the_checksum_list_does_not_name_are_refused() {
     let mut r = reinstall_rig("");
-    r.touch("run/usb/pyxis/SHA256SUMS", "aaa  pyxis_0.7.2.root.raw.zst\n");
+    r.touch("run/usb/pyxis/SHA256SUMS", "aaa  pyxis_0.7.2.root.raw.xz\n");
     let e = r.be.reinstall_from_usb(&usb("/dev/sdb1", "vfat"), &mut no_report()).unwrap_err();
     assert!(e.message().contains("not listed"), "{e}");
     assert!(!r.ran("bash -c"));

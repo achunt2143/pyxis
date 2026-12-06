@@ -1,0 +1,11 @@
+# alpha7-update run 4: Recovery's "Boot the other slot" booted C once; healthy now.
+#!must A=
+. /var/tmp/a7/versions.env; echo "A=$A B=$B C=$C"
+#!must BOOTED-C
+grep -qw "root=PARTLABEL=pyxis_$C" /proc/cmdline && echo BOOTED-C || cat /proc/cmdline
+#!must HEALTH-success
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check)
+#!must BLESSED-C
+sleep 5; ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$C.efi" && echo BLESSED-C
+#!must MARKER-KEPT
+grep -q "written on $A" /etc/pyxis/a7-marker && echo MARKER-KEPT

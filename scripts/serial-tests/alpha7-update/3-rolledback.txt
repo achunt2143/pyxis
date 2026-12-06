@@ -1,0 +1,17 @@
+# alpha7-update run 3: after three failed tries of C, systemd-boot fell back to B.
+#!must A=
+. /var/tmp/a7/versions.env; echo "A=$A B=$B C=$C"
+#!must BOOTED-B
+grep -qw "root=PARTLABEL=pyxis_$B" /proc/cmdline && echo BOOTED-B || cat /proc/cmdline
+#!must C-OUT-OF-TRIES
+ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$C+0-3.efi" && echo C-OUT-OF-TRIES
+#!must HEALTH-RECORD-C
+cat /var/lib/pyxis/update/health/$C.json && echo && echo HEALTH-RECORD-C
+#!must ROLLED-BACK-C
+sleep 5; echo-cli call org.pyxis.update -i org.pyxis.update getState | tee /dev/stderr | tr -d ' \n' | grep -q "\"rolledBack\":{[^}]*\"$C\"" && echo ROLLED-BACK-C
+echo-cli call org.pyxis.update -i org.pyxis.update getHistory
+rm -f /etc/pyxis/health-fail
+# Next boot: Pyxis Recovery, once.
+#!must ONESHOT-RECOVERY
+bootctl set-oneshot pyxis-recovery.efi && bootctl status 2>/dev/null | grep -i "oneshot\|one-shot" ; echo ONESHOT-RECOVERY
+sync

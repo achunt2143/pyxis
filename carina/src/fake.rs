@@ -57,7 +57,8 @@ impl FakeBackend {
             slots: vec![
                 Slot {
                     version: "0.7.1".into(),
-                    entry_id: "pyxis_0.7.1+0-3.efi".into(),
+                    entry_id: "pyxis_0.7.1.efi".into(),
+                    file: "pyxis_0.7.1+0-3.efi".into(),
                     tries_left: Some(0),
                     bad: true,
                     is_default: false,
@@ -65,6 +66,7 @@ impl FakeBackend {
                 Slot {
                     version: "0.7.0".into(),
                     entry_id: "pyxis_0.7.0.efi".into(),
+                    file: "pyxis_0.7.0.efi".into(),
                     tries_left: None,
                     bad: false,
                     is_default: true,

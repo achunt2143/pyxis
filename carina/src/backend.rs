@@ -63,9 +63,14 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub version: String,
-    /// The boot entry id `bootctl set-oneshot` takes: the UKI's file name,
-    /// boot counter included (`pyxis_<ver>+2-1.efi`).
+    /// The boot entry id `bootctl set-oneshot` takes: the UKI's file name
+    /// *without* its boot counter (`pyxis_<ver>.efi`), as systemd-boot names
+    /// the entry. With the counter it names no entry and the one-shot is
+    /// ignored (seen on a device: the default slot booted instead).
     pub entry_id: String,
+    /// The UKI's file name on the ESP, boot counter included
+    /// (`pyxis_<ver>+2-1.efi`).
+    pub file: String,
     /// Boot tries left; `None` once the entry was blessed (no counter).
     pub tries_left: Option<u32>,
     /// systemd-boot skips an entry with no tries left: the health check
@@ -267,7 +272,8 @@ mod tests {
     fn a_slot_says_what_is_wrong_with_it() {
         let s = Slot {
             version: "0.7.0".into(),
-            entry_id: "pyxis_0.7.0+0-3.efi".into(),
+            entry_id: "pyxis_0.7.0.efi".into(),
+            file: "pyxis_0.7.0+0-3.efi".into(),
             tries_left: Some(0),
             bad: true,
             is_default: false,

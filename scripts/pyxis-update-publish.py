@@ -3,7 +3,7 @@
 
 Layout, per channel (dev, beta, stable):
 
-    <base>/<channel>/pyxis_<ver>.root.raw.zst   root partition image
+    <base>/<channel>/pyxis_<ver>.root.raw.xz    root partition image
     <base>/<channel>/pyxis_<ver>.efi            the UKI
     <base>/<channel>/pyxis_<ver>.json           {"version", "date", "notes"}
     <base>/<channel>/SHA256SUMS                 sha256sum format, every file above
@@ -16,8 +16,10 @@ whole channel, then signs it):
         --root-image out/root.raw --uki out/pyxis.efi --notes "first dev build" \\
         --gpg-homedir target/keys/update --key <fingerprint from keygen>
 
-A root image already ending in .zst is copied, not compressed again. Compression
-uses the zstd binary, or Python's compression.zstd where that is present (3.14+).
+A root image already ending in .xz is copied, not compressed again. Compression
+uses the xz binary (multithreaded), or Python's lzma where it is missing. xz, not
+zstd: trixie's systemd-pull, which sysupdate downloads through, decompresses xz
+but writes a zstd stream into the slot as it is.
 
 Check a channel: the signature against a pubring, and every hash. Exit 0 if it
 is good, 1 with the problems listed otherwise:
@@ -72,14 +74,12 @@ def copy_to(src, dst):
 
 
 def compress_to(src, dst):
-    if shutil.which("zstd"):
-        subprocess.run(["zstd", "-q", "-f", "-o", str(dst), str(src)], check=True)
+    if shutil.which("xz"):
+        with dst.open("wb") as out:
+            subprocess.run(["xz", "-T0", "-6", "-c", str(src)], stdout=out, check=True)
         return
-    try:
-        from compression import zstd  # Python 3.14+
-    except ImportError:
-        sys.exit("need the zstd binary, or Python 3.14's compression.zstd, to compress")
-    with src.open("rb") as f, zstd.open(dst, "wb") as out:
+    import lzma
+    with src.open("rb") as f, lzma.open(dst, "wb", preset=6) as out:
         shutil.copyfileobj(f, out)
 
 
@@ -110,8 +110,8 @@ def publish(base, args):
     stem = f"pyxis_{args.version}"
     root_image = Path(args.root_image)
 
-    root_dst = chan / f"{stem}.root.raw.zst"
-    if root_image.suffix == ".zst":
+    root_dst = chan / f"{stem}.root.raw.xz"
+    if root_image.suffix == ".xz":
         copy_to(root_image, root_dst)
     else:
         compress_to(root_image, root_dst)
@@ -182,7 +182,7 @@ def main(argv=None):
     ap.add_argument("--base", required=True, help="update root; channels live under it")
     ap.add_argument("--channel", choices=CHANNELS)
     ap.add_argument("--version", help="publish this version")
-    ap.add_argument("--root-image", help="root partition image (.raw, or .raw.zst)")
+    ap.add_argument("--root-image", help="root partition image (.raw, or .raw.xz)")
     ap.add_argument("--uki", help="the unified kernel image (.efi)")
     ap.add_argument("--notes", help="release notes for pyxis_<ver>.json")
     ap.add_argument("--gpg-homedir", help="GNUPGHOME holding the signing key")

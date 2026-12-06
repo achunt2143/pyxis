@@ -84,8 +84,9 @@ pub fn slots_from_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<Slo
         .filter_map(|n| {
             let u = parse_uki_name(n)?;
             Some(Slot {
+                entry_id: format!("pyxis_{}.efi", u.version),
                 version: u.version,
-                entry_id: n.to_string(),
+                file: n.to_string(),
                 tries_left: u.tries_left,
                 bad: u.tries_left == Some(0),
                 is_default: false,
@@ -180,6 +181,9 @@ mod tests {
     #[test]
     fn the_default_is_the_newest_slot_that_still_has_tries() {
         let slots = slots_from_names(["pyxis_0.7.0.efi", "pyxis_0.7.1+0-3.efi", "pyxis-recovery.efi"]);
+        // The id systemd-boot gives the entry has no counter; the file keeps it.
+        let bad = slots.iter().find(|s| s.version == "0.7.1").unwrap();
+        assert_eq!((bad.entry_id.as_str(), bad.file.as_str()), ("pyxis_0.7.1.efi", "pyxis_0.7.1+0-3.efi"));
         assert_eq!(slots.len(), 2);
         assert_eq!(slots[0].version, "0.7.1");
         assert!(slots[0].bad && !slots[0].is_default);

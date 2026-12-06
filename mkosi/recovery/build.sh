@@ -23,7 +23,7 @@ fi
 # image's) saves downloading a second 1.6 GB one.
 tools=()
 if [ -n "${PYXIS_TOOLS_TREE:-}" ]; then
-    tools=(--tools-tree="$PYXIS_TOOLS_TREE")
+    tools=(--tools-tree="$(realpath "$PYXIS_TOOLS_TREE")")  # before the cd below
 fi
 
 cd "$here"

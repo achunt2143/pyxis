@@ -4,7 +4,7 @@ Run from the repo root:
 
     python3 -m unittest discover -s scripts/tests -v
 
-Needs gpg, gpgv, zstd and bash; the tests are skipped without them. Everything
+Needs gpg, gpgv, xz and bash; the tests are skipped without them. Everything
 lives in a temp directory under target/ (gitignored). The gpg homedir sits near
 the top of that directory on purpose: gpg-agent's socket path has a 108-byte limit.
 """
@@ -22,7 +22,7 @@ KEYGEN = REPO / "scripts" / "pyxis-update-keygen.sh"
 PUBLISH = REPO / "scripts" / "pyxis-update-publish.py"
 TMP_ROOT = REPO / "target"
 
-NEEDED = ("gpg", "gpgv", "zstd", "bash")
+NEEDED = ("gpg", "gpgv", "xz", "bash")
 
 
 def run(*argv, check=True, text=True):
@@ -61,7 +61,7 @@ class UpdatePublishTest(unittest.TestCase):
         cls.key = keygen.stdout.strip()
 
         # Two versions of dummy payloads. Version 2's root image is already
-        # zstd-compressed, so the publisher copies it rather than compressing it.
+        # xz-compressed, so the publisher copies it rather than compressing it.
         cls.raw = {}
         cls.uki = {}
         for ver in ("1", "2"):
@@ -69,11 +69,12 @@ class UpdatePublishTest(unittest.TestCase):
             cls.raw[ver].write_bytes(os.urandom(64 * 1024) + ver.encode())
             cls.uki[ver] = cls.work / f"pyxis-{ver}.efi"
             cls.uki[ver].write_bytes(b"MZ-fake-uki-" + ver.encode())
-        cls.zst2 = cls.work / "root-2.raw.zst"
-        run("zstd", "-q", "-f", "-o", str(cls.zst2), str(cls.raw["2"]))
+        cls.xz2 = cls.work / "root-2.raw.xz"
+        run("xz", "-q", "-f", "-k", str(cls.raw["2"]))
+        (cls.work / "root-2.raw.xz").replace(cls.xz2)
 
         publish(cls.base, cls.key, "1", cls.raw["1"], cls.uki["1"], cls.gnupg)
-        publish(cls.base, cls.key, "2", cls.zst2, cls.uki["2"], cls.gnupg)
+        publish(cls.base, cls.key, "2", cls.xz2, cls.uki["2"], cls.gnupg)
 
     def test_keygen_exports_public_ring_and_is_idempotent(self):
         self.assertTrue(self.pubring.is_file())
@@ -91,16 +92,16 @@ class UpdatePublishTest(unittest.TestCase):
         self.assertIn(self.key, ring)
 
     def test_channel_layout(self):
-        for name in ("pyxis_1.root.raw.zst", "pyxis_1.efi", "pyxis_1.json",
-                     "pyxis_2.root.raw.zst", "pyxis_2.efi", "pyxis_2.json",
+        for name in ("pyxis_1.root.raw.xz", "pyxis_1.efi", "pyxis_1.json",
+                     "pyxis_2.root.raw.xz", "pyxis_2.efi", "pyxis_2.json",
                      "SHA256SUMS", "SHA256SUMS.gpg"):
             self.assertTrue((self.chan / name).is_file(), name)
         self.assertIn('"version": "2"', (self.chan / "pyxis_2.json").read_text())
 
-        # Both root images decompress to what went in (the .zst one was copied as-is).
+        # Both root images decompress to what went in (the .xz one was copied as-is).
         for ver in ("1", "2"):
-            out = subprocess.run(["zstd", "-q", "-d", "-c",
-                                  str(self.chan / f"pyxis_{ver}.root.raw.zst")],
+            out = subprocess.run(["xz", "-q", "-d", "-c",
+                                  str(self.chan / f"pyxis_{ver}.root.raw.xz")],
                                  capture_output=True, check=True).stdout
             self.assertEqual(out, self.raw[ver].read_bytes())
 

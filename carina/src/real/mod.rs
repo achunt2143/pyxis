@@ -304,7 +304,7 @@ impl RealBackend {
     fn verify_install(&mut self, found: &media::Found, warnings: &mut Vec<String>) -> Result<()> {
         let sums = fs::read_to_string(&found.sums)
             .map_err(|e| Error::failed(format!("Could not read SHA256SUMS: {e}")))?;
-        let root_name = format!("pyxis_{}.root.raw.zst", found.version);
+        let root_name = format!("pyxis_{}.root.raw.xz", found.version);
         let efi_name = format!("pyxis_{}.efi", found.version);
         let listed = media::sums_for(&sums, &[&root_name, &efi_name])
             .ok_or_else(|| Error::refused("The install files are not listed in the drive's checksum list."))?;
@@ -373,12 +373,12 @@ impl RealBackend {
         // The slot's old UKI goes first: a slot being overwritten must not boot.
         if let Some(v) = target.version() {
             for slot in slots.iter().filter(|sl| sl.version == v) {
-                let _ = fs::remove_file(uki_dir.join(&slot.entry_id));
+                let _ = fs::remove_file(uki_dir.join(&slot.file));
             }
         }
 
         report(Progress::new("Writing Pyxis (this takes a few minutes)", Some(0.15)));
-        let script = r#"set -o pipefail; zstd -dc -- "$1" | dd of="$2" bs=4M conv=fsync status=none"#;
+        let script = r#"set -o pipefail; xz -dc -- "$1" | dd of="$2" bs=4M conv=fsync status=none"#;
         let out = self.cmd("bash", &["-c", script, "bash", s(&found.root_image), &target.path])?;
         if !out.ok() {
             return Err(Error::failed(format!("Writing the image failed: {}", out.last_line())));
@@ -398,7 +398,9 @@ impl RealBackend {
         let _ = self.cmd("sync", &[]);
         // Next restart goes to the new copy even if an older one sorts first.
         let esp = self.cfg.esp_mount.clone();
-        let _ = self.cmd("bootctl", &[&format!("--esp-path={}", esp.display()), "set-oneshot", &entry]);
+        // The entry's id has no boot counter (systemd-boot strips it).
+        let id = format!("pyxis_{}.efi", found.version);
+        let _ = self.cmd("bootctl", &[&format!("--esp-path={}", esp.display()), "set-oneshot", &id]);
 
         Ok(vec![
             format!("Pyxis {} was written to the copy that did not start.", found.version),

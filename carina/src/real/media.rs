@@ -2,7 +2,7 @@
 //! Pyxis install files on one.
 //!
 //! An install drive carries a channel directory as the update server serves
-//! it (plan §4.1): `SHA256SUMS`, `SHA256SUMS.gpg`, `pyxis_<ver>.root.raw.zst`
+//! it (plan §4.1): `SHA256SUMS`, `SHA256SUMS.gpg`, `pyxis_<ver>.root.raw.xz`
 //! and `pyxis_<ver>.efi`, at the root of the drive or under `pyxis/`.
 
 use std::{
@@ -108,7 +108,7 @@ pub fn find_install_files(mount: &Path) -> Option<Found> {
             let name = entry.file_name().to_string_lossy().into_owned();
             let Some(version) = name
                 .strip_prefix("pyxis_")
-                .and_then(|n| n.strip_suffix(".root.raw.zst"))
+                .and_then(|n| n.strip_suffix(".root.raw.xz"))
             else {
                 continue;
             };
@@ -202,11 +202,11 @@ mod tests {
     fn the_newest_complete_version_is_found_under_the_drives_root_or_pyxis() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
-        put(&r.join("pyxis/pyxis_0.7.0.root.raw.zst"), 10);
+        put(&r.join("pyxis/pyxis_0.7.0.root.raw.xz"), 10);
         put(&r.join("pyxis/pyxis_0.7.0.efi"), 1);
-        put(&r.join("pyxis/pyxis_0.7.1.root.raw.zst"), 20);
+        put(&r.join("pyxis/pyxis_0.7.1.root.raw.xz"), 20);
         put(&r.join("pyxis/pyxis_0.7.1.efi"), 1);
-        put(&r.join("pyxis/pyxis_0.7.2.root.raw.zst"), 30); // no UKI: incomplete
+        put(&r.join("pyxis/pyxis_0.7.2.root.raw.xz"), 30); // no UKI: incomplete
         put(&r.join("pyxis/SHA256SUMS"), 1);
         put(&r.join("pyxis/SHA256SUMS.gpg"), 1);
         let f = find_install_files(r).unwrap();
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn files_without_a_sums_list_are_not_an_install_drive() {
         let d = tempfile::tempdir().unwrap();
-        put(&d.path().join("pyxis_0.7.1.root.raw.zst"), 1);
+        put(&d.path().join("pyxis_0.7.1.root.raw.xz"), 1);
         put(&d.path().join("pyxis_0.7.1.efi"), 1);
         assert_eq!(find_install_files(d.path()), None);
         assert_eq!(find_install_files(&d.path().join("absent")), None);
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn unsigned_media_is_found_but_says_so() {
         let d = tempfile::tempdir().unwrap();
-        put(&d.path().join("pyxis_0.7.1.root.raw.zst"), 1);
+        put(&d.path().join("pyxis_0.7.1.root.raw.xz"), 1);
         put(&d.path().join("pyxis_0.7.1.efi"), 1);
         put(&d.path().join("SHA256SUMS"), 1);
         assert_eq!(find_install_files(d.path()).unwrap().sums_sig, None);
@@ -236,11 +236,11 @@ mod tests {
 
     #[test]
     fn the_sums_we_check_name_exactly_the_files_we_install() {
-        let sums = "aaa  pyxis_0.7.1.root.raw.zst\nbbb *pyxis_0.7.1.efi\nccc  pyxis_0.7.1.json\n";
-        let got = sums_for(sums, &["pyxis_0.7.1.root.raw.zst", "pyxis_0.7.1.efi"]).unwrap();
-        assert_eq!(got, "aaa  pyxis_0.7.1.root.raw.zst\nbbb *pyxis_0.7.1.efi\n");
+        let sums = "aaa  pyxis_0.7.1.root.raw.xz\nbbb *pyxis_0.7.1.efi\nccc  pyxis_0.7.1.json\n";
+        let got = sums_for(sums, &["pyxis_0.7.1.root.raw.xz", "pyxis_0.7.1.efi"]).unwrap();
+        assert_eq!(got, "aaa  pyxis_0.7.1.root.raw.xz\nbbb *pyxis_0.7.1.efi\n");
         // A file the list doesn't name can't be verified: refuse.
-        assert_eq!(sums_for(sums, &["pyxis_0.7.1.root.raw.zst", "pyxis_0.7.9.efi"]), None);
+        assert_eq!(sums_for(sums, &["pyxis_0.7.1.root.raw.xz", "pyxis_0.7.9.efi"]), None);
         // A longer name that merely ends the same is not a match.
         assert_eq!(sums_for("aaa  evil_pyxis_0.7.1.efi\n", &["pyxis_0.7.1.efi"]), None);
     }

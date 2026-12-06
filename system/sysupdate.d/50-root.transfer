@@ -12,7 +12,7 @@ Verify=yes
 [Source]
 Type=url-file
 Path=https://updates.pyxis.invalid/stable
-MatchPattern=pyxis_@v.root.raw.zst
+MatchPattern=pyxis_@v.root.raw.xz
 
 [Target]
 Type=partition

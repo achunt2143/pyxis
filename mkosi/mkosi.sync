@@ -29,10 +29,12 @@ mkdir -p "$out/usr/bin" "$out/$apps_dir" "$out/etc"
 log() { echo "[mkosi.sync] $*"; }
 
 # --- identity: os-release, motd, the old share path ------------------------
-# The version is ./VERSION (also mkosi.version, a link to it); the build id is
-# the date and the commit. Laid over the static system/etc/os-release, since
-# staging goes in last.
-version="$(tr -d '[:space:]' < "$root/VERSION")"
+# The version is the image's: mkosi's IMAGE_VERSION (mkosi.version, a link to
+# ./VERSION, unless --image-version says otherwise), so os-release, the UKI's
+# root=PARTLABEL=pyxis_<ver> and the partition label always agree; the health
+# check files its record under VERSION_ID. The build id is the date and the
+# commit. Laid over the static system/etc/os-release, since staging goes in last.
+version="${IMAGE_VERSION:-$(tr -d '[:space:]' < "$root/VERSION")}"
 channel="${PYXIS_CHANNEL:-dev}"
 build_id="${PYXIS_BUILD_ID:-$(date -u +%Y%m%d)-$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo nogit)}"
 cat > "$out/etc/os-release" <<EOF
@@ -117,13 +119,18 @@ if [ -x "$vela_dist/vela" ]; then
     # -L: dist/bin holds symlinks out of the objdir that would dangle (see
     # create-rootfs.sh stage_gecko for the "Couldn't load XPCOM" story).
     copy_tree L "$vela_dist" "$out/usr/lib/pyxis-gecko"
-    if command -v strip >/dev/null 2>&1 && command -v file >/dev/null 2>&1; then
-        log "stripping vela's ELF files"
-        find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
-            while IFS= read -r -d '' f; do
-                file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
-            done
+    # Unstripped, libxul alone is 2.3 GiB and the root slot is 3 GiB: never
+    # skip this quietly. (A tools tree built before binutils and file joined
+    # ToolsTreePackages has neither; move target/mkosi/tools aside to rebuild it.)
+    if ! command -v strip >/dev/null 2>&1 || ! command -v file >/dev/null 2>&1; then
+        log "ERROR: no strip or file in the tools tree, so vela can't be stripped"
+        exit 1
     fi
+    log "stripping vela's ELF files"
+    find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
+        while IFS= read -r -d '' f; do
+            file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
+        done
 else
     log "no vela build at $vela_dist: image will have no shell (gecko/BUILD_RUNBOOK.md)"
 fi

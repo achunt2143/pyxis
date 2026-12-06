@@ -1,0 +1,34 @@
+# alpha7-update run 1: the first boot of A, then fetch B. See README.md.
+#!must A=
+. /var/tmp/a7/versions.env; echo "A=$A B=$B C=$C"
+#!must BOOTED-A
+grep -qw "root=PARTLABEL=pyxis_$A" /proc/cmdline && echo BOOTED-A || cat /proc/cmdline
+#!must ROOT-RO
+findmnt -no OPTIONS / | tr , '\n' | grep -qx ro && echo ROOT-RO
+#!must VAR-ON-DATA
+[ "$(lsblk -no PARTLABEL "$(findmnt -no SOURCE /var)")" = pyxis-data ] && echo VAR-ON-DATA || findmnt /var
+#!must ETC-OVERLAY
+findmnt -no FSTYPE /etc | grep -qx overlay && echo ETC-OVERLAY
+# The health check gates boot-complete.target on this counted first boot.
+#!must HEALTH-success
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check)
+#!must BLESSED-A
+sleep 5; ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$A.efi" && echo BLESSED-A
+#!must RECOVERY-ENTRY
+ls "$(bootctl -p)/EFI/Linux" | grep -qx pyxis-recovery.efi && echo RECOVERY-ENTRY
+#!must ONE-EMPTY-SLOT
+lsblk -rno PARTLABEL | sort | tr '\n' ' '; echo; lsblk -rno PARTLABEL | grep -qx _empty && echo ONE-EMPTY-SLOT
+# Kept across the update: /etc's upper layer lives on the data partition.
+#!must MARKER-WRITTEN
+echo "written on $A" > /etc/pyxis/a7-marker && echo MARKER-WRITTEN
+printf 'base=%s\nchannel=dev\n' "$UPDATE_URL" > /etc/pyxis/update.conf; cat /etc/pyxis/update.conf
+#!must CHECK-SEES-B
+echo-cli call org.pyxis.update -i org.pyxis.update check | tee /dev/stderr | grep -q "\"$B\"" && echo CHECK-SEES-B
+echo-cli call org.pyxis.update -i org.pyxis.update download
+#!must STATE-ready
+for i in $(seq 450); do s=$(echo-cli call org.pyxis.update -i org.pyxis.update getState | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' | head -1); case "$s" in ready|error) break;; esac; sleep 2; done; echo STATE-$s; [ "$s" = ready ] || echo-cli call org.pyxis.update -i org.pyxis.update getState
+#!must UKI-B-WITH-TRIES
+ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -Eqx "pyxis_$B\+3(-0)?\.efi" && echo UKI-B-WITH-TRIES
+#!must SLOT-B-WRITTEN
+lsblk -rno PARTLABEL | grep -qx "pyxis_$B" && echo SLOT-B-WRITTEN
+sync

@@ -1,0 +1,31 @@
+# alpha7-update run 2: B, booted as the newest entry. Fetch C and make it fail.
+#!must A=
+. /var/tmp/a7/versions.env; echo "A=$A B=$B C=$C"
+#!must BOOTED-B
+grep -qw "root=PARTLABEL=pyxis_$B" /proc/cmdline && echo BOOTED-B || cat /proc/cmdline
+#!must HEALTH-success
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check)
+#!must BLESSED-B
+sleep 5; ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$B.efi" && echo BLESSED-B
+#!must A-KEPT
+ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$A.efi" && lsblk -rno PARTLABEL | grep -qx "pyxis_$A" && echo A-KEPT
+#!must MARKER-KEPT
+grep -q "written on $A" /etc/pyxis/a7-marker && echo MARKER-KEPT
+#!must CURRENT-B
+echo-cli call org.pyxis.update -i org.pyxis.update getState | tee /dev/stderr | tr -d ' \n' | grep -q "\"current\":{[^}]*\"version\":\"$B\"" && echo CURRENT-B
+echo-cli call org.pyxis.update -i org.pyxis.update getHistory
+printf 'base=%s\nchannel=dev\n' "$UPDATE_URL" > /etc/pyxis/update.conf
+#!must CHECK-SEES-C
+echo-cli call org.pyxis.update -i org.pyxis.update check | grep -q "\"$C\"" && echo CHECK-SEES-C
+echo-cli call org.pyxis.update -i org.pyxis.update download
+#!must STATE-ready
+for i in $(seq 450); do s=$(echo-cli call org.pyxis.update -i org.pyxis.update getState | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' | head -1); case "$s" in ready|error) break;; esac; sleep 2; done; echo STATE-$s
+# C replaced A, the older slot; B (running) was protected.
+#!must C-REPLACED-A
+lsblk -rno PARTLABEL | sort | tr '\n' ' '; echo; lsblk -rno PARTLABEL | grep -qx "pyxis_$C" && ! lsblk -rno PARTLABEL | grep -qx "pyxis_$A" && echo C-REPLACED-A
+#!must UKI-C-WITH-TRIES
+ls "$(bootctl -p)/EFI/Linux" | grep -Eqx "pyxis_$C\+3(-0)?\.efi" && echo UKI-C-WITH-TRIES
+# Dev-image hook: every counted boot fails its health check (and reboots).
+#!must FORCED
+test -e /etc/pyxis/dev-image && touch /etc/pyxis/health-fail && echo FORCED
+sync

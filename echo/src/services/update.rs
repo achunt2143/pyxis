@@ -134,29 +134,50 @@ impl CommandSysupdate {
     }
 }
 
-/// `check-new` prints the version (a JSON string with `--json`, a bare line
-/// without, possibly an object); exit status 2 and empty output mean none.
+/// `check-new` prints the version: with `--json`, systemd 257 prints
+/// `{"available":"<ver>"}` (`null` for none), others a JSON string or
+/// `{"version":...}`; without, a bare line. Exit status 2 and empty output mean
+/// none. JSON that names no version is none, never taken as the version itself.
 pub fn parse_check_new(stdout: &str) -> Option<String> {
     let text = stdout.trim();
     if text.is_empty() {
         return None;
     }
-    let from_json = serde_json::from_str::<Value>(text).ok().and_then(|v| match v {
-        Value::String(s) => Some(s),
-        Value::Object(o) => o.get("version").and_then(|v| v.as_str()).map(str::to_string),
-        _ => None,
-    });
-    let version = from_json.unwrap_or_else(|| text.lines().next().unwrap_or("").trim().to_string());
+    let version = match serde_json::from_str::<Value>(text) {
+        Ok(Value::String(s)) => s,
+        Ok(Value::Object(o)) => o.get("available").or_else(|| o.get("version")).and_then(|v| v.as_str())?.to_string(),
+        Ok(_) => return None,
+        Err(_) => text.lines().next().unwrap_or("").trim().to_string(),
+    };
     let version = version.trim();
     (!version.is_empty() && !version.contains(char::is_whitespace)).then(|| version.to_string())
 }
 
-pub fn parse_list(stdout: &str) -> Result<Vec<VersionRow>> {
+/// What `list` printed: systemd 257 prints `{"current", "all": [versions]}` and
+/// gives each version's flags only to `list <version>`; an array of rows is
+/// taken as it is.
+#[derive(Debug, PartialEq)]
+pub enum Listing {
+    Rows(Vec<VersionRow>),
+    Versions(Vec<String>),
+}
+
+pub fn parse_list(stdout: &str) -> Result<Listing> {
     let text = stdout.trim();
     if text.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Listing::Rows(Vec::new()));
     }
-    serde_json::from_str(text).context("sysupdate list did not print a JSON array of versions")
+    let value: Value = serde_json::from_str(text).context("sysupdate list did not print JSON")?;
+    if value.is_array() {
+        return Ok(Listing::Rows(serde_json::from_value(value).context("sysupdate list printed odd rows")?));
+    }
+    let all = value.get("all").and_then(Value::as_array).context("sysupdate list printed neither rows nor \"all\"")?;
+    Ok(Listing::Versions(all.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()))
+}
+
+/// `list <version>`: one row, with the version's flags.
+pub fn parse_list_version(stdout: &str) -> Result<VersionRow> {
+    serde_json::from_str(stdout.trim()).context("sysupdate list <version> did not print a version")
 }
 
 /// A `NN%` in one line of sysupdate's stderr, as 0..1.
@@ -191,11 +212,17 @@ impl Sysupdate for CommandSysupdate {
     }
 
     fn list(&self) -> Result<Vec<VersionRow>> {
-        let out = self.command(&["list"]).output().with_context(|| format!("running {}", self.bin))?;
-        if !out.status.success() {
-            return Err(status_error("systemd-sysupdate list", &out));
+        let run = |args: &[&str]| -> Result<String> {
+            let out = self.command(args).output().with_context(|| format!("running {}", self.bin))?;
+            if !out.status.success() {
+                return Err(status_error("systemd-sysupdate list", &out));
+            }
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        };
+        match parse_list(&run(&["list"])?)? {
+            Listing::Rows(rows) => Ok(rows),
+            Listing::Versions(versions) => versions.iter().map(|v| parse_list_version(&run(&["list", v])?)).collect(),
         }
-        parse_list(&String::from_utf8_lossy(&out.stdout))
     }
 
     fn update(&self, version: &str, progress: &mut dyn FnMut(Phase, f64)) -> Result<()> {
@@ -241,7 +268,7 @@ impl Sysupdate for CommandSysupdate {
             .and_then(|v| v.get("notes").and_then(|n| n.as_str()).map(str::to_string))
             .map(|n| n.chars().take(4000).collect::<String>())
             .filter(|n| !n.trim().is_empty());
-        let size_bytes = content_length(&url("root.raw.zst"));
+        let size_bytes = content_length(&url("root.raw.xz"));
         Meta { notes, size_bytes }
     }
 
@@ -1331,17 +1358,32 @@ mod tests {
         assert_eq!(parse_check_new("\"0.7.0\"\n").as_deref(), Some("0.7.0"));
         assert_eq!(parse_check_new("0.7.0-alpha1\n").as_deref(), Some("0.7.0-alpha1"));
         assert_eq!(parse_check_new("{\"version\":\"0.8.0\"}").as_deref(), Some("0.8.0"));
+        // systemd 257 (trixie), as printed on a device.
+        assert_eq!(parse_check_new("{\"available\":\"0.6.0-alpha6.1\"}\n").as_deref(), Some("0.6.0-alpha6.1"));
+        assert_eq!(parse_check_new("{\"available\":null}"), None);
+        assert_eq!(parse_check_new("{}"), None);
         assert_eq!(parse_check_new("  \n"), None);
         assert_eq!(parse_check_new("No update available at all"), None);
-        let rows = parse_list(
+        let Listing::Rows(rows) = parse_list(
             r#"[{"version":"0.7.0","newest":true,"available":true,"installed":false,"obsolete":false,"protected":false},
                 {"version":"0.6.0-alpha6","newest":false,"available":true,"installed":true}]"#,
         )
-        .unwrap();
+        .unwrap() else {
+            panic!("rows")
+        };
         assert_eq!(rows.len(), 2);
         assert!(rows[0].newest && !rows[0].installed);
         assert!(rows[1].installed);
         assert!(parse_list("not json").is_err());
+        assert_eq!(
+            parse_list(r#"{"current":"0.6.0-alpha6","all":["0.6.0-alpha6.1","0.6.0-alpha6"],"appstreamUrls":[]}"#).unwrap(),
+            Listing::Versions(vec!["0.6.0-alpha6.1".into(), "0.6.0-alpha6".into()])
+        );
+        let row = parse_list_version(
+            r#"{"version":"0.6.0-alpha6","newest":true,"available":false,"installed":true,"obsolete":false,"protected":true,"incomplete":false,"changelogUrls":[],"contents":[]}"#,
+        )
+        .unwrap();
+        assert!(row.installed && row.protected && !row.available);
         assert_eq!(percent_in("Downloading... 42% done"), Some(0.42));
         assert_eq!(percent_in("no number"), None);
         assert!(nmcli_says_metered("GENERAL.METERED:no\nGENERAL.METERED:guess-yes\n"));
