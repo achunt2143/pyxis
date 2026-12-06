@@ -116,8 +116,9 @@ gave up after 5 in 2 minutes).
 each marked `session-user`: `sysusers.d`, `tmpfiles.d` (several lines),
 `session.env` (`XDG_RUNTIME_DIR`), `pyxis-echo/evo/shell.service`
 (`user-runtime-dir@1000`, `user@1000`, `/run/user/1000`, `User=`,
-`PYXIS_SHELL_OWNER`), the drop-in's file name `user-runtime-dir@1000.service.d`,
-and `etc/sudoers.d/pyxis`. Alpha 7 (plan section 3) lets
+`PYXIS_SHELL_OWNER`), the drop-in's file name `user-runtime-dir@1000.service.d`.
+`etc/sudoers.d/pyxis` grants the `sudo` group, which geckouser joins in
+`sysusers.d`. Alpha 7 (plan section 3) lets
 `/var/lib/pyxis/session-user` (one line, a user name, written by the installer
 and first-boot setup) name another account: `libexec/session-user` resolves it
 (same rules as `echo/src/session_user.rs`, which a test checks against it), and
@@ -127,8 +128,8 @@ marked unit lines, a `/run/tmpfiles.d` snippet and an env file that overrides
 are as verified in Alpha 6. Not verified on a device: the non-default path
 (host-tested only), and the generator needs `/var/lib/pyxis/session-user`
 readable when generators run (else the writer must `systemctl daemon-reload`).
-The installer still has to give that user sudo (`sudoers.d/pyxis` names
-geckouser) and the `video render audio input` groups the shell needs.
+The installer still has to put that user in `sudo` (which `sudoers.d/pyxis`
+grants) and the `video render audio input` groups the shell needs.
 `grep -rn 'session-user\|1000' system/` lists the places.
 
 ## Constants a test reads (do not drift)

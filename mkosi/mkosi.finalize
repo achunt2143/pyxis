@@ -4,3 +4,22 @@
 set -euo pipefail
 
 ln -sf ../run/systemd/resolve/stub-resolv.conf "${BUILDROOT}/etc/resolv.conf"
+
+# The recovery UKI (lane carina) goes on the ESP as "Pyxis Recovery". Built
+# separately by mkosi/recovery/build.sh into target/mkosi-recovery/. A release
+# image without it has no way back from a broken slot, so a release build
+# fails; a dev build only warns.
+if [ -n "${SRCDIR:-}" ] && [ -d "$SRCDIR/pyxis" ]; then
+    root="$SRCDIR/pyxis"
+else
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fi
+if [ -f "$root/target/mkosi-recovery/pyxis-recovery.efi" ]; then
+    "$root/mkosi/recovery/install-into-esp.sh" "${BUILDROOT}/efi" \
+        "$root/target/mkosi-recovery/pyxis-recovery.efi"
+elif [[ " ${PROFILES:-} " == *" dev "* ]]; then
+    echo "mkosi.finalize: no recovery UKI (mkosi/recovery/build.sh --dev); image has no Pyxis Recovery entry" >&2
+else
+    echo "mkosi.finalize: no recovery UKI at target/mkosi-recovery/pyxis-recovery.efi; run mkosi/recovery/build.sh first" >&2
+    exit 1
+fi

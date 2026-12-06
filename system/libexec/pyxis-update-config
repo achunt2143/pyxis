@@ -32,6 +32,6 @@ esac
 
 for t in 50-root 60-uki; do
     mkdir -p "$OUT/$t.transfer.d"
-    printf '[Source]\nPath=%s/%s\n' "$base" "$channel" > "$OUT/$t.transfer.d/10-pyxis-source.conf"
+    printf '[Source]\nPath=%s/%s\n' "$base" "$channel" > "$OUT/$t.transfer.d/50-pyxis-source.conf"
 done
 echo "pyxis-update-config: $base/$channel"

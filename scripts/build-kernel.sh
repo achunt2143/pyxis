@@ -76,6 +76,22 @@ force_kconfig() {
   ensure_y CONFIG_JBD2
   ensure_y CONFIG_MBCACHE
 
+  # Alpha 7 install, update and recovery: the live ISO's optical drive and
+  # file system, USB sticks, NVMe targets, and LUKS2 for the data partition
+  # (cryptsetup needs the kernel's skcipher API for its keyslots).
+  ensure_y CONFIG_BLK_DEV_SR
+  ensure_y CONFIG_ISO9660_FS
+  ensure_y CONFIG_JOLIET
+  ensure_y CONFIG_USB_STORAGE
+  ensure_y CONFIG_USB_UAS
+  ensure_y CONFIG_BLK_DEV_NVME
+  ensure_y CONFIG_DM_CRYPT
+  ensure_y CONFIG_CRYPTO_XTS
+  ensure_y CONFIG_CRYPTO_AES
+  ensure_y CONFIG_CRYPTO_AES_NI_INTEL
+  ensure_y CONFIG_CRYPTO_USER_API_SKCIPHER
+  ensure_y CONFIG_CRYPTO_USER_API_HASH
+
   # -----------------------------------------------------------------------
   # Display / GPU
   # -----------------------------------------------------------------------

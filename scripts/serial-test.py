@@ -543,7 +543,12 @@ class Guest:
                  "-device", "ich9-intel-hda",
                  "-device", "hda-output,audiodev=snd0"]
 
-        self.qmp_path = self.tmp / "qmp.sock"
+        # A Unix socket path is capped at 108 bytes, which a worktree's
+        # target/.serial-test/run-XXXX/ can exceed, so the socket (and only
+        # it: a few bytes, not the multi-GB scratch) lives in a short dir.
+        self.qmp_dir = Path(tempfile.mkdtemp(prefix="pyxis-qmp-",
+                                             dir=os.environ.get("XDG_RUNTIME_DIR") or None))
+        self.qmp_path = self.qmp_dir / "qmp.sock"
         code, vars_template = find_ovmf()
         if nvram_path:
             # Kept between runs: an installer's EFI boot entry lives here.
@@ -967,6 +972,7 @@ class Guest:
             except (pexpect.TIMEOUT, pexpect.EOF):
                 self.child.terminate(force=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
+        shutil.rmtree(self.qmp_dir, ignore_errors=True)
 
 
 def main() -> int:
