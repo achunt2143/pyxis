@@ -18,8 +18,10 @@ registry the architecture explicitly forbids. Instead:
 
 - Nova's `reload()` now scans **three** roots, later wins on id collision:
   1. `/usr/share/pyxis/apps` — system `manifest.webapp` apps
-  2. `/usr/pyxis/applications` — **opkg/ipk-installed `appinfo.json` apps** (new)
-  3. `/var/lib/pyxis/apps` — Nova-installed `manifest.webapp` apps
+  2. `/var/lib/pyxis/apps` — **opkg/ipk-installed `appinfo.json` apps**
+     (new; `/usr/pyxis/applications` until Alpha 6)
+  3. `/var/lib/pyxis/apps` — Nova-installed `manifest.webapp` apps (the same
+     directory: Nova tells the two apart per app directory, spec §10)
 - `appinfo.json` parsing follows the launcher contract (spec §10): validate
   before indexing (id↔dir match, web `main` relative/no traversal, native
   `main` absolute, §19 permission vocabulary), skip+log invalid manifests.
@@ -33,7 +35,7 @@ registry the architecture explicitly forbids. Instead:
     identically.
 - Derived `manifest.json` files for ipk apps are written to the Nova-owned
   root `/var/lib/pyxis/nova/native/<id>/` (AppHost's third scan root), never
-  into `/usr/pyxis/applications` — that tree is opkg-owned, and a web payload
+  into the apps root — an ipk's directory is opkg-owned, and a web payload
   may carry its own PWA `manifest.json`. Stale entries are garbage-collected
   on every reload.
 - `nova.Uninstall` refuses ipk apps with a pointer to `opkg remove` — Nova
@@ -129,7 +131,7 @@ packages (~230 KB each). Three things this surfaced:
    (`appinfo_accepts_first_party_pim_app`).
 3. **ipk installs deliberately shadow ROM apps.** These apps already ship in
    the image under `/usr/share/pyxis/apps/<id>` (`manifest.webapp` +
-   `webroot/`), so an ipk of the same id under `/usr/pyxis/applications/<id>`
+   `webroot/`), so an ipk of the same id under `/var/lib/pyxis/apps/<id>`
    collides — and wins, by scan order. That makes `opkg install
    notes_0.2.0_all.ipk` a supported way to update a shipped app without
    rebuilding the image. Each root keeps its own payload layout, so the swap
@@ -204,7 +206,8 @@ reserve app management for in-image system apps is an open policy question.
 
 ## Naming: no Palm namespace
 
-The app root is `/usr/pyxis/applications`, not webOS's
+The app root is `/var/lib/pyxis/apps` (Alpha 7; `/usr/pyxis/applications`
+before, which the read-only system image no longer allows), not webOS's
 `/usr/palm/applications`. Pyxis is not a webOS OSE fork; the structure is
 borrowed, the vendor namespace is not. There are no `palm` references left
 in code, schemas, or the packaging spec — only in the webOS *research* docs

@@ -22,8 +22,6 @@ pub const SOUNDS_DIR: &str = "/usr/share/sounds/pyxis";
 /// Tried in this order when a name has files in several formats.
 const EXTENSIONS: &[&str] = &["wav", "ogg", "oga", "flac", "mp3"];
 
-/// The session user's runtime dir, where PipeWire's socket is.
-const RUNTIME_DIR: &str = "/run/user/1000";
 
 pub struct SoundService {
     dir: PathBuf,
@@ -111,14 +109,21 @@ impl SoundService {
 pub(crate) fn as_session_user(program: &str) -> tokio::process::Command {
     // SAFETY: geteuid(2) takes no arguments and cannot fail.
     let root = unsafe { libc::geteuid() } == 0;
+    // The session's runtime dir is where PipeWire's socket is.
+    let shell = crate::session_user::session_user();
     let mut cmd = if root {
         let mut cmd = tokio::process::Command::new("setpriv");
-        cmd.args(["--reuid=1000", "--regid=1000", "--clear-groups", program]);
+        cmd.args([
+            format!("--reuid={}", shell.uid),
+            format!("--regid={}", shell.gid),
+            "--clear-groups".to_string(),
+            program.to_string(),
+        ]);
         cmd
     } else {
         tokio::process::Command::new(program)
     };
-    cmd.env("XDG_RUNTIME_DIR", RUNTIME_DIR).stdin(Stdio::null());
+    cmd.env("XDG_RUNTIME_DIR", shell.runtime_dir()).stdin(Stdio::null());
     cmd
 }
 

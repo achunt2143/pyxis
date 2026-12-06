@@ -359,6 +359,58 @@ impl InstallerService {
         )
     }
 
+    /// opkg's `dest` is the apps root (`/var/lib/pyxis/apps`), so every
+    /// payload path lands under it: a package may only carry `<package>/...`.
+    /// Anything else would write into another app's directory or into opkg's
+    /// own state (`var/lib/opkg`, the status file), so it is refused before
+    /// opkg runs. Package name = app id (spec §23).
+    fn check_payload_layout(ipk: &Path, package: &str) -> Result<()> {
+        let staging = std::env::temp_dir().join(format!(
+            "pyxis-layout-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&staging)?;
+        let result = (|| {
+            let outer = std::process::Command::new("tar")
+                .arg("-xzf")
+                .arg(ipk)
+                .arg("-C")
+                .arg(&staging)
+                .status()
+                .with_context(|| format!("invoke tar on {}", ipk.display()))?;
+            if !outer.success() {
+                return Err(anyhow!("tar exited with {} reading {}", outer, ipk.display()));
+            }
+            let Some(data_tar) = ["data.tar.gz", "./data.tar.gz"]
+                .iter()
+                .map(|n| staging.join(n))
+                .find(|p| p.is_file())
+            else {
+                return Ok(());
+            };
+            let listing = std::process::Command::new("tar")
+                .arg("-tzf")
+                .arg(&data_tar)
+                .output()
+                .context("list data.tar.gz")?;
+            if !listing.status.success() {
+                return Err(anyhow!("cannot list the payload of {}", ipk.display()));
+            }
+            let text = String::from_utf8_lossy(&listing.stdout);
+            let names: Vec<&str> = text.lines().collect();
+            match layout_violation(&names, package) {
+                None => Ok(()),
+                Some(bad) => Err(anyhow!(
+                    "package '{package}' carries `{bad}`; payload paths must be under `{package}/` \
+                     (they install relative to /var/lib/pyxis/apps)"
+                )),
+            }
+        })();
+        let _ = fs::remove_dir_all(&staging);
+        result
+    }
+
     // ---------- Install / remove ----------
 
     /// `installer.Install(packagePath, force?)` — run `opkg install`, then
@@ -392,6 +444,10 @@ impl InstallerService {
         let mut info = Self::inspect_path(&path)?;
         info.path = original.to_string_lossy().to_string();
         let package = info.package.clone();
+        if let Err(e) = Self::check_payload_layout(&path, &package) {
+            self.fail(&package, &e.to_string());
+            return Err(e);
+        }
 
         self.emit(
             "InstallStarted",
@@ -629,6 +685,22 @@ impl InstallerService {
     }
 }
 
+/// The first payload path that is not under `<package>/`, if any. `names` are
+/// tar member names as listed (`./org.example.app/appinfo.json`,
+/// `org.example.app/`, `./`).
+fn layout_violation<'a>(names: &[&'a str], package: &str) -> Option<&'a str> {
+    names.iter().copied().find(|name| {
+        let n = name.trim_start_matches("./");
+        let n = n.trim_end_matches('/');
+        if n.is_empty() || n == "." {
+            return false;
+        }
+        let inside = n == package || n.strip_prefix(package).is_some_and(|r| r.starts_with('/'));
+        let escapes = n.split('/').any(|c| c == ".." || c.is_empty());
+        package.is_empty() || package.contains('/') || !inside || escapes
+    })
+}
+
 fn which_opkg() -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
@@ -737,7 +809,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pyxis-ipk-fixture-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let stage = root.join("stage");
-        let app_dir = stage.join("usr/pyxis/applications/fixtureapp");
+        let app_dir = stage.join("fixtureapp");
         fs::create_dir_all(&app_dir).unwrap();
         fs::create_dir_all(stage.join("CONTROL")).unwrap();
         fs::write(
@@ -767,7 +839,7 @@ mod tests {
         };
         // Both member archives must land in `root`, next to debian-binary.
         run(&["-czf", "../../control.tar.gz", "."], &stage.join("CONTROL"));
-        run(&["-czf", "../data.tar.gz", "usr"], &stage);
+        run(&["-czf", "../data.tar.gz", "fixtureapp"], &stage);
         fs::write(root.join("debian-binary"), b"2.0\n").unwrap();
         run(
             &[
@@ -792,7 +864,32 @@ mod tests {
         // /tmp is no longer an install root (world-writable drop point).
         assert!(InstallerService::validate_package_path(ipk.to_str().unwrap()).is_err());
 
+        // The fixture's payload is `fixtureapp/...`, relative to opkg's dest.
+        InstallerService::check_payload_layout(&ipk, "fixtureapp").expect("layout");
+        let err = InstallerService::check_payload_layout(&ipk, "otherapp").unwrap_err();
+        assert!(err.to_string().contains("payload paths must be under"), "{err}");
+
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn payload_layout_allows_only_the_packages_own_directory() {
+        let ok = ["./", "./org.x.app/", "./org.x.app/appinfo.json", "org.x.app/bin/run", "org.x.app"];
+        assert_eq!(layout_violation(&ok, "org.x.app"), None);
+        for bad in [
+            "./usr/pyxis/applications/org.x.app/appinfo.json",
+            "./var/lib/opkg/status",
+            "./org.x.app2/appinfo.json",
+            "./other/appinfo.json",
+            "./org.x.app/../other/x",
+            "/org.x.app/x",
+            "./org.x.app//x",
+            "appinfo.json",
+        ] {
+            assert_eq!(layout_violation(&[bad], "org.x.app"), Some(bad), "{bad}");
+        }
+        assert!(layout_violation(&["./x/y"], "").is_some());
+        assert!(layout_violation(&["./a/b/c"], "a/b").is_some());
     }
 
     #[test]

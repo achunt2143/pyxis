@@ -36,7 +36,9 @@ use crate::ProcessLaunchConfig;
 /// Resolve the Echo daemon Unix socket path.
 ///
 /// Mirrors Evo's broker: `PYXIS_ECHO_SOCKET`, then `$XDG_RUNTIME_DIR/pyxis/echo.sock`,
-/// then `/run/user/1000/pyxis/echo.sock`, falling back to `/tmp/pyxis/echo.sock`.
+/// then `$PYXIS_RUNTIME_DIR/pyxis/echo.sock` (the session user's runtime dir,
+/// from `session.env`), then `/run/user/1000/pyxis/echo.sock` (the default
+/// session user's), falling back to `/tmp/pyxis/echo.sock`.
 pub fn resolve_echo_socket_path() -> PathBuf {
     if let Ok(explicit) = std::env::var("PYXIS_ECHO_SOCKET") {
         if !explicit.trim().is_empty() {
@@ -46,6 +48,12 @@ pub fn resolve_echo_socket_path() -> PathBuf {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
         let candidate = PathBuf::from(runtime_dir).join("pyxis").join("echo.sock");
         if candidate.exists() || candidate.parent().is_some_and(|p| p.exists()) {
+            return candidate;
+        }
+    }
+    if let Ok(runtime_dir) = std::env::var("PYXIS_RUNTIME_DIR") {
+        let candidate = PathBuf::from(runtime_dir).join("pyxis").join("echo.sock");
+        if candidate.exists() {
             return candidate;
         }
     }

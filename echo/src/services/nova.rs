@@ -53,18 +53,27 @@ pub const NOVA_IFACE: &str = "org.pyxis.nova";
 
 /// System (read-only, shipped with the image) app root.
 const SYSTEM_APPS_ROOT: &str = "/usr/share/pyxis/apps";
-/// User-installed (writable data partition) app root.
+/// The writable app root, on the data partition. Two kinds of app share it:
+/// `nova.Install` tarballs (`manifest.webapp`, tier `user`) and opkg packages
+/// (`appinfo.json`, tier `opkg`); see [`classify_data_dir`] for how a
+/// directory is told apart. It is opkg's `dest` (`system/etc/opkg/opkg.conf`),
+/// so opkg's own state is in `var/lib/opkg` under it: [`NOT_APP_DIRS`].
 const USER_APPS_ROOT: &str = "/var/lib/pyxis/apps";
-/// opkg/ipk-installed app root (SDK/PDK packaging spec §5/§10:
-/// `vroom/docs/pyxis-sdk-pdk-spec.md`). Apps here carry `appinfo.json`
-/// (webOS-style), not `manifest.webapp`; both runtimes (`web`/`native`)
-/// are allowed. Packages land here via `opkg install` of a Vroom-built
-/// `.ipk`; their `postinst` calls `pyxis-appctl rescan` → `nova.Reload`.
-const PYXIS_APPS_ROOT: &str = "/usr/pyxis/applications";
+/// opkg/ipk-installed apps (SDK/PDK packaging spec §5/§10:
+/// `vroom/docs/pyxis-sdk-pdk-spec.md`) live in the same root as user apps
+/// (the image's `/usr` is read-only, so opkg's `dest` is on the data
+/// partition). They carry `appinfo.json` (webOS-style), not
+/// `manifest.webapp`; both runtimes (`web`/`native`) are allowed. Packages
+/// land here via `opkg install` of a Vroom-built `.ipk`; their `postinst`
+/// calls `pyxis-appctl rescan` → `nova.Reload`.
+const PYXIS_APPS_ROOT: &str = USER_APPS_ROOT;
+/// Directories under the apps root that are not apps: opkg's `dest` keeps
+/// its status file and `info/` in `<dest>/var/lib/opkg`. Skipped silently.
+const NOT_APP_DIRS: &[&str] = &["var"];
 /// Nova-owned root for the derived native `manifest.json` of ipk apps.
 /// Deliberately NOT the app dir itself: a web app's staged payload may
 /// legitimately contain its own `manifest.json` (a PWA manifest), and
-/// `/usr/pyxis/applications` is opkg-owned — Nova must not write into
+/// the app dir is opkg-owned — Nova must not write into
 /// either. AppHost scans this as a third root.
 pub const NOVA_NATIVE_ROOT: &str = "/var/lib/pyxis/nova/native";
 /// Per-app Gecko profile root.
@@ -117,16 +126,18 @@ fn browser_start_prefs() -> String {
 // These MUST stay in lockstep with the users, groups and paths
 // scripts/create-rootfs.sh sets up. `--groups video,render` is what grants
 // DRI/GPU access (hardware GL instead of a software fallback).
-pub(crate) const GECKO_UID: u32 = 1000;
-pub(crate) const GECKO_GID: u32 = 1000;
-pub(crate) const GECKO_HOME: &str = "/home/geckouser";
+//
+// "geckouser" above is the image's default *session user*; from Alpha 7 the
+// installer may choose another, so nothing here names a number for the shell's
+// account: `crate::session_user::session_user()` is the one answer (uid, gid,
+// home, and the runtime dir and sockets under `/run/user/<uid>`).
 /// The user every Nova-launched app runs as.
 pub(crate) const APP_UID: u32 = 1001;
 pub(crate) const APP_GID: u32 = 1001;
 pub(crate) const APP_HOME: &str = "/home/pyxisapp";
 /// Apps' `$XDG_RUNTIME_DIR`: theirs, so Gecko can keep what it wants there.
 /// `pyxis-wlctx` makes it. The shell's own runtime dir is not one an app can
-/// list or write (see `SHELL_RUNTIME_DIR`).
+/// list or write (see `shell_runtime_dir`).
 #[allow(dead_code)]
 const APP_RUNTIME_DIR: &str = "/run/user/1001";
 /// Gives the launched app its own Wayland socket (a `wp_security_context_v1`
@@ -141,18 +152,25 @@ const APP_GROUPS: &str = "video,render";
 /// Pulse socket live here. Mode 0711, so an app can reach a path it knows
 /// (Echo's socket, which is mode 0666; the Pulse socket) but not list it.
 #[allow(dead_code)]
-const SHELL_RUNTIME_DIR: &str = "/run/user/1000";
-/// Evo's own socket: geckouser's and mode 0600, so only the shell and root can
-/// open it. Apps get it hidden from their mount namespace too.
-const HOST_SOCKET: &str = "/run/user/1000/wayland-0";
+fn shell_runtime_dir() -> String {
+    crate::session_user::session_user().runtime_dir()
+}
+/// Evo's own socket: the session user's and mode 0600, so only the shell and
+/// root can open it. Apps get it hidden from their mount namespace too.
+fn host_socket() -> String {
+    crate::session_user::session_user().host_socket()
+}
 /// What an app finds under its runtime dir as links into the shell's: the
 /// bridge (compiled into vela) reads `$XDG_RUNTIME_DIR/pyxis/echo.sock`. The
 /// `geckoOS` link is for a vela built before the rename, which reads  // brand-lint: allow
 /// `$XDG_RUNTIME_DIR/geckoOS/echo.sock`; drop it after one release.  // brand-lint: allow
-const APP_RUNTIME_LINKS: &[(&str, &str)] = &[
-    ("pyxis", "/run/user/1000/pyxis"),
-    ("geckoOS", "/run/user/1000/pyxis"),  // brand-lint: allow
-];
+fn app_runtime_links() -> [(&'static str, String); 2] {
+    let echo_dir = crate::session_user::session_user().echo_dir();
+    [
+        ("pyxis", echo_dir.clone()),
+        ("geckoOS", echo_dir),  // brand-lint: allow
+    ]
+}
 /// Where vela's PulseAudio client finds PipeWire's Pulse server: the second
 /// address it listens on (`10-pyxis-apps.conf`, which `create-rootfs.sh`
 /// writes), in a directory of its own. The default one, under the shell's
@@ -324,6 +342,21 @@ pub(crate) fn app_home(app_id: &str) -> String {
     }
 }
 
+/// Which tier an app directory under the shared data root belongs to.
+/// `manifest.webapp` is what `nova.Install` requires of a tarball, so a
+/// directory that has one is a `user` app whatever else it holds (a tarball
+/// can't pass as a package by adding an `appinfo.json`); one with only an
+/// `appinfo.json` is an opkg package; anything else is not an app.
+pub(crate) fn classify_data_dir(dir: &Path) -> Option<AppTier> {
+    if dir.join("manifest.webapp").is_file() {
+        Some(AppTier::User)
+    } else if dir.join("appinfo.json").is_file() {
+        Some(AppTier::Opkg)
+    } else {
+        None
+    }
+}
+
 /// Whether `app_id` is part of the shell, run by the boot script as
 /// geckouser. Its profile stays geckouser's.
 pub(crate) fn is_shell_app(app_id: &str) -> bool {
@@ -342,7 +375,8 @@ pub(crate) fn is_shell_app(app_id: &str) -> bool {
 /// The user and group an app's own files (profile, data dir) belong to.
 pub(crate) fn app_owner(app_id: &str) -> (u32, u32) {
     if is_shell_app(app_id) {
-        (GECKO_UID, GECKO_GID)
+        let shell = crate::session_user::session_user();
+        (shell.uid, shell.gid)
     } else {
         let uid = app_uid(app_id);
         (uid, app_gid_of(uid))
@@ -475,7 +509,7 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
 /// This is the interim stand-in for a real signing trust root: the list is
 /// compiled into Nova and therefore baked into the image, so an `.ipk`
 /// cannot add itself to it (unlike a marker file under an opkg-writable
-/// path). Being installed to the root-owned `/usr/pyxis/applications` is
+/// path). Being installed to the root-owned apps root is
 /// *not* sufficient on its own — every ipk app lands there, so that path
 /// would gate nothing.
 ///
@@ -806,7 +840,7 @@ enum ManifestSource {
     /// `manifest.webapp` under the system/user app roots; Nova owns the
     /// full install/uninstall lifecycle.
     WebApp,
-    /// `appinfo.json` under `/usr/pyxis/applications`; opkg owns the files,
+    /// `appinfo.json` under the shared data root; opkg owns the files,
     /// Nova only indexes/launches.
     AppInfo,
 }
@@ -932,7 +966,7 @@ impl RegistryEntry {
     /// AppHost reads it off disk — which is why `load_one_appinfo` joins
     /// `app_dir` onto appinfo's `icon`. But `info_json` goes over the bridge
     /// to a web app, where an absolute host path resolves against the origin
-    /// root and 404s (`pyxis://<id>/usr/pyxis/applications/<id>/icon.png`),
+    /// root and 404s (`pyxis://<id>/var/lib/pyxis/apps/<id>/icon.png`),
     /// besides needlessly telling the app where it lives on disk.
     ///
     /// manifest.webapp apps already store relative paths, so they pass
@@ -1075,6 +1109,27 @@ impl Nova {
                     Some(s) => s.to_string(),
                     None => continue,
                 };
+                // The data root holds both opkg and user apps: each is read
+                // in its own pass, and only by what its directory contains.
+                if root == Path::new(USER_APPS_ROOT) {
+                    // `.verify-*` is `install`'s work dir.
+                    if id.starts_with('.') || NOT_APP_DIRS.contains(&id.as_str()) {
+                        continue;
+                    }
+                    match classify_data_dir(&app_dir) {
+                        Some(found_tier) if found_tier == tier => {}
+                        Some(_) => continue,
+                        None => {
+                            if tier == AppTier::User {
+                                tracing::warn!(
+                                    "nova: skipping {}: neither manifest.webapp nor appinfo.json",
+                                    app_dir.display()
+                                );
+                            }
+                            continue;
+                        }
+                    }
+                }
                 // A user-tier app may not take an id a root-mediated tier
                 // already owns. Roots are scanned in trust order, so any
                 // incumbent here was installed with at least as much
@@ -2385,11 +2440,11 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
             "--runtime-dir".to_string(),
             runtime_dir,
             "--host-socket".to_string(),
-            HOST_SOCKET.to_string(),
+            host_socket(),
             "--hide".to_string(),
-            HOST_SOCKET.to_string(),
+            host_socket(),
         ];
-        for (name, target) in APP_RUNTIME_LINKS {
+        for (name, target) in app_runtime_links() {
             args.push("--link".to_string());
             args.push(format!("{name}={target}"));
         }
@@ -2614,6 +2669,18 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
         }
 
         let final_dir = user_root.join(&manifest.id);
+        // The data root is opkg's dest too. A package dir the registry
+        // doesn't know (an invalid appinfo.json) is still opkg's, and
+        // replacing it would leave the package "installed" with no payload.
+        if classify_data_dir(&final_dir) == Some(AppTier::Opkg) {
+            return Err(anyhow!(
+                "cannot install '{}': {} belongs to an opkg package; \
+                 `opkg remove {}` first",
+                manifest.id,
+                final_dir.display(),
+                manifest.id
+            ));
+        }
         if final_dir.exists() {
             fs::remove_dir_all(&final_dir)
                 .with_context(|| format!("remove previous install at {}", final_dir.display()))?;
@@ -3002,6 +3069,38 @@ mod tests {
 #[cfg(test)]
 mod tar_tests {
     use super::*;
+    use crate::session_user::{session_user, test_user, with_user};
+
+    fn shell_ids() -> (u32, u32) {
+        let u = session_user();
+        (u.uid, u.gid)
+    }
+
+    #[test]
+    fn a_non_1000_session_user_moves_the_shell_paths_and_owner() {
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(shell_runtime_dir(), "/run/user/1002");
+            assert_eq!(host_socket(), "/run/user/1002/wayland-0");
+            assert_eq!(app_owner("org.pyxis.bloom"), (1002, 1002));
+            assert_eq!(app_owner("bloom-overlay"), (1002, 1002));
+            // An ordinary app is still its own user, never the session user.
+            assert_ne!(app_owner("com.test.app").0, 1002);
+            let (exec, args) = Nova::contained_launch("com.test.app", vec!["/usr/bin/app".to_string()]);
+            assert_eq!(exec, WLCTX_BIN);
+            let after = |flag: &str| {
+                let i = args.iter().position(|a| a == flag).unwrap();
+                args[i + 1].clone()
+            };
+            assert_eq!(after("--host-socket"), "/run/user/1002/wayland-0");
+            assert_eq!(after("--hide"), "/run/user/1002/wayland-0");
+            assert!(args.contains(&"pyxis=/run/user/1002/pyxis".to_string()));
+            assert!(args.contains(&"geckoOS=/run/user/1002/pyxis".to_string())); // brand-lint: allow
+            assert!(
+                !args.iter().any(|a| a.contains("/run/user/1000/") || a.ends_with("/run/user/1000")),
+                "{args:?}"
+            );
+        });
+    }
 
     #[test]
     fn launches_run_through_the_context_helper_which_drops_the_privileges() {
@@ -3032,9 +3131,9 @@ mod tar_tests {
                 "--runtime-dir",
                 &expected_rt,
                 "--host-socket",
-                HOST_SOCKET,
+                "/run/user/1000/wayland-0",
                 "--hide",
-                HOST_SOCKET,
+                "/run/user/1000/wayland-0",
                 "--link",
                 "pyxis=/run/user/1000/pyxis",
                 "--link",
@@ -3051,17 +3150,17 @@ mod tar_tests {
     fn apps_are_not_the_shells_user() {
         // The point of the split: an app that is the shell's user could open
         // the host socket and arrive as trusted.
-        assert_ne!(APP_UID, GECKO_UID);
-        assert_ne!(APP_GID, GECKO_GID);
-        assert_ne!(APP_HOME, GECKO_HOME);
-        assert_ne!(APP_RUNTIME_DIR, SHELL_RUNTIME_DIR);
-        assert!(HOST_SOCKET.starts_with(SHELL_RUNTIME_DIR));
+        assert_ne!(APP_UID, session_user().uid);
+        assert_ne!(APP_GID, session_user().gid);
+        assert_ne!(APP_HOME, session_user().home);
+        assert_ne!(APP_RUNTIME_DIR, shell_runtime_dir());
+        assert!(host_socket().starts_with(&shell_runtime_dir()));
         assert_eq!(app_owner("com.test.app"), (app_uid("com.test.app"), app_gid("com.test.app")));
-        assert_ne!(app_owner("com.test.app").0, GECKO_UID);
+        assert_ne!(app_owner("com.test.app").0, session_user().uid);
         assert_ne!(app_uid("com.test.app"), app_uid("browser-window"));
         // The shell's own state stays the shell's.
-        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom"), shell_ids());
+        assert_eq!(app_owner("bloom"), shell_ids());
     }
 
     #[test]
@@ -3143,10 +3242,10 @@ mod tar_tests {
         assert_eq!(app_uid_in(&path, true, "org.pyxis.files"), APP_UID);
         assert!(!path.exists(), "shared mode records nothing");
         assert_eq!(app_gid_of(APP_UID), APP_GID);
-        assert_eq!(app_owner("org.pyxis.bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom"), (GECKO_UID, GECKO_GID));
-        assert_eq!(app_owner("bloom-overlay"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom"), shell_ids());
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), shell_ids());
+        assert_eq!(app_owner("bloom"), shell_ids());
+        assert_eq!(app_owner("bloom-overlay"), shell_ids());
     }
 
     #[test]
@@ -3158,9 +3257,9 @@ mod tar_tests {
         Nova::insert_app_session_env("com.test.app", &mut env);
         assert_eq!(env["XDG_RUNTIME_DIR"], app_runtime_dir("com.test.app"));
         assert_eq!(env["HOME"], app_home("com.test.app"));
-        assert_ne!(env["HOME"], GECKO_HOME);
+        assert_ne!(env["HOME"], session_user().home);
         assert_eq!(env["PULSE_SERVER"], PULSE_SERVER);
-        assert!(!env.values().any(|v| v == GECKO_HOME || v == SHELL_RUNTIME_DIR));
+        assert!(!env.values().any(|v| *v == session_user().home || *v == shell_runtime_dir()));
         let src = include_str!("nova.rs");
         let body = &src[..src.find("#[cfg(test)]").unwrap()];
         assert_eq!(
@@ -3761,6 +3860,45 @@ mod tar_tests {
     }
 
     #[test]
+    fn the_shared_data_root_is_told_apart_by_what_each_dir_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let mk = |name: &str, files: &[&str]| {
+            let d = root.path().join(name);
+            fs::create_dir_all(&d).unwrap();
+            for f in files {
+                fs::write(d.join(f), "{}").unwrap();
+            }
+            d
+        };
+        assert_eq!(classify_data_dir(&mk("ipk", &["appinfo.json"])), Some(AppTier::Opkg));
+        assert_eq!(classify_data_dir(&mk("tarball", &["manifest.webapp"])), Some(AppTier::User));
+        // A tarball can't pass as a package by adding an appinfo.json: the
+        // manifest.webapp nova.Install requires keeps it in the user tier.
+        assert_eq!(
+            classify_data_dir(&mk("both", &["manifest.webapp", "appinfo.json"])),
+            Some(AppTier::User)
+        );
+        assert_eq!(classify_data_dir(&mk("var", &[])), None);
+        assert_eq!(classify_data_dir(&root.path().join("missing")), None);
+        // opkg's own state lives in `var/` under its dest.
+        assert!(NOT_APP_DIRS.contains(&"var"));
+        assert_eq!(PYXIS_APPS_ROOT, USER_APPS_ROOT);
+        // vroom, opkg.conf and Nova agree on the root.
+        assert!(include_str!("../../../system/etc/opkg/opkg.conf")
+            .lines()
+            .any(|l| l == format!("dest pyxis {USER_APPS_ROOT}")));
+        assert_eq!(vroom_apps_root(), USER_APPS_ROOT);
+    }
+
+    /// `pyxis_vroom::config::APPS_ROOT`, read from its source: echo does not
+    /// depend on vroom.
+    fn vroom_apps_root() -> String {
+        let src = include_str!("../../../vroom/src/config.rs");
+        let line = src.lines().find(|l| l.starts_with("pub const APPS_ROOT")).unwrap();
+        line.split('"').nth(1).unwrap().to_string()
+    }
+
+    #[test]
     fn tier_manifest_formats() {
         assert_eq!(AppTier::System.manifest_source(), ManifestSource::WebApp);
         assert_eq!(AppTier::User.manifest_source(), ManifestSource::WebApp);
@@ -3818,11 +3956,11 @@ mod tar_tests {
     #[test]
     fn info_json_icons_are_relative_to_the_app_origin() {
         // Found on device: an ipk app's GetInfo returned
-        // icons["64"] = "/usr/pyxis/applications/<id>/icon.png", because
+        // icons["64"] = "/var/lib/pyxis/apps/<id>/icon.png", because
         // load_one_appinfo joins app_dir so the derived NATIVE manifest has
         // an absolute path AppHost can read. Handing that same value to a
         // pyxis:// client resolves against the origin root and 404s.
-        let dir = "/usr/pyxis/applications/com.example.app";
+        let dir = "/var/lib/pyxis/apps/com.example.app";
         let e = entry_with_icon(dir, &format!("{dir}/icon.png"), AppTier::Opkg);
         assert_eq!(e.info_json()["icons"]["64"], "icon.png");
         // The native manifest keeps the absolute path it needs.
@@ -3846,7 +3984,7 @@ mod tar_tests {
         // there is no relative form to recover. Pass it through unchanged
         // rather than inventing one — the client's icon fallback handles it.
         let e = entry_with_icon(
-            "/usr/pyxis/applications/com.example.app",
+            "/var/lib/pyxis/apps/com.example.app",
             "/opt/somewhere/else.png",
             AppTier::Opkg,
         );
@@ -4057,7 +4195,7 @@ mod tar_tests {
         assert!(is_shell_app("org.pyxis.bloom-overlay"));
         assert!(is_shell_app("bloom"));
         assert!(is_shell_app("bloom-overlay"));
-        assert_eq!(app_owner("org.pyxis.bloom-overlay"), (GECKO_UID, GECKO_GID));
+        assert_eq!(app_owner("org.pyxis.bloom-overlay"), shell_ids());
         assert_eq!(app_owner("org.pyxis.browser"), (app_uid("org.pyxis.browser"), app_gid("org.pyxis.browser")));
         // The shell's apps never take a uid from the table (Nova pre-composes
         // a launch for every app at reload, the shell's included).

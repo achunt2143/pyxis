@@ -40,6 +40,7 @@ with `mkosi --snapshot=YYYYMMDDTHHMMSSZ`.
 | Path | Becomes |
 |---|---|
 | `system/systemd/system/` | `/usr/lib/systemd/system` (units, `pyxis.slice`, `pyxis-session.target`, drop-ins for `user-runtime-dir@1000` and `tmp.mount`) |
+| `system/systemd/system-generators/` | `/usr/lib/systemd/system-generators` (`pyxis-session-user`: drop-ins for a session user other than geckouser) |
 | `system/systemd/user/` | `/usr/lib/systemd/user` (`pyxis-audio.target`) |
 | `system/systemd/network/` | `/usr/lib/systemd/network` (DHCP on the real NIC) |
 | `system/{tmpfiles.d,sysusers.d,sysctl.d}` | `/usr/lib/...` |
@@ -81,12 +82,24 @@ echo restart doesn't kill the desktop); the shell `Requires`+`PartOf` evo.
 Restart limits: 10 starts per 120 s, then the unit stays failed (the old loop
 gave up after 5 in 2 minutes).
 
-**The session user is geckouser (1000) in a handful of places**, each marked
-`session-user`: `sysusers.d`, `tmpfiles.d` (several lines), `session.env`
-(`XDG_RUNTIME_DIR`), `pyxis-echo/evo/shell.service` (`user-runtime-dir@1000`,
-`user@1000`, `/run/user/1000`, `User=`, `PYXIS_SHELL_OWNER`), the drop-in's file
-name `user-runtime-dir@1000.service.d`, and `etc/sudoers.d/pyxis`. Alpha 7:
-`grep -rn 'session-user\|1000' system/`. systemd has no single-variable `User=`.
+**The session user is geckouser (1000) by default, in a handful of places**,
+each marked `session-user`: `sysusers.d`, `tmpfiles.d` (several lines),
+`session.env` (`XDG_RUNTIME_DIR`), `pyxis-echo/evo/shell.service`
+(`user-runtime-dir@1000`, `user@1000`, `/run/user/1000`, `User=`,
+`PYXIS_SHELL_OWNER`), the drop-in's file name `user-runtime-dir@1000.service.d`,
+and `etc/sudoers.d/pyxis`. Alpha 7 (plan section 3) lets
+`/var/lib/pyxis/session-user` (one line, a user name, written by the installer
+and first-boot setup) name another account: `libexec/session-user` resolves it
+(same rules as `echo/src/session_user.rs`, which a test checks against it), and
+the system generator `pyxis-session-user` writes drop-ins that replace the
+marked unit lines, a `/run/tmpfiles.d` snippet and an env file that overrides
+`session.env`. For the default user the generator writes nothing, so the units
+are as verified in Alpha 6. Not verified on a device: the non-default path
+(host-tested only), and the generator needs `/var/lib/pyxis/session-user`
+readable when generators run (else the writer must `systemctl daemon-reload`).
+The installer still has to give that user sudo (`sudoers.d/pyxis` names
+geckouser) and the `video render audio input` groups the shell needs.
+`grep -rn 'session-user\|1000' system/` lists the places.
 
 ## Constants a test reads (do not drift)
 

@@ -2,7 +2,7 @@
 //!
 //! Echo's socket is 0666, so any local process can connect. Signals used to go
 //! to every connection and be accepted from any of them. The uid decides now:
-//! uid 0, the daemon's own euid and uid 1000 (the shell) are privileged and
+//! uid 0, the daemon's own euid and the session user's uid (the shell) are privileged and
 //! hear everything (the shell's bridge then filters per page, from
 //! `BRIDGE_SIGNALS` in `PyxisBridgeParent.sys.mjs`); any other peer hears
 //! only what `signal_rule` lets its app's declared permissions hear. Only root
@@ -23,9 +23,9 @@ pub enum SignalRule {
 
 pub const SYSTEM_PREFIX: &str = "org.pyxis.";
 
-/// Root, the daemon's own user, or the shell (uid 1000).
+/// Root, the daemon's own user, or the shell (the session user's uid).
 pub fn is_privileged_uid(uid: u32, daemon_uid: u32) -> bool {
-    uid == 0 || uid == 1000 || uid == daemon_uid
+    uid == 0 || uid == crate::session_user::session_user().uid || uid == daemon_uid
 }
 
 /// Root or the daemon's own user: the only legitimate emitters.
@@ -169,6 +169,18 @@ mod tests {
             assert!(may_hear(Privileged, uid, 777, Vec::new));
             assert!(may_hear(Capability("terminal"), uid, 777, Vec::new));
         }
+    }
+
+    #[test]
+    fn the_shell_is_the_session_user_not_uid_1000() {
+        use crate::session_user::{test_user, with_user};
+        with_user(test_user("ada", 1002), || {
+            assert!(is_privileged_uid(1002, 777));
+            assert!(!is_privileged_uid(1000, 777), "geckouser's old uid is an ordinary user now");
+            assert!(may_hear(Privileged, 1002, 777, Vec::new));
+            assert!(!may_hear(Privileged, 1000, 777, Vec::new));
+            assert!(!may_emit(1002, 0, "org.pyxis.evo"));
+        });
     }
 
     #[test]

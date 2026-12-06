@@ -11,6 +11,20 @@ Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
 ## [Unreleased]
 
+### Changed (Alpha 7: writable state)
+
+- ipk apps install to `/var/lib/pyxis/apps` (opkg `dest pyxis`; package paths are
+  `<id>/...`), not `/usr/pyxis/applications`. Nova tells opkg and user apps
+  apart per directory; AppHost ignores an ipk's own `manifest.json`; the
+  installer refuses payloads outside `<package>/`. vroom stages the new layout,
+  drops `system-bin`, and keeps native binaries and service units in the app
+  root. Packages built for Alpha 6 must be rebuilt.
+- The session user is resolved (`/var/lib/pyxis/session-user`, else
+  `geckouser`) instead of being uid 1000: `Tier::Shell`, Nova, the terminal,
+  sound, the filesystem `user` scope and accounts follow it. New
+  `/usr/libexec/pyxis/session-user` helper and `pyxis-session-user` systemd
+  generator for a non-default user.
+
 ## [0.1.0-alpha.6] - 2026-11-28
 
 Alpha 6 ("One name, firm ground") moves Pyxis onto systemd as PID 1 on a

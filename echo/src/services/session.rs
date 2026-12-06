@@ -61,18 +61,17 @@ pub const METHOD_LOGOUT: &str = "logout";
 pub const SIGNAL_LOCK_CHANGED: &str = "LockChanged";
 pub const SIGNAL_UNLOCK_FAILED: &str = "UnlockFailed";
 
-/// The default primary session user.
-pub const SESSION_USER: &str = "geckouser";
-
-static ACTIVE_SESSION_USER: std::sync::OnceLock<parking_lot::RwLock<String>> =
+/// Who last unlocked: `None` until someone switches, which reads as the
+/// primary session user (`session_user`), resolved at the time it is asked.
+static ACTIVE_SESSION_USER: std::sync::OnceLock<parking_lot::RwLock<Option<String>>> =
     std::sync::OnceLock::new();
 static ACTIVE_LIMITER: std::sync::OnceLock<parking_lot::RwLock<Option<Arc<Limiter>>>> =
     std::sync::OnceLock::new();
 static ACTIVE_SESSION: std::sync::OnceLock<parking_lot::RwLock<Option<std::sync::Weak<SessionService>>>> =
     std::sync::OnceLock::new();
 
-fn global_active_user_slot() -> &'static parking_lot::RwLock<String> {
-    ACTIVE_SESSION_USER.get_or_init(|| parking_lot::RwLock::new(SESSION_USER.to_string()))
+fn global_active_user_slot() -> &'static parking_lot::RwLock<Option<String>> {
+    ACTIVE_SESSION_USER.get_or_init(|| parking_lot::RwLock::new(None))
 }
 
 fn global_limiter_slot() -> &'static parking_lot::RwLock<Option<Arc<Limiter>>> {
@@ -104,11 +103,14 @@ pub fn current_session_user() -> String {
     {
         return svc.active_user();
     }
-    global_active_user_slot().read().clone()
+    global_active_user_slot()
+        .read()
+        .clone()
+        .unwrap_or_else(|| crate::session_user::session_user().name)
 }
 
 fn set_global_active_user(user: &str) {
-    *global_active_user_slot().write() = user.to_string();
+    *global_active_user_slot().write() = Some(user.to_string());
 }
 
 /// Structured failure detail returned when checking the active session user's
@@ -690,7 +692,7 @@ impl SessionService {
             state: Mutex::new(LockState {
                 locked: false,
                 last_seq: 0,
-                user: SESSION_USER.to_string(),
+                user: crate::session_user::session_user().name,
             }),
             emit_gate: tokio::sync::Mutex::new(()),
         }

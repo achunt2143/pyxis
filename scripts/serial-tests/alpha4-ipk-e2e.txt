@@ -49,9 +49,15 @@ echo-cli call org.pyxis.installer Install --interface org.pyxis.installer --args
 # ---------- did opkg actually place the files ----------
 #!must com.pyxis.hello
 opkg list-installed
+# opkg's dest is the data partition (the image's /usr is read-only from alpha 7).
 #!must appinfo.json
-ls -la /usr/pyxis/applications/com.pyxis.hello/
-cat /usr/pyxis/applications/com.pyxis.hello/appinfo.json
+ls -la /var/lib/pyxis/apps/com.pyxis.hello/
+cat /var/lib/pyxis/apps/com.pyxis.hello/appinfo.json
+#!must-not com.pyxis.hello
+ls /usr/pyxis/applications 2>&1
+# opkg's own state lives under its dest, and Nova must not list it as an app.
+#!must var/lib/opkg/status
+ls /var/lib/pyxis/apps/var/lib/opkg/status 2>&1
 
 # ---------- did Nova index it, with the right provenance ----------
 #!must com.pyxis.hello
@@ -59,7 +65,7 @@ echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | grep 
 #!must "tier": "opkg"
 #!must "source": "appinfo.json"
 #!must "removable": false
-#!must-not /usr/pyxis/applications/com.pyxis.hello/icon.png
+#!must-not /var/lib/pyxis/apps/com.pyxis.hello/icon.png
 echo-cli call org.pyxis.nova GetInfo --interface org.pyxis.nova --args '{"appId":"com.pyxis.hello"}'
 
 # ---------- the derived artefacts Nova owns ----------

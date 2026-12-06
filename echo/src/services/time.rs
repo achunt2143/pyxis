@@ -188,6 +188,12 @@ impl TimeService {
     /// Point `/etc/localtime` at `zone` and write `/etc/timezone`. Each is
     /// made under a temporary name and renamed over the old one, so a reader
     /// sees the old zone or the new, never a missing or half-written file.
+    ///
+    /// Both temporaries sit in `/etc` itself, so each rename is within one
+    /// directory: that holds on the Alpha 7 overlayfs `/etc` (upper in
+    /// `/var/lib/pyxis/etc/upper`) even when the old name is in the read-only
+    /// image underneath. (Checked 2026-12-05 on an unprivileged overlay mount:
+    /// symlink + rename over a lower symlink, write + rename over a lower file.)
     pub fn set_timezone(&self, zone: &str) -> Result<TimezoneChange> {
         let tz = self.validate(zone)?;
         let _guard = SET_LOCK.lock();

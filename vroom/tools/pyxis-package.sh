@@ -43,7 +43,9 @@ auth_maintainer="$vendor <$maintainer_email>"
 rm -rf "$OUT_DIR"
 mkdir -p "$STAGE_DIR" "$PKG_DIR/CONTROL" "$ARTIFACT_DIR"
 
-app_root="$PKG_DIR/usr/pyxis/applications/$app_id"
+# Payload paths are relative to opkg's dest root, /var/lib/pyxis/apps (the
+# system image is read-only): the package holds <id>/..., never /usr/....
+app_root="$PKG_DIR/$app_id"
 mkdir -p "$app_root"
 
 copy_icon() {
@@ -65,14 +67,9 @@ generate_appinfo_web() {
 }
 
 generate_appinfo_native() {
-  local install_mode bin_name main_path
-  install_mode="$(jq -r '.pdk.installMode' "$PYXIS_JSON")"
+  local bin_name main_path
   bin_name="$(jq -r '.pdk.binaryName' "$PYXIS_JSON")"
-  if [[ "$install_mode" == "bundled-app" ]]; then
-    main_path="/opt/pyxis/apps/$app_id/bin/$bin_name"
-  else
-    main_path="/usr/bin/$bin_name"
-  fi
+  main_path="/var/lib/pyxis/apps/$app_id/bin/$bin_name"
   jq -n \
     --arg id "$app_id" \
     --arg version "$version" \
@@ -167,16 +164,16 @@ package_native() {
   local bin_name install_mode build_dir
   build_dir="$(jq -r '.buildDir // "build"' "$PYXIS_JSON")"
   bin_name="$(jq -r '.pdk.binaryName' "$PYXIS_JSON")"
-  install_mode="$(jq -r '.pdk.installMode' "$PYXIS_JSON")"
+  install_mode="$(jq -r '.pdk.installMode // "bundled-app"' "$PYXIS_JSON")"
+  if [[ "$install_mode" != "bundled-app" ]]; then
+    echo "pdk.installMode $install_mode is not supported: /usr is read-only; use bundled-app" >&2
+    exit 8
+  fi
   if [[ ! -f "$PROJECT_DIR/$build_dir/$bin_name" ]]; then
     echo "expected native binary at $PROJECT_DIR/$build_dir/$bin_name" >&2
     exit 6
   fi
-  if [[ "$install_mode" == "bundled-app" ]]; then
-    install -Dm755 "$PROJECT_DIR/$build_dir/$bin_name" "$PKG_DIR/opt/pyxis/apps/$app_id/bin/$bin_name"
-  else
-    install -Dm755 "$PROJECT_DIR/$build_dir/$bin_name" "$PKG_DIR/usr/bin/$bin_name"
-  fi
+  install -Dm755 "$PROJECT_DIR/$build_dir/$bin_name" "$app_root/bin/$bin_name"
   copy_icon
   generate_appinfo_native
 }
