@@ -1,0 +1,52 @@
+#!/bin/bash
+# Build script, in the image's chroot: builds pyxis-carina against trixie's own
+# glibc and libinput/libxkbcommon/libudev, into $DESTDIR (mkosi installs it
+# into the image).
+#
+# Why not build on the host like the other binaries: Ubuntu 26.04's glibc 2.43
+# versions `atan2f`/`acosf` as GLIBC_2.43, which trixie (2.41) doesn't have, so
+# a host-built pyxis-carina doesn't start in the recovery image. Building here
+# can't have that problem.
+#
+# Debian's rustc is too old for Slint, so rustup installs a current toolchain
+# into $BUILDDIR (kept between builds). Only the `carina` crate is built, in a
+# throw-away workspace: the real one pulls Smithay and the rest of the system
+# in, which Recovery doesn't need.
+set -euo pipefail
+
+src="${SRCDIR:-/work/src}/pyxis"
+export RUSTUP_HOME="$BUILDDIR/rustup"
+export CARGO_HOME="$BUILDDIR/cargo"
+export PATH="$CARGO_HOME/bin:$PATH"
+# Pick crate versions the toolchain can build (carina's rust-version bounds it).
+export CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback
+
+if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+    curl -fsSL https://sh.rustup.rs -o "$BUILDDIR/rustup-init.sh"
+    sh "$BUILDDIR/rustup-init.sh" -y --profile minimal --default-toolchain "${RUST_TOOLCHAIN:-stable}" --no-modify-path
+fi
+
+ws="$BUILDDIR/carina-ws"
+rm -rf "$ws/carina"
+mkdir -p "$ws"
+cp -a "$src/carina" "$ws/carina"
+# The member's `workspace = true` entries, from the real workspace's values
+# (Cargo.toml [workspace.dependencies]: keep these in step).
+cat > "$ws/Cargo.toml" <<'TOML'
+[workspace]
+members = ["carina"]
+resolver = "3"
+
+[workspace.package]
+license = "Apache-2.0"
+
+[workspace.dependencies]
+anyhow = "1.0"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+libc = "0.2"
+TOML
+
+cd "$ws"
+cargo build --release -p carina --features kms --target-dir "$BUILDDIR/target"
+install -D -m 0755 "$BUILDDIR/target/release/pyxis-carina" "$DESTDIR/usr/bin/pyxis-carina"

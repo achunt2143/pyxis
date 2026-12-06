@@ -1,0 +1,490 @@
+// Pyxis Recovery's screen.
+//
+// Identity is coded in, not themed: the waterdrop corner (16 4 16 16, the top
+// right nearly square), the remochi spinner's three shapes and colours, the
+// dark frosted-glass veil and its ink. The values are copies of
+// evo/src/shell/identity.rs; carina/src/identity.rs has tests that fail when
+// this file and that one drift apart, so edit them together.
+//
+// Mochi, the brand face, is not in the repo yet; DejaVu Sans (the one font the
+// recovery image carries) stands in. `Identity.family` is the only place to
+// change it.
+
+export global Identity {
+    out property <color> red: #ff4a4a;
+    out property <color> red-outline: #a12c2c;
+    out property <color> blue: #69cdff;
+    out property <color> blue-outline: #33647c;
+    out property <color> yellow: #ffb80d;
+    out property <color> yellow-outline: #5d4305;
+    out property <color> glass: #101228;
+    out property <color> ink: #ece9e3;
+    out property <length> drop-tl: 16px;
+    out property <length> drop-tr: 4px;
+    out property <length> drop-br: 16px;
+    out property <length> drop-bl: 16px;
+    out property <string> family: "DejaVu Sans";
+    out property <string> mono-family: "DejaVu Sans Mono";
+}
+
+// Derived from the identity: quiet ink, the card's glass, hairlines.
+global Look {
+    out property <color> ink-quiet: Identity.ink.with-alpha(0.62);
+    out property <color> ink-faint: Identity.ink.with-alpha(0.38);
+    out property <color> card: #181b3a.with-alpha(0.82);
+    out property <color> rim: #ffffff.with-alpha(0.14);
+    out property <color> row: #ffffff.with-alpha(0.05);
+    out property <color> row-selected: Identity.blue.with-alpha(0.16);
+    out property <color> danger-row: Identity.red.with-alpha(0.10);
+    out property <length> row-height: 40px;
+    out property <length> gap: 6px;
+}
+
+export struct ItemData {
+    key: string,
+    label: string,
+    hint: string,
+    danger: bool,
+}
+
+// Scrolling text that owns its keys: it takes the focus when it appears, so
+// the arrows scroll it and Enter or Escape leave.
+component LogView inherits FocusScope {
+    in property <string> text;
+    callback leave();
+
+    init => { self.focus(); }
+
+    key-pressed(e) => {
+        if (e.text == Key.UpArrow) { flick.scroll(48px); return accept; }
+        if (e.text == Key.DownArrow) { flick.scroll(-48px); return accept; }
+        if (e.text == Key.PageUp) { flick.scroll(flick.height - 24px); return accept; }
+        if (e.text == Key.PageDown) { flick.scroll(-(flick.height - 24px)); return accept; }
+        if (e.text == Key.Return || e.text == Key.Escape || e.text == " ") { root.leave(); return accept; }
+        reject
+    }
+
+    flick := Flickable {
+        viewport-height: body.preferred-height;
+        public function scroll(delta: length) {
+            self.viewport-y = max(min(0px, self.viewport-y + delta), min(0px, self.height - self.viewport-height));
+        }
+        body := Text {
+            width: parent.width;
+            text: root.text;
+            color: Look.ink-quiet;
+            font-family: Identity.mono-family;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Screen kinds, in the order carina::ui sets them.
+//   0 menu  1 choice  2 confirm  3 typed  4 secret  5 busy  6 done  7 log
+export component RecoveryWindow inherits Window {
+    title: "Pyxis Recovery";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 640px;
+    min-height: 480px;
+    background: Identity.glass;
+    default-font-family: Identity.family;
+    default-font-size: 15px;
+
+    in property <string> screen-title: "Pyxis Recovery";
+    in property <string> body;
+    in property <string> error;
+    in property <int> kind: 0;
+    in property <[ItemData]> items;
+    in property <string> yes-label: "Yes";
+    in property <string> no-label: "No";
+    in property <bool> danger;
+    in property <bool> ok: true;
+    in property <string> field-label;
+    in property <float> fraction: -1;
+    in property <string> log-text;
+    in-out property <int> selected;
+    in-out property <string> input-text;
+
+    callback pick(int);
+    callback yes();
+    callback no();
+    callback submit(string);
+    callback back();
+    callback proceed();
+    // A typed character on a screen that takes single keys; carina decodes it.
+    callback quick-key(string);
+
+    property <bool> takes-text: kind == 3 || kind == 4;
+    property <bool> is-list: kind == 0 || kind == 1;
+    property <length> card-width: min(root.width - 48px, 880px);
+
+    // Moves the selection, keeping it on a real row.
+    function move-selection(delta: int) {
+        selected = max(0, min(items.length - 1, selected + delta));
+    }
+
+    init => { keys.focus(); }
+
+    // Text screens and the log take the focus themselves when they appear
+    // (their `init`); every other screen is driven from `keys`.
+    changed kind => {
+        if (!root.takes-text && root.kind != 7) {
+            keys.focus();
+        }
+    }
+
+    // ---- backdrop: night, with two slow glows ---------------------------
+    Rectangle {
+        background: @linear-gradient(160deg, #1b1f4d 0%, #101228 52%, #20113a 100%);
+    }
+    Rectangle {
+        x: parent.width * 0.62;
+        y: -parent.height * 0.25;
+        width: parent.width * 0.7;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Identity.blue.with-alpha(0.20) 0%, Identity.blue.with-alpha(0) 70%);
+    }
+    Rectangle {
+        x: -parent.width * 0.3;
+        y: parent.height * 0.55;
+        width: parent.width * 0.7;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Identity.red.with-alpha(0.12) 0%, Identity.red.with-alpha(0) 70%);
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.back();
+                return accept;
+            }
+            if (root.is-list) {
+                if (e.text == Key.UpArrow) { root.move-selection(-1); return accept; }
+                if (e.text == Key.DownArrow) { root.move-selection(1); return accept; }
+                if (e.text == Key.Return) { root.pick(root.selected); return accept; }
+            } else if (root.kind == 2) {
+                if (e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Tab) {
+                    root.selected = root.selected == 0 ? 1 : 0;
+                    return accept;
+                }
+                if (e.text == Key.Return) {
+                    if (root.selected == 0) { root.yes(); } else { root.no(); }
+                    return accept;
+                }
+            } else if (root.kind == 6) {
+                if (e.text == Key.Return || e.text == " ") { root.proceed(); return accept; }
+            }
+            if (e.text.character-count == 1 && !e.modifiers.control && !e.modifiers.alt) {
+                root.quick-key(e.text);
+                return accept;
+            }
+            reject
+        }
+
+        // ---- the card ---------------------------------------------------
+        card := Rectangle {
+            width: root.card-width;
+            height: parent.height - 56px;
+            x: (parent.width - self.width) / 2;
+            y: 28px;
+            background: Look.card;
+            border-top-left-radius: Identity.drop-tl;
+            border-top-right-radius: Identity.drop-tr;
+            border-bottom-right-radius: Identity.drop-br;
+            border-bottom-left-radius: Identity.drop-bl;
+            border-width: 1px;
+            border-color: Look.rim;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: #000000.with-alpha(0.5);
+            drop-shadow-offset-y: 12px;
+
+            VerticalLayout {
+                padding: 28px;
+                padding-bottom: 18px;
+                spacing: 14px;
+
+                // Brand row: the spinner's three shapes, then the name.
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Rectangle {
+                        width: 14px; height: 14px;
+                        y: 4px;
+                        border-radius: 7px;
+                        background: Identity.red;
+                        border-width: 1px;
+                        border-color: Identity.red-outline;
+                    }
+                    Rectangle {
+                        width: 14px; height: 14px;
+                        y: 4px;
+                        background: Identity.blue;
+                        border-width: 1px;
+                        border-color: Identity.blue-outline;
+                    }
+                    Path {
+                        width: 14px; height: 14px;
+                        y: 4px;
+                        commands: "M 0 0 L 100 0 L 50 100 Z";
+                        fill: Identity.yellow;
+                        stroke: Identity.yellow-outline;
+                        stroke-width: 1px;
+                    }
+                    Text {
+                        text: "PYXIS RECOVERY";
+                        color: Look.ink-quiet;
+                        font-size: 13px;
+                        font-weight: 700;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.screen-title;
+                    color: Identity.ink;
+                    font-size: 32px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+
+                if root.body != "" && root.kind != 7: Text {
+                    text: root.body;
+                    color: Look.ink-quiet;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+
+                if root.error != "": Rectangle {
+                    background: Identity.red.with-alpha(0.14);
+                    border-width: 1px;
+                    border-color: Identity.red.with-alpha(0.5);
+                    border-top-left-radius: Identity.drop-tl;
+                    border-top-right-radius: Identity.drop-tr;
+                    border-bottom-right-radius: Identity.drop-br;
+                    border-bottom-left-radius: Identity.drop-bl;
+                    height: err.preferred-height + 20px;
+                    err := Text {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        text: root.error;
+                        color: #ffb3b3;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // ---- menu and choice list --------------------------------
+                if root.is-list: flick := Flickable {
+                    vertical-stretch: 1;
+                    viewport-height: list.preferred-height;
+                    property <length> sel-top: root.selected * (Look.row-height + Look.gap);
+                    // Keep the selected row in view as the arrows move it.
+                    changed sel-top => {
+                        if (self.sel-top < -self.viewport-y) {
+                            self.viewport-y = -self.sel-top;
+                        } else if (self.sel-top + Look.row-height > -self.viewport-y + self.height) {
+                            self.viewport-y = -(self.sel-top + Look.row-height - self.height);
+                        }
+                    }
+                    list := VerticalLayout {
+                        spacing: Look.gap;
+                        for item[i] in root.items: Rectangle {
+                            height: Look.row-height;
+                            background: root.selected == i ? Look.row-selected : (item.danger ? Look.danger-row : Look.row);
+                            border-width: root.selected == i ? 2px : 1px;
+                            border-color: root.selected == i ? (item.danger ? Identity.red : Identity.blue) : Look.rim;
+                            border-top-left-radius: Identity.drop-tl;
+                            border-top-right-radius: Identity.drop-tr;
+                            border-bottom-right-radius: Identity.drop-br;
+                            border-bottom-left-radius: Identity.drop-bl;
+                            animate background { duration: 120ms; }
+
+                            HorizontalLayout {
+                                padding-left: 18px;
+                                padding-right: 18px;
+                                spacing: 16px;
+                                Text {
+                                    text: item.key;
+                                    width: 18px;
+                                    color: item.danger ? Identity.red : Identity.blue;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: item.label;
+                                    color: item.danger ? #ff9a9a : Identity.ink;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: item.hint;
+                                    color: Look.ink-faint;
+                                    font-size: 13px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            TouchArea {
+                                clicked => { root.pick(i); }
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.move) { root.selected = i; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---- yes / no --------------------------------------------
+                if root.kind == 2: HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    for label[i] in [root.yes-label, root.no-label]: Rectangle {
+                        height: 52px;
+                        width: max(180px, t.preferred-width + 48px);
+                        property <bool> primary: i == 0;
+                        background: root.selected == i ? (primary && root.danger ? Identity.red.with-alpha(0.22) : Look.row-selected) : Look.row;
+                        border-width: root.selected == i ? 2px : 1px;
+                        border-color: root.selected == i ? (primary && root.danger ? Identity.red : Identity.blue) : Look.rim;
+                        border-top-left-radius: Identity.drop-tl;
+                        border-top-right-radius: Identity.drop-tr;
+                        border-bottom-right-radius: Identity.drop-br;
+                        border-bottom-left-radius: Identity.drop-bl;
+                        t := Text {
+                            text: label;
+                            color: primary && root.danger ? #ff9a9a : Identity.ink;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { if (i == 0) { root.yes(); } else { root.no(); } }
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.move) { root.selected = i; }
+                            }
+                        }
+                    }
+                }
+
+                // ---- typed phrase / password ------------------------------
+                if root.takes-text: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.field-label;
+                        color: Look.ink-faint;
+                        font-size: 13px;
+                    }
+                    Rectangle {
+                        height: 54px;
+                        background: #000000.with-alpha(0.30);
+                        border-width: field.has-focus ? 2px : 1px;
+                        border-color: field.has-focus ? Identity.blue : Look.rim;
+                        border-top-left-radius: Identity.drop-tl;
+                        border-top-right-radius: Identity.drop-tr;
+                        border-bottom-right-radius: Identity.drop-br;
+                        border-bottom-left-radius: Identity.drop-bl;
+                        field := TextInput {
+                            x: 18px;
+                            width: parent.width - 36px;
+                            text <=> root.input-text;
+                            color: Identity.ink;
+                            font-size: 20px;
+                            input-type: root.kind == 4 ? InputType.password : InputType.text;
+                            vertical-alignment: center;
+                            single-line: true;
+                            init => { self.focus(); }
+                            accepted => { root.submit(self.text); }
+                            key-pressed(e) => {
+                                if (e.text == Key.Escape) {
+                                    root.back();
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                    }
+                }
+
+                // ---- working ---------------------------------------------
+                if root.kind == 5: VerticalLayout {
+                    spacing: 18px;
+                    alignment: start;
+                    Rectangle {
+                        height: 10px;
+                        background: Look.row;
+                        border-radius: 5px;
+                        clip: true;
+                        Rectangle {
+                            height: parent.height;
+                            border-radius: 5px;
+                            background: Identity.blue;
+                            // A known fraction fills; an unknown one slides.
+                            width: root.fraction >= 0 ? parent.width * root.fraction : parent.width * 0.3;
+                            x: root.fraction >= 0 ? 0px : (parent.width * 1.3) * (mod(animation-tick() / 1.6s, 1.0)) - parent.width * 0.3;
+                            animate width { duration: 250ms; easing: ease-out; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for c[i] in [Identity.red, Identity.blue, Identity.yellow]: Rectangle {
+                            width: 12px; height: 12px;
+                            border-radius: i == 0 ? 6px : (i == 1 ? 2px : 6px);
+                            background: c;
+                            opacity: 0.35 + 0.65 * (0.5 + 0.5 * sin(animation-tick() / 1s * 5rad - i * 1.2rad));
+                        }
+                    }
+                }
+
+                // ---- result ----------------------------------------------
+                if root.kind == 6: Rectangle {
+                    height: 52px;
+                    width: max(180px, c1.preferred-width + 48px);
+                    background: Look.row-selected;
+                    border-width: 2px;
+                    border-color: root.ok ? Identity.blue : Identity.red;
+                    border-top-left-radius: Identity.drop-tl;
+                    border-top-right-radius: Identity.drop-tr;
+                    border-bottom-right-radius: Identity.drop-br;
+                    border-bottom-left-radius: Identity.drop-bl;
+                    c1 := Text {
+                        text: "Back to the menu";
+                        color: Identity.ink;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.proceed(); } }
+                }
+
+                // ---- log ---------------------------------------------------
+                if root.kind == 7: LogView {
+                    text: root.log-text;
+                    vertical-stretch: 1;
+                    leave => { root.proceed(); }
+                }
+
+                // Pushes the footer down on screens that don't fill the card.
+                Rectangle { vertical-stretch: root.is-list || root.kind == 7 ? 0 : 1; }
+
+                // ---- footer: how to drive it ----------------------------
+                Text {
+                    text: root.is-list ? "↑ ↓ choose    Enter select    number picks    Esc back"
+                        : root.kind == 2 ? "← → choose    Enter select    y / n    Esc cancel"
+                        : root.kind == 7 ? "↑ ↓ PgUp PgDn scroll    Enter or Esc to go back"
+                        : root.takes-text ? "Enter to continue    Esc to cancel"
+                        : root.kind == 5 ? "Please wait. Do not turn the computer off."
+                        : "Enter to go back";
+                    color: Look.ink-faint;
+                    font-size: 12px;
+                }
+            }
+        }
+    }
+}

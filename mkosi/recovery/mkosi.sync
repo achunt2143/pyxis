@@ -1,0 +1,67 @@
+#!/bin/bash
+# Runs on the host before the build (mkosi.sync), as the invoking user. Stages
+# ./staging, which mkosi.conf lays over the image (ExtraTrees staging:/): the
+# system's own kernel and the public keys that may sign install files.
+# `pyxis-carina` itself is built in the image's chroot (mkosi.build.chroot),
+# against trixie's libraries.
+set -euo pipefail
+
+if [ -n "${SRCDIR:-}" ] && [ -d "$SRCDIR/pyxis" ]; then
+    root="$(cd "$SRCDIR/pyxis" && pwd)"
+    here="$root/mkosi/recovery"
+else
+    here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    root="$(cd "$here/../.." && pwd)"
+fi
+# The kernel build's outputs: target/boot/vmlinuz-pyxis and
+# target/kernel-modules/. mkosi runs this in a sandbox that sees only the
+# build sources (this checkout), so they must be under its target/: a worktree
+# that never built a kernel copies those two from another checkout.
+target="$root/target"
+out="$here/staging"
+
+rm -rf "$out"
+mkdir -p "$out"
+log() { echo "[recovery mkosi.sync] $*"; }
+
+# --- the custom kernel (build-kernel.sh), as ../mkosi.sync stages it --------
+kimg="$target/boot/vmlinuz-pyxis"
+if [ ! -f "$kimg" ]; then
+    log "ERROR: no custom kernel at $kimg (run scripts/build-kernel.sh, or copy target/boot and target/kernel-modules here)"
+    exit 1
+fi
+# The release is the name of the modules directory build-kernel.sh made.
+krel="$(ls "$target/kernel-modules/lib/modules" 2>/dev/null | head -n1 || true)"
+if [ -z "$krel" ]; then
+    log "ERROR: no $target/kernel-modules/lib/modules/<release>"
+    exit 1
+fi
+mkdir -p "$out/usr/lib/modules/$krel"
+cp -a "$target/kernel-modules/lib/modules/$krel/." "$out/usr/lib/modules/$krel/"
+rm -f "$out/usr/lib/modules/$krel/build"
+cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
+log "kernel $krel staged"
+
+# --- keys that may sign install files ----------------------------------------
+# The same public rings sysupdate trusts (plan §4.1): the release ring
+# (system/update/import-pubring.gpg) in every build, and the dev ring
+# (import-pubring.dev.gpg) in the dev profile only. carina reads
+# /usr/lib/pyxis-recovery/keys/*.gpg. Neither exists until the `publish` lane
+# has made them: with none, a release recovery refuses every signed drive
+# ("no key to check install files with"), which is the safe failure.
+keys="$out/usr/lib/pyxis-recovery/keys"
+mkdir -p "$keys"
+if [ -f "$root/system/update/import-pubring.gpg" ]; then
+    cp "$root/system/update/import-pubring.gpg" "$keys/pyxis.gpg"
+    log "release key staged"
+else
+    log "no system/update/import-pubring.gpg yet: no release key staged"
+fi
+case ",${PROFILES:-}," in
+    *,dev,*)
+        if [ -f "$root/system/update/import-pubring.dev.gpg" ]; then
+            cp "$root/system/update/import-pubring.dev.gpg" "$keys/pyxis-dev.gpg"
+            log "dev key staged"
+        fi
+        ;;
+esac
