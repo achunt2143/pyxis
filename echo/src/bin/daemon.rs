@@ -20,6 +20,12 @@ use tracing::{debug, error, info, warn};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // `echo-daemon --migrate`: run the data migrations and exit
+    // (pyxis-migrate.service, before pyxis-echo.service).
+    if std::env::args().any(|a| a == "--migrate") {
+        std::process::exit(pyxis_echo::migrations::run_cli());
+    }
+
     // Initialize logging
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::DEBUG)
@@ -846,6 +852,9 @@ async fn register_all_services(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::err
     // ==================== TIME SERVICE ====================
     register_time_handlers(bus).await?;
 
+    // ==================== UPDATE SERVICE ====================
+    register_update_handlers(bus).await?;
+
     // ==================== PROCESS SERVICE ====================
     register_process_handlers(bus).await?;
 
@@ -1210,6 +1219,92 @@ async fn register_time_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
     );
 
     info!("✓ Time service handlers registered");
+    Ok(())
+}
+
+// ==================== UPDATE SERVICE HANDLERS ====================
+async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::error::Error>> {
+    use services::update::{UpdateService, UPDATE_IFACE};
+    info!("Registering update service handlers");
+
+    // Signals go out from the service's blocking threads: hand them to the runtime.
+    let runtime = tokio::runtime::Handle::current();
+    let signal_bus = bus.clone();
+    let update = UpdateService::system(Arc::new(move |name, body| {
+        let bus = signal_bus.clone();
+        runtime.spawn(async move {
+            if let Err(e) = bus.emit_signal(UPDATE_IFACE, name, body).await {
+                warn!("update signal {} failed: {}", name, e);
+            }
+        });
+    }));
+    {
+        let update = update.clone();
+        tokio::task::spawn_blocking(move || update.startup()).await?;
+    }
+
+    // Every method blocks (sysupdate, files): run it off the async threads.
+    fn register(
+        bus: &Arc<IPCBus>,
+        update: &Arc<UpdateService>,
+        method: &'static str,
+        run: fn(&UpdateService, &serde_json::Value) -> anyhow::Result<serde_json::Value>,
+    ) {
+        let update = update.clone();
+        bus.router().register_handler(
+            UPDATE_IFACE,
+            method,
+            handler(move |msg| {
+                let update = update.clone();
+                Box::pin(async move {
+                    let body = msg.body.clone();
+                    let result = tokio::task::spawn_blocking(move || run(&update, &body))
+                        .await
+                        .map_err(|e| anyhow::anyhow!("update task failed: {e}"))
+                        .and_then(|r| r);
+                    match result {
+                        Ok(value) => Ok(Message::method_return(msg.header.message_id, value)),
+                        Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
+                    }
+                })
+            })
+            .into(),
+        );
+    }
+    register(bus, &update, "getState", |u, _| Ok(u.get_state()));
+    register(bus, &update, "check", |u, _| u.check());
+    register(bus, &update, "download", |u, _| u.download());
+    register(bus, &update, "getHistory", |u, _| Ok(u.get_history()));
+    register(bus, &update, "setChannel", |u, body| {
+        match body.get("channel").and_then(|v| v.as_str()) {
+            Some(channel) => u.set_channel(channel),
+            None => Err(anyhow::anyhow!("setChannel needs a string `channel`")),
+        }
+    });
+
+    // The daily check: when it is due (a day after the last, counted across
+    // restarts), and never within the first minutes after start, which are
+    // busy enough. PYXIS_UPDATE_AUTOCHECK=0 turns it off (tests, dev runs).
+    if std::env::var("PYXIS_UPDATE_AUTOCHECK").map(|v| v != "0").unwrap_or(true) {
+        let update = update.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+            loop {
+                let wait = update.seconds_until_due();
+                if wait > 0 {
+                    tokio::time::sleep(std::time::Duration::from_secs(wait.min(3600))).await;
+                    continue;
+                }
+                let u = update.clone();
+                let _ = tokio::task::spawn_blocking(move || u.automatic_check()).await;
+                // Whatever the outcome, not again for an hour (a failed check
+                // leaves last_check alone, so it is retried then).
+                tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            }
+        });
+    }
+
+    info!("✓ Update service handlers registered");
     Ok(())
 }
 

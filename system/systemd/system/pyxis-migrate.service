@@ -1,0 +1,17 @@
+[Unit]
+Description=Pyxis data migrations (steps compiled into echo-daemon)
+Documentation=file:///usr/share/doc/pyxis/README
+# After an update the data partition may need something the new image expects:
+# new directories, copied defaults. Steps only add or copy, so the previous
+# image still reads everything (echo/src/migrations/mod.rs).
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=pyxis-echo.service
+RequiresMountsFor=/var/lib/pyxis
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/echo-daemon --migrate

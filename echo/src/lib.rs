@@ -9,6 +9,7 @@ pub mod services;
 pub mod security;
 pub mod signal_policy;
 pub mod legacy_names;
+pub mod migrations;
 
 pub const MAX_PENDING_REPLIES: usize = 256;
 pub const FORWARD_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

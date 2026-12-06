@@ -1631,6 +1631,22 @@ Every root action asks the user, as polkit does on Ubuntu, through the shell's
   ("Installer wants to install **Weather** 1.2"); `data-privilege-request-action`
   marks the action for suites (`data-privilege-action` is the buttons').
 
+## Update service and migrations (Alpha 7, lane update-svc)
+
+Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §4.4/§4.5.
+`org.pyxis.update` (`echo/src/services/update.rs`, in-process) drives
+`systemd-sysupdate --json=short` through the `Sysupdate` trait (tests use a
+fake) and never writes a partition. Capability **`system:update`** (privileged,
+Settings only; appinfo `system.update`) gates all five methods and the four
+signals, in `access_rule`, `signal_rule`, the bridge tables, nova's vocabulary
+and vroom's. `download` and `setChannel` are held for the root-access dialog
+(action `system.update`, ask every time; details `{operation, channel?}`).
+Rollback is read from `/EFI/Linux/pyxis_<ver>+0-N.efi` plus
+`/var/lib/pyxis/update/health/<ver>.json`; `PYXIS_UPDATE_ROOT`/`_ESP`/
+`_SYSUPDATE` redirect it for tests and dev runs. Migrations
+(`echo/src/migrations/`, `echo-daemon --migrate`, `pyxis-migrate.service`,
+`PYXIS_MIGRATE_ROOT`) only ever add or copy.
+
 ## Roadmap
 
 **The plan from alpha 6 to 1.0 is [`ROADMAP.md`](ROADMAP.md)** (written

@@ -251,6 +251,10 @@ const HELD_CALL_TIMEOUT_MS = new Set([
   "org.pyxis.network.setHostname",
   "org.pyxis.accounts.create",
   "org.pyxis.accounts.delete",
+  "org.pyxis.update.download",
+  "org.pyxis.update.setChannel",
+  // check shells out to systemd-sysupdate and a slow link makes it slow.
+  "org.pyxis.update.check",
 ]);
 
 class EchoConnection {
@@ -1020,6 +1024,19 @@ const BRIDGE_CAPABILITIES = {
     setPassword: "settings:write",
     setProfile: "settings:write",
   },
+  // System updates (echo/src/services/update.rs): the state of the running
+  // image and of an update, the daily check, and writing the idle slot.
+  // system:update is privileged (Nova grants it only to PRIVILEGED_APP_IDS:
+  // Settings) and covers all of it, reading included, since the state names
+  // the channel and the files the user changed under /etc. download and
+  // setChannel are also held by Echo for the root-access dialog.
+  update: {
+    getState: "system:update",
+    check: "system:update",
+    download: "system:update",
+    getHistory: "system:update",
+    setChannel: "system:update",
+  },
   // Privileged access requests & in-memory grants (`org.pyxis.privilege`).
   // Any app may ask for privilege, check its state, or drop its grant, while
   // authenticating (submitting the user's password) and dismissing prompts stay
@@ -1224,6 +1241,14 @@ const BRIDGE_SIGNALS = {
   privilege: {
     PrivilegeRequested: "windows:manage",
     PrivilegeChanged: null,
+  },
+  // An update was found, is being written, is ready for a restart, or the
+  // last one was rolled back. Settings' Updates section.
+  update: {
+    UpdateAvailable: "system:update",
+    UpdateProgress: "system:update",
+    UpdateReady: "system:update",
+    UpdateRolledBack: "system:update",
   },
   terminal: {
     TerminalOpened: "terminal",

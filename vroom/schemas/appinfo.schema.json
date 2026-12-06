@@ -67,7 +67,7 @@
     },
     "requiredPermissions": {
       "type": "array",
-      "description": "Declared app permissions (spec §19.1). `network.manage`, `notifications.manage`, `appmanager.install`, `appmanager.manage`, `settings.write`, `windows.manage`, `terminal`, `filesystem.user`, `filesystem.system` and `filesystem.apps` are privileged: declaring them is always valid, but Nova grants the corresponding capability only to apps on the platform trust list (spec §19.2).",
+      "description": "Declared app permissions (spec §19.1). `network.manage`, `notifications.manage`, `appmanager.install`, `appmanager.manage`, `settings.write`, `windows.manage`, `terminal`, `filesystem.user`, `filesystem.system`, `filesystem.apps` and `system.update` are privileged: declaring them is always valid, but Nova grants the corresponding capability only to apps on the platform trust list (spec §19.2).",
       "items": {
         "type": "string",
         "enum": [
@@ -94,7 +94,8 @@
           "terminal",
           "filesystem.user",
           "filesystem.system",
-          "filesystem.apps"
+          "filesystem.apps",
+          "system.update"
         ]
       },
       "uniqueItems": true

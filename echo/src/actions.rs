@@ -14,6 +14,7 @@ pub const PACKAGE_INSTALL: &str = "package.install";
 pub const PACKAGE_REMOVE: &str = "package.remove";
 pub const NETWORK_MANAGE: &str = "network.manage";
 pub const ACCOUNTS_MANAGE: &str = "accounts.manage";
+pub const SYSTEM_UPDATE: &str = "system.update";
 pub const FILESYSTEM_SYSTEM_WRITE: &str = "filesystem.system-write";
 
 /// How long an approved `network.manage` stays valid per (app, action).
@@ -141,6 +142,13 @@ pub fn action_for(destination: &str, method: &str, body: &Value) -> Option<Actio
         ("org.pyxis.accounts", "create") | ("org.pyxis.accounts", "delete") => {
             (ACCOUNTS_MANAGE, details(vec![("username", text(body, &["user", "username"]))]))
         }
+        // Writing the idle slot and changing what the system follows. Not
+        // `check`: reading a version list changes nothing.
+        ("org.pyxis.update", "download") => (SYSTEM_UPDATE, details(vec![("operation", Some("download".into()))])),
+        ("org.pyxis.update", "setChannel") => (
+            SYSTEM_UPDATE,
+            details(vec![("operation", Some("setChannel".into())), ("channel", text(body, &["channel"]))]),
+        ),
         _ => return None,
     };
     Some(ActionRequest { action, details })
@@ -193,6 +201,21 @@ mod tests {
             let r = a("org.pyxis.accounts", m, json!({"user": "alex", "password": "p"})).unwrap();
             assert_eq!((r.action, r.details), ("accounts.manage", json!({"username": "alex"})));
         }
+    }
+
+    #[test]
+    fn system_update() {
+        let r = a("org.pyxis.update", "download", json!({})).unwrap();
+        assert_eq!((r.action, r.details), ("system.update", json!({"operation": "download"})));
+        let r = a("org.pyxis.update", "setChannel", json!({"channel": "beta"})).unwrap();
+        assert_eq!(
+            (r.action, r.details),
+            ("system.update", json!({"operation": "setChannel", "channel": "beta"}))
+        );
+        for m in ["getState", "check", "getHistory"] {
+            assert!(a("org.pyxis.update", m, json!({})).is_none(), "{m}");
+        }
+        assert_eq!(policy("system.update"), Policy::AskEveryTime);
     }
 
     #[test]
