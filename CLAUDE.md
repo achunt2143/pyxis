@@ -1684,6 +1684,31 @@ Rollback is read from `/EFI/Linux/pyxis_<ver>+0-N.efi` plus
 (`echo/src/migrations/`, `echo-daemon --migrate`, `pyxis-migrate.service`,
 `PYXIS_MIGRATE_ROOT`) only ever add or copy.
 
+**Verified end to end in a VM 2026-12-06** by `scripts/serial-tests/alpha7-update/run.sh`
+(A → B → C failing three times → back to B → Recovery boots C; 37 checks,
+README in that folder). What trixie's systemd 257 does that cost a round each,
+so don't re-derive it:
+
+- **systemd-pull verifies with `gpg`, not `gpgv`**: the image needs the `gpg`
+  package or every check says "Signature verification failed".
+- **systemd-pull does not decompress zstd**: a `.root.raw.zst` is written into
+  the slot as is (an unbootable root). The channel is `.root.raw.xz`.
+- **`--json=short` shapes**: `check-new` is `{"available": "<ver>"|null}`,
+  `list` is `{"current", "all": [...]}`, flags only per `list <ver>`.
+- New UKIs are `pyxis_<ver>+3-0.efi` (`TriesDone=0` adds the `-0`).
+- **systemd-boot's entry id drops the boot counter**: `bootctl set-oneshot`
+  takes `pyxis_<ver>.efi`; with `+N-M` it matches nothing and the default boots.
+- A counted boot that lands in emergency restarts (`pyxis-boot-failed`, an
+  `emergency.service` drop-in in the initrd and the system), so a root that
+  won't mount falls back too; without it the boot waits at a locked prompt.
+- mkosi: `--force` goes **before** the verb (after it, mkosi finds the old
+  output and exits 0 having built nothing); os-release's version is mkosi's
+  `IMAGE_VERSION`; a tools tree older than its `ToolsTreePackages` lacks
+  `strip` (mkosi.sync now fails rather than ship a 2.3 GiB libxul). The
+  acceptance `.ipk` in `hello-pyxis/dist/` is staged as found, so rebuild it
+  (`pyxis-sdk -p scripts/serial-tests/hello-pyxis package`) after a vroom
+  layout change.
+
 ## Roadmap
 
 **The plan from alpha 6 to 1.0 is [`ROADMAP.md`](ROADMAP.md)** (written
