@@ -212,6 +212,9 @@ Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §2-§3. Built
   Rust resolver) and the system generator `pyxis-session-user` writes
   drop-ins/env/tmpfiles for a non-default user only; see `mkosi/README.md`.
   Call `session_user::reload()` after writing the file.
+- **`/root` is read-only on the A/B image** (it is in the root slot; only
+  `/home` was moved to `/var/home`). Suites keep scratch files in
+  `/var/tmp`, never `/root` (two suites failed on it in the 12-12 sweep).
 - `time.rs`'s relink and `accounts.rs`'s `write_atomic` are same-directory
   renames, which work on the overlayfs `/etc` (checked on an unprivileged
   overlay mount); shadow-utils' `chpasswd` was not run against one here.
@@ -1428,7 +1431,13 @@ module's API for later lanes is the header of `anim/mod.rs`).
   for a running app to exit first); `user`, the home
   (`filesystem:user`, Files); `system`, the root filesystem read-only, by
   absolute path (`filesystem:system`, Files; /proc, /sys, /dev, /run and
-  /tmp are other mounts and out of reach); and another app's own data,
+  /tmp out of reach). **`system` is the one scope without NO_XDEV** (since
+  2026-12-12): the A/B root is several mounts (`/etc` overlay, `/var` data
+  partition), and NO_XDEV refused every path on it ("leads outside", found
+  by the 12-12 sweep). Each descriptor it opens is checked by
+  `statx(STATX_MNT_ID)` against `system_mounts()` (disk filesystems not
+  mounted under /proc, /sys, /dev, /run, /tmp, /boot, /efi, read from
+  mountinfo before the drop). And another app's own data,
   named by the call's `app` field (`filesystem:apps`, Bloom's desktop
   search over Notes/Contacts/Tasks). The bridge lists these in
   `FILESYSTEM_SCOPES`. Paths in a scope are `~`-rooted both ways, `..` and

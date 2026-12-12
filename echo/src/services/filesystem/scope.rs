@@ -33,10 +33,19 @@
 //!    nothing in /usr/bin. The thread ends with the call, so nothing else in
 //!    this root daemon ever runs with those credentials or has to undo them.
 //!
-//! RESOLVE_NO_XDEV matters most to `system`. /proc, /sys, /dev, /run and /tmp
-//! are other mounts, so they stay out of reach, and /proc would be a hole:
-//! the scoped thread is in echo-daemon's thread group, and the kernel lets a
-//! thread read its own process's /proc/self/mem and environ whatever its uid.
+//! `system` is the one scope that crosses mounts, because the A/B image's
+//! root is several: `/etc` is an overlay and `/var` (with `/home` in it) the
+//! data partition (Alpha 7). It resolves without RESOLVE_NO_XDEV and instead
+//! checks the mount every descriptor it opens lands on
+//! (`statx(STATX_MNT_ID)`) against a table read from `/proc/self/mountinfo`
+//! before the drop (`system_mounts`): only disk filesystems (ext4, overlay,
+//! btrfs, ...) whose mount point is not under /proc, /sys, /dev, /run, /tmp,
+//! /boot or /efi. So /proc, /sys, /dev, /run and /tmp stay out of reach as
+//! before, and /proc would be a hole: the scoped thread is in echo-daemon's
+//! thread group, and the kernel lets a thread read its own process's
+//! /proc/self/mem and environ whatever its uid. (A path *through* /proc to a
+//! disk mount is a magic link, which RESOLVE_NO_MAGICLINKS refuses.) The other
+//! scopes keep RESOLVE_NO_XDEV: their trees are one mount each.
 //!
 //! A scope's paths start at `~`: `~` is its root, `~/a/b` and `a/b` both name
 //! root/a/b, and replies give paths back the same way. So an app never learns
@@ -51,6 +60,7 @@
 //! `process.spawn`. Confining them needs identity on the bus itself, which is
 //! a different change.
 
+use std::collections::HashSet;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -95,6 +105,21 @@ const MAX_DEPTH: usize = 128;
 const BENEATH: ResolveFlags = ResolveFlags::BENEATH
     .union(ResolveFlags::NO_XDEV)
     .union(ResolveFlags::NO_MAGICLINKS);
+
+/// BENEATH without the one-mount rule, for `system`: every descriptor it
+/// opens is then checked against `Jail::mounts` instead (see the module doc).
+const SYSTEM_BENEATH: ResolveFlags = ResolveFlags::BENEATH.union(ResolveFlags::NO_MAGICLINKS);
+
+/// Filesystems a `system` call may land on: what a root, a data partition or
+/// an overlay of them is made of. Not vfat (the ESP, a USB stick), not tmpfs
+/// or any kernel filesystem.
+const DISK_FILESYSTEMS: &[&str] = &[
+    "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "overlay", "erofs", "squashfs",
+];
+
+/// Mount points whose trees `system` never reaches, whatever is mounted there
+/// (a bind of the image's /etc under /run is still /run's).
+const OFF_LIMITS: &[&str] = &["/proc", "/sys", "/dev", "/run", "/tmp", "/boot", "/efi"];
 
 /// BENEATH, following no symlink at all: for the walk of a recursive copy or
 /// delete, which must never leave the tree it is walking.
@@ -433,6 +458,9 @@ struct Jail {
     name: &'static str,
     /// Who the call runs as.
     owner: Owner,
+    /// `system` only: the mount ids its descriptors may land on. `None`
+    /// keeps a call on its root's own mount (RESOLVE_NO_XDEV).
+    mounts: Option<HashSet<u64>>,
 }
 
 /// A path relative to a jail's root, as openat2 is given it: names joined by
@@ -517,6 +545,53 @@ fn secs(seconds: i64) -> Option<u64> {
     u64::try_from(seconds).ok()
 }
 
+/// The mounts a `system` call may land on, read from this process's
+/// mountinfo. Called before the drop, while the thread is still root.
+fn system_mounts() -> Result<HashSet<u64>> {
+    let text = fs::read_to_string("/proc/self/mountinfo").context("read /proc/self/mountinfo")?;
+    Ok(admitted_mounts(&text))
+}
+
+/// The ids of the mounts in `mountinfo` (proc(5)'s format) that hold a disk
+/// filesystem and are not mounted under an `OFF_LIMITS` point.
+fn admitted_mounts(mountinfo: &str) -> HashSet<u64> {
+    mountinfo
+        .lines()
+        .filter_map(|line| {
+            let (left, right) = line.split_once(" - ")?;
+            let left: Vec<&str> = left.split(' ').collect();
+            let id = left.first()?.parse::<u64>().ok()?;
+            let point = unescape_mount_point(left.get(4)?);
+            let fstype = right.split(' ').next()?;
+            let off_limits = OFF_LIMITS
+                .iter()
+                .any(|p| point == *p || point.strip_prefix(p).is_some_and(|r| r.starts_with('/')));
+            (DISK_FILESYSTEMS.contains(&fstype) && !off_limits).then_some(id)
+        })
+        .collect()
+}
+
+/// mountinfo writes a space, tab, newline or backslash in a path as `\ooo`.
+fn unescape_mount_point(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let octal = bytes.get(i + 1..i + 4).filter(|d| bytes[i] == b'\\' && d.iter().all(|c| (b'0'..=b'7').contains(c)));
+        match octal {
+            Some(d) => {
+                out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
+                i += 4;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 impl Jail {
     fn for_scope(scope: &Scope) -> Result<Self> {
         Ok(match scope {
@@ -528,6 +603,7 @@ impl Jail {
                     absolute: false,
                     name: "the app's own storage",
                     owner,
+                    mounts: None,
                 }
             }
             Scope::User => {
@@ -538,6 +614,7 @@ impl Jail {
                     absolute: false,
                     name: "the home folder",
                     owner,
+                    mounts: None,
                 }
             }
             Scope::System => Jail {
@@ -546,6 +623,7 @@ impl Jail {
                 absolute: true,
                 name: "the root filesystem",
                 owner: Owner::SHELL(),
+                mounts: Some(system_mounts()?),
             },
             Scope::SystemElevated(_) => Jail {
                 root: PathBuf::from("/"),
@@ -553,6 +631,7 @@ impl Jail {
                 absolute: true,
                 name: "the root filesystem",
                 owner: Owner { uid: 0, gid: 0 },
+                mounts: Some(system_mounts()?),
             },
         })
     }
@@ -566,6 +645,43 @@ impl Jail {
             Mode::empty(),
         )
         .with_context(|| format!("open {}", self.root.display()))
+    }
+
+    /// openat2 beneath `dir` by this jail's rules: on its root's mount, or,
+    /// for `system`, on any mount in `mounts`, answering EXDEV (as a crossing
+    /// is) for anywhere else. For `system` the path is looked up with O_PATH
+    /// and its mount checked *before* the real open, since opening some
+    /// files is itself an action (a watchdog, a tty) and the elevated scope
+    /// is root; the real descriptor is checked again after, against a swap.
+    fn open_at<P: Arg + Copy>(
+        &self,
+        dir: &OwnedFd,
+        path: P,
+        flags: OFlags,
+        mode: Mode,
+    ) -> rustix::io::Result<OwnedFd> {
+        let Some(mounts) = &self.mounts else {
+            return open(dir, path, flags, mode, BENEATH);
+        };
+        let admitted = |fd: &OwnedFd| -> rustix::io::Result<()> {
+            let st = rustix::fs::statx(fd, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID)?;
+            if st.stx_mask & StatxFlags::MNT_ID.bits() == 0 || !mounts.contains(&st.stx_mnt_id) {
+                return Err(Errno::XDEV);
+            }
+            Ok(())
+        };
+        if !flags.contains(OFlags::PATH) {
+            let look = OFlags::PATH | (flags & (OFlags::DIRECTORY | OFlags::NOFOLLOW));
+            match open(dir, path, look, Mode::empty(), SYSTEM_BENEATH) {
+                Ok(probe) => admitted(&probe)?,
+                // A file about to be made: the new descriptor is checked below.
+                Err(Errno::NOENT) if flags.contains(OFlags::CREATE) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let fd = open(dir, path, flags, mode, SYSTEM_BENEATH)?;
+        admitted(&fd)?;
+        Ok(fd)
     }
 
     fn call(&self, root: &OwnedFd, method: &str, body: &Value) -> Result<Value> {
@@ -666,7 +782,7 @@ impl Jail {
 
     /// The directory `rel`, as a descriptor to act on names inside it.
     fn open_dir(&self, root: &OwnedFd, rel: &Rel) -> Result<OwnedFd> {
-        open(root, rel.arg(), OFlags::PATH | OFlags::DIRECTORY, Mode::empty(), BENEATH)
+        self.open_at(root, rel.arg(), OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
             .map_err(|e| self.fail(e, "Directory", rel))
     }
 
@@ -674,7 +790,7 @@ impl Jail {
     /// with its length. O_NONBLOCK stops a FIFO holding the call until a
     /// writer comes along; it changes nothing for a regular file.
     fn open_file(&self, root: &OwnedFd, rel: &Rel, flags: OFlags, what: &str) -> Result<(File, u64)> {
-        let fd = open(root, rel.arg(), flags | OFlags::NONBLOCK | OFlags::NOCTTY, Mode::empty(), BENEATH)
+        let fd = self.open_at(root, rel.arg(), flags | OFlags::NONBLOCK | OFlags::NOCTTY, Mode::empty())
             .map_err(|e| self.fail(e, what, rel))?;
         let st = rustix::fs::fstat(&fd)?;
         if kind(&st) != FileType::RegularFile {
@@ -690,7 +806,7 @@ impl Jail {
         let mut done = Rel(String::new());
         for name in rel.names() {
             let next = done.join(name);
-            match open(root, next.arg(), OFlags::PATH | OFlags::DIRECTORY, Mode::empty(), BENEATH) {
+            match self.open_at(root, next.arg(), OFlags::PATH | OFlags::DIRECTORY, Mode::empty()) {
                 Ok(_) => {}
                 Err(Errno::NOENT) => {
                     let parent = self.open_dir(root, &done)?;
@@ -708,7 +824,7 @@ impl Jail {
 
     fn read_directory(&self, root: &OwnedFd, raw: &str) -> Result<Value> {
         let rel = self.parse(raw)?;
-        let dir = open(root, rel.arg(), OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty(), BENEATH)
+        let dir = self.open_at(root, rel.arg(), OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
             .map_err(|e| match e {
                 Errno::NOTDIR => anyhow!("Path is not a directory: {}", self.show(&rel)),
                 e => self.fail(e, "Path", &rel),
@@ -788,12 +904,11 @@ impl Jail {
             bail!("Path is a directory: {}", self.show(&rel));
         };
         self.make_dirs(root, &parent)?;
-        let fd = open(
+        let fd = self.open_at(
             root,
             rel.arg(),
             OFlags::WRONLY | OFlags::CREATE | OFlags::NONBLOCK | OFlags::NOCTTY,
             Mode::from_raw_mode(0o644),
-            BENEATH,
         )
         .map_err(|e| self.fail(e, "Path", &rel))?;
         // Truncated only once it is known to be a regular file.
@@ -862,7 +977,7 @@ impl Jail {
         let Some((parent, name)) = rel.split() else {
             bail!("Path already exists: {}", self.show(&rel));
         };
-        match open(root, rel.arg(), OFlags::PATH, Mode::empty(), BENEATH) {
+        match self.open_at(root, rel.arg(), OFlags::PATH, Mode::empty()) {
             Ok(_) => bail!("Path already exists: {}", self.show(&rel)),
             Err(Errno::NOENT) => {}
             Err(e) => return Err(self.fail(e, "Path", &rel)),
@@ -882,7 +997,7 @@ impl Jail {
 
     fn exists(&self, root: &OwnedFd, raw: &str) -> Result<Value> {
         let rel = self.parse(raw)?;
-        let exists = match open(root, rel.arg(), OFlags::PATH, Mode::empty(), BENEATH) {
+        let exists = match self.open_at(root, rel.arg(), OFlags::PATH, Mode::empty()) {
             Ok(_) => true,
             // What Path::exists answers false for. Leading outside the scope
             // is an error instead, like everywhere else.
@@ -894,7 +1009,7 @@ impl Jail {
 
     fn stat(&self, root: &OwnedFd, raw: &str) -> Result<Value> {
         let rel = self.parse(raw)?;
-        let fd = open(root, rel.arg(), OFlags::PATH, Mode::empty(), BENEATH)
+        let fd = self.open_at(root, rel.arg(), OFlags::PATH, Mode::empty())
             .map_err(|e| self.fail(e, "Path", &rel))?;
         let st = rustix::fs::fstat(&fd)?;
         let file_type = kind(&st);
@@ -919,17 +1034,16 @@ impl Jail {
 
     fn copy(&self, root: &OwnedFd, source: &str, destination: &str) -> Result<Value> {
         let (src, dst) = (self.parse(source)?, self.parse(destination)?);
-        let from = open(root, src.arg(), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY, Mode::empty(), BENEATH)
+        let from = self.open_at(root, src.arg(), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY, Mode::empty())
             .map_err(|e| self.fail(e, "Source", &src))?;
         let st = rustix::fs::fstat(&from)?;
         match kind(&st) {
             FileType::RegularFile => {
-                let to = open(
+                let to = self.open_at(
                     root,
                     dst.arg(),
                     OFlags::WRONLY | OFlags::CREATE | OFlags::NONBLOCK | OFlags::NOCTTY,
                     Mode::from_raw_mode(0o644),
-                    BENEATH,
                 )
                 .map_err(|e| self.fail(e, "Path", &dst))?;
                 copy_file(from, &st, to)
@@ -937,7 +1051,7 @@ impl Jail {
             }
             FileType::Directory => {
                 self.make_dirs(root, &dst)?;
-                let to = open(root, dst.arg(), OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty(), BENEATH)
+                let to = self.open_at(root, dst.arg(), OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
                     .map_err(|e| self.fail(e, "Path", &dst))?;
                 let top = rustix::fs::fstat(&to)?;
                 if same_file(&st, &top) {
@@ -982,7 +1096,7 @@ impl Jail {
         }
         // Only the permission bits: no app needs setuid, setgid or sticky.
         let mode = mode as u32 & 0o777;
-        let fd = open(root, rel.arg(), OFlags::PATH, Mode::empty(), BENEATH)
+        let fd = self.open_at(root, rel.arg(), OFlags::PATH, Mode::empty())
             .map_err(|e| self.fail(e, "Path", &rel))?;
         chmod_fd(&fd, mode).map_err(|e| self.fail(e, "Path", &rel))?;
         Ok(json!({
@@ -1153,6 +1267,7 @@ mod tests {
                 absolute,
                 name: "the test jail",
                 owner: Owner::SHELL(),
+                mounts: None,
             };
             let root = jail.open_root().expect("open the jail's root");
             Fixture { dir, jail, root }
@@ -1395,6 +1510,57 @@ mod tests {
         assert_eq!(fs::read_to_string(fx.at("etc/hostname")).unwrap(), "pyxis");
     }
 
+    /// The A/B image's mountinfo (alpha 7, the dev profile's /usr overlays
+    /// included), trimmed to the fields `admitted_mounts` reads.
+    const AB_MOUNTINFO: &str = "\
+25 1 254:2 / / ro,relatime shared:1 - ext4 /dev/vda2 ro
+26 25 254:4 / /var rw,relatime shared:2 - ext4 /dev/vda4 rw
+27 25 0:30 / /etc rw,relatime shared:3 - overlay overlay rw,lowerdir=/sysroot/etc
+28 25 0:5 / /dev rw,nosuid shared:4 - devtmpfs devtmpfs rw
+29 25 0:22 / /proc rw,nosuid shared:5 - proc proc rw
+30 25 0:23 / /sys rw,nosuid shared:6 - sysfs sysfs rw
+31 25 0:24 / /run rw,nosuid shared:7 - tmpfs tmpfs rw
+32 31 254:2 /etc /run/pyxis/etc-lower ro,relatime - ext4 /dev/vda2 ro
+33 25 0:31 / /tmp rw,nosuid shared:8 - tmpfs tmpfs rw
+34 25 254:1 / /boot rw,relatime shared:9 - vfat /dev/vda1 rw
+35 25 0:40 / /usr/lib rw,relatime shared:10 - overlay overlay rw
+36 30 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw
+37 25 254:5 / /media/My\040Disk rw - ext4 /dev/vdb1 rw
+38 25 0:41 / /running rw - ext4 /dev/vdc1 rw
+";
+
+    #[test]
+    fn the_system_scope_reaches_the_ab_images_own_mounts_and_nothing_else() {
+        let ids = admitted_mounts(AB_MOUNTINFO);
+        let mut ids: Vec<u64> = ids.into_iter().collect();
+        ids.sort();
+        // /, /var, /etc, /usr/lib, a disk under /media, and /running (only
+        // *under* /run is off limits, not every name that starts with it).
+        assert_eq!(ids, vec![25, 26, 27, 35, 37, 38]);
+        assert_eq!(unescape_mount_point("/media/My\\040Disk"), "/media/My Disk");
+        assert_eq!(unescape_mount_point("/a\\13x"), "/a\\13x");
+    }
+
+    #[test]
+    fn the_system_scope_refuses_kernel_and_runtime_trees_on_this_host() {
+        let jail = Jail {
+            owner: Owner::SHELL(),
+            ..Jail::for_scope(&Scope::System).expect("system jail")
+        };
+        let root = jail.open_root().expect("open /");
+        let read = jail.call(&root, "readFile", &json!({ "path": "/etc/os-release" }));
+        assert!(read.is_ok(), "{read:?}");
+        // environ would fail its own open (EACCES) if it got that far: the
+        // mount is checked first, so the answer is the crossing.
+        for path in ["/proc/self/environ", "/proc/self/status", "/sys/kernel", "/dev/null"] {
+            let method = if path == "/sys/kernel" { "readDirectory" } else { "readFile" };
+            let err = format!("{:#}", jail.call(&root, method, &json!({ "path": path })).unwrap_err());
+            assert!(err.contains("leads outside"), "{path}: {err}");
+        }
+        let err = format!("{:#}", jail.call(&root, "stat", &json!({ "path": "/proc" })).unwrap_err());
+        assert!(err.contains("leads outside"), "/proc: {err}");
+    }
+
     #[test]
     fn a_fifo_is_refused_instead_of_waited_on() {
         let fx = Fixture::home();
@@ -1534,6 +1700,8 @@ mod tests {
         assert_eq!(scope_before, Scope::System);
         let jail_before = Jail {
             root: dir.path().to_path_buf(),
+            // The grant is under test, not the mount table (the temp dir may be on tmpfs).
+            mounts: None,
             ..Jail::for_scope(&scope_before).unwrap()
         };
         assert!(!jail_before.writable);
@@ -1551,6 +1719,8 @@ mod tests {
         assert_eq!(base_jail.owner, Owner { uid: 0, gid: 0 });
         let jail_granted = Jail {
             root: dir.path().to_path_buf(),
+            // The grant is under test, not the mount table (the temp dir may be on tmpfs).
+            mounts: None,
             ..base_jail
         };
         let root_granted = jail_granted.open_root().unwrap();
@@ -1581,6 +1751,8 @@ mod tests {
         assert_eq!(scope_after, Scope::System);
         let jail_after = Jail {
             root: dir.path().to_path_buf(),
+            // The grant is under test, not the mount table (the temp dir may be on tmpfs).
+            mounts: None,
             ..Jail::for_scope(&scope_after).unwrap()
         };
         assert!(!jail_after.writable);

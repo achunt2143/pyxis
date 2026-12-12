@@ -85,7 +85,7 @@ tcall getClock
 TX=$((CX + 131)); TY=$((CY + 347)); echo "date and time $TX,$TY"
 #!pointer click $TX $TY
 sleep 2
-( echo-cli watch --signal TimezoneChanged --seconds 25 > /root/tz-signal.log 2>&1 & ) ; sleep 1
+( echo-cli watch --signal TimezoneChanged --seconds 25 > /var/tmp/tz-signal.log 2>&1 & ) ; sleep 1
 # Aim at the middle of the search box and of the first result, not their edges:
 # remochi 0.4's Prelude font sets text a few px taller on the device than in a
 # desktop browser (the box is 273-307 below the content's top in Chrome,
@@ -109,7 +109,7 @@ tcall getClock | grep -o '"utc_offset_minutes":-\?[0-9]*'
 readlink /etc/localtime; cat /etc/timezone
 sleep 2
 #!must TimezoneChanged-OK
-grep -q 'Asia/Tokyo' /root/tz-signal.log && echo TimezoneChanged-OK || { echo "NO-SIGNAL"; cat /root/tz-signal.log; }
+grep -q 'Asia/Tokyo' /var/tmp/tz-signal.log && echo TimezoneChanged-OK || { echo "NO-SIGNAL"; cat /var/tmp/tz-signal.log; }
 # The location follows the zone: Tokyo's coordinates, for the sun.
 #!must "source":"zone"
 tcall getLocation

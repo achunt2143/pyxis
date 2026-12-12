@@ -441,17 +441,17 @@ PKG=$(ls $HDIR/com.pyxis.hello_*.ipk 2>/dev/null | head -1); echo "PKG=$PKG"
 #!must allow-unsigned-packages
 ls /etc/pyxis/allow-unsigned-packages 2>&1
 opkg list-installed | grep -q com.pyxis.hello && echo-cli call org.pyxis.installer Remove --interface org.pyxis.installer --args '{"package":"com.pyxis.hello"}' > /dev/null 2>&1; echo cleaned
-start_watch /root/pr.log
-bg_install /root/install1.log
-waitfor /root/pr.log 'package.install' 40 && echo REQUESTED || echo NOT-REQUESTED
+start_watch /var/tmp/pr.log
+bg_install /var/tmp/install1.log
+waitfor /var/tmp/pr.log 'package.install' 40 && echo REQUESTED || echo NOT-REQUESTED
 sleep 3
-R1=$(rid /root/pr.log); echo "R1=$R1"
+R1=$(rid /var/tmp/pr.log); echo "R1=$R1"
 echo "STATE root dialog asking for the password to install a package"
 #!shot tour-root-dialog
 priv Dismiss "{\"requestId\":\"$R1\"}" | grep '"ok"'
-waitfor /root/install1.log 'EXIT=' 40 && echo INSTALL-FINISHED || echo INSTALL-STILL-HELD
+waitfor /var/tmp/install1.log 'EXIT=' 40 && echo INSTALL-FINISHED || echo INSTALL-STILL-HELD
 sleep 2
-rm -f /root/pr.log /root/install1.log
+rm -f /var/tmp/pr.log /var/tmp/install1.log
 
 echo "=== 14. the Shut Down confirmation ==="
 #!pointer click 1220 18
