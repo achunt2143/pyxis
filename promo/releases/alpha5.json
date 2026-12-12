@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "release": {
+    "id": "alpha5",
+    "name": "PYXIS",
+    "version": "ALPHA 5",
+    "stingTitle": "PYXIS ALPHA 5",
+    "bootWordmark": "PYXIS",
+    "tagline": "Where Pyxis became its own desktop."
+  },
+  "timing": {
+    "bpm": 135,
+    "durationSec": 36.0,
+    "stingAtSec": 30.0,
+    "finaleLeadBeats": 2,
+    "trackFadeStartSec": 33.5,
+    "bootOnlyDurationSec": 5.45,
+    "videoCrossfadeMs": 320,
+    "titleFlashBeats": 5.5
+  },
+  "audio": {
+    "boot": {
+      "source": "/home/andrew/geckos/pyxis-sounds/pyxis_flow.wav",
+      "webPath": "./audio/boot.mp3",
+      "fadeStartSec": 3.7,
+      "endSec": 4.0,
+      "flowClicks": [0.0, 0.09, 0.17, 0.24, 0.30, 0.35, 0.40, 0.44, 0.48, 0.52, 0.56, 0.60],
+      "bloomStartSec": 0.58
+    },
+    "track": {
+      "source": "/home/andrew/geckos/pyxis-sounds/pyxis_promo.wav",
+      "webPath": "./audio/promo_track_135bpm.mp3",
+      "startSec": 4.0
+    },
+    "sfx": [
+      {
+        "id": "notif",
+        "source": "/home/andrew/geckos/pyxis-sounds/pyxis_notification.wav",
+        "webPath": "./audio/notification.wav"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "daylight_shell",
+      "label": "DAYLIGHT SHELL",
+      "startSec": 4.0,
+      "source": "/home/andrew/geckos/geckos/promo/video/alpha5/01_daylight_shell.mp4",
+      "webPath": "./video/alpha5/01_daylight_shell.mp4",
+      "startOffsetSec": 0.0,
+      "loop": false,
+      "title": "A DESKTOP OF ITS OWN.",
+      "borderColor": "#69cdff",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#69cdff", "alpha": 0.24 },
+        { "pos": 0.36, "color": "#38bdf8", "alpha": 0.16 },
+        { "pos": 0.68, "color": "#1e1b4b", "alpha": 0.12 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "duyo_glass",
+      "label": "FROSTED GLASS",
+      "startSec": 10.0,
+      "source": "/home/andrew/geckos/geckos/promo/video/alpha5/02_duyo_glass.mp4",
+      "webPath": "./video/alpha5/02_duyo_glass.mp4",
+      "startOffsetSec": 0.0,
+      "loop": false,
+      "title": "FROSTED GLASS. BUILT ON DUYO.",
+      "borderColor": "#f0607a",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#f0607a", "alpha": 0.24 },
+        { "pos": 0.36, "color": "#fb923c", "alpha": 0.16 },
+        { "pos": 0.68, "color": "#4c1d95", "alpha": 0.12 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "cards_vela",
+      "label": "CARDS & VELA",
+      "startSec": 18.0,
+      "source": "/home/andrew/geckos/geckos/promo/video/alpha5/03_cards_vela.mp4",
+      "webPath": "./video/alpha5/03_cards_vela.mp4",
+      "startOffsetSec": 0.0,
+      "loop": false,
+      "title": "CARDS. LUMEN. VELA.",
+      "borderColor": "#a78bfa",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#a78bfa", "alpha": 0.24 },
+        { "pos": 0.38, "color": "#69cdff", "alpha": 0.16 },
+        { "pos": 0.70, "color": "#1e1b4b", "alpha": 0.12 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "lock_security",
+      "label": "LOCK & TRUST",
+      "startSec": 24.0,
+      "source": "/home/andrew/geckos/geckos/promo/video/alpha5/04_lock_security.mp4",
+      "webPath": "./video/alpha5/04_lock_security.mp4",
+      "startOffsetSec": 0.0,
+      "loop": false,
+      "title": null,
+      "borderColor": "#818cf8",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#818cf8", "alpha": 0.24 },
+        { "pos": 0.38, "color": "#69cdff", "alpha": 0.15 },
+        { "pos": 0.70, "color": "#0f172a", "alpha": 0.12 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ],
+      "buttonOverlay": {
+        "label": "UNLOCK",
+        "activeAtSec": 26.0,
+        "sfxId": "notif"
+      }
+    }
+  ],
+  "thumbnail": {
+    "backCard": {
+      "sceneId": "lock_security",
+      "frameIndex": 30,
+      "borderColor": "#a78bfa"
+    },
+    "frontCard": {
+      "sceneId": "cards_vela",
+      "frameIndex": 250,
+      "borderColor": "#f0a6ca"
+    }
+  },
+  "outputs": {
+    "promoMp4": "pyxis_alpha5_promo.mp4",
+    "bootMp4": "pyxis_boot_animation.mp4",
+    "thumbnailPng": "pyxis_alpha5_thumbnail.png"
+  }
+}

@@ -1,0 +1,1138 @@
+/* ==========================================================================
+   Pyxis Alpha 6 — Automated Promo Sequence Styles
+   135 BPM Grid: 1 beat = 444.444ms | 1 bar (4 beats) = 1777.778ms
+   ========================================================================== */
+
+@font-face {
+  font-family: "Lato";
+  src: url("./fonts/Lato-Light.woff") format("woff");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lato";
+  src: url("./fonts/Lato-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lato";
+  src: url("./fonts/Lato-BoldItalic.woff") format("woff");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  /* Remochi & Pyxis Palette */
+  --remochi-yellow: #ffb80d;
+  --remochi-blue: #69cdff;
+  --remochi-red: #ff4a4a;
+
+  --px-black: #000000;
+  --px-white: #ffffff;
+  --px-ink-light: #f7f6f2;
+  --px-ink-dark: #141218;
+  --px-material-dark: rgba(20, 22, 31, 0.78);
+  --px-material-rim: rgba(255, 255, 255, 0.16);
+
+  /* Typography */
+  --font-sans: "Lato", "Helvetica Neue", Arial, sans-serif;
+
+  /* 135 BPM Musical Timing */
+  --beat: 444.444ms;
+  --half-beat: 222.222ms;
+  --bar: 1777.778ms;
+
+  /* Lumen Motion Curves */
+  --ease-lumen: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--px-black);
+  color: var(--px-ink-light);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Core Pyxis Shape Language */
+.px-waterdrop {
+  border-radius: 16px 4px 16px 16px;
+}
+
+/* ==========================================================================
+   Main Stage
+   ========================================================================== */
+
+.stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--px-black);
+}
+
+.stage.is-playing {
+  cursor: none;
+}
+
+/* ==========================================================================
+   Cinematic 16:10 Waterdrop Video Stage (uncropped 1280x800 desktop)
+   ========================================================================== */
+
+.video-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #05060a;
+  overflow: hidden;
+  --scene-ambient: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(105, 205, 255, 0.22) 0%,
+    rgba(12, 19, 34, 0.12) 70%,
+    rgba(5, 6, 10, 0) 98%
+  );
+  --scene-border: rgba(255, 255, 255, 0.24);
+}
+
+.stage-ambient {
+  position: absolute;
+  width: 115vmax;
+  height: 115vmax;
+  border-radius: 50%;
+  background: var(--scene-ambient);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(0.94);
+  transition:
+    opacity 550ms var(--ease-lumen),
+    transform 600ms var(--ease-lumen);
+  will-change: opacity, transform;
+}
+
+.video-layer[data-scene] .stage-ambient {
+  opacity: 0.9;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.cinema-viewport {
+  position: relative;
+  width: min(94vw, calc(90vh * 1.6));
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background-color: var(--px-black);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 28px 90px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.96);
+  transition:
+    opacity 360ms var(--ease-lumen),
+    transform 650ms var(--ease-lumen),
+    border-color 450ms var(--ease-lumen),
+    box-shadow 450ms var(--ease-lumen);
+  will-change: transform, opacity;
+}
+
+.video-layer[data-scene] .cinema-viewport {
+  opacity: 1;
+  transform: none;
+  border-color: var(--scene-border);
+}
+
+.cinema-viewport.is-finale-buildup {
+  transform: translate3d(0, 0, 0) scale(0.92) !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  box-shadow:
+    0 0 80px rgba(255, 255, 255, 0.38),
+    0 24px 70px rgba(0, 0, 0, 0.65) !important;
+  transition:
+    transform 820ms cubic-bezier(0.32, 0, 0.67, 0),
+    border-color 820ms ease-in,
+    box-shadow 820ms ease-in;
+}
+
+.cinema-glint {
+  position: absolute;
+  inset: -15% -35%;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0) 36%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0) 64%
+  );
+  transform: translate3d(-75%, 0, 0);
+  will-change: transform, opacity;
+}
+
+.cinema-glint.is-sweeping {
+  animation: settleGlint 640ms var(--ease-lumen) forwards;
+}
+
+@keyframes settleGlint {
+  0% {
+    opacity: 0;
+    transform: translate3d(-75%, 0, 0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(75%, 0, 0);
+  }
+}
+
+.promo-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  transition: opacity 320ms var(--ease-lumen);
+  will-change: opacity;
+}
+
+.promo-video.is-visible {
+  opacity: 1;
+}
+
+.promo-video.is-top {
+  z-index: 2;
+}
+
+/* Soft contrast scrim for bright frames during title flashes */
+.scrim-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 72% 46% at 50% 50%,
+    rgba(10, 12, 18, 0.56) 0%,
+    rgba(10, 12, 18, 0.24) 55%,
+    rgba(10, 12, 18, 0.08) 100%
+  );
+  transition: opacity var(--beat) var(--ease-lumen);
+}
+
+.scrim-layer.is-visible {
+  opacity: 1;
+}
+
+/* Optical impact / whiteout surge overlay */
+.impact-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 238, 198, 0.62) 38%,
+    rgba(105, 205, 255, 0.22) 70%,
+    rgba(255, 255, 255, 0) 98%
+  );
+  transform: translate3d(0, 0, 0) scale(0.92);
+  will-change: opacity, transform;
+}
+
+.impact-flash.is-kick-flash {
+  animation: kickImpactFlash 420ms var(--ease-lumen) forwards;
+}
+
+.impact-flash.is-finale-surge {
+  animation: finaleSurge 880ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+
+@keyframes kickImpactFlash {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.08);
+  }
+}
+
+@keyframes finaleSurge {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.65);
+  }
+  100% {
+    opacity: 0.88;
+    transform: translate3d(0, 0, 0) scale(1.22);
+  }
+}
+
+/* Pure white surface & expanding portal for 0:30 The Sting */
+.sting-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sting-backdrop.is-visible {
+  opacity: 1;
+  background-color: var(--px-white);
+  transition: background-color 280ms var(--ease-lumen) 120ms;
+}
+
+.sting-portal {
+  position: absolute;
+  width: 120vmax;
+  height: 120vmax;
+  border-radius: 50%;
+  background: var(--px-white);
+  transform: translate3d(0, 0, 0) scale(0.02);
+  will-change: transform;
+}
+
+.sting-backdrop.is-visible .sting-portal {
+  animation: stingPortalOpen 340ms var(--ease-snap) forwards;
+}
+
+.sting-wave {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 2px solid rgba(105, 205, 255, 0.65);
+  box-shadow: 0 0 28px rgba(255, 184, 13, 0.24);
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.3);
+  will-change: transform, opacity;
+}
+
+.sting-backdrop.is-visible .sting-wave {
+  animation: stingWaveOut 920ms var(--ease-lumen) 60ms forwards;
+}
+
+@keyframes stingPortalOpen {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.02);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.35);
+  }
+}
+
+@keyframes stingWaveOut {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(0, 0, 0) scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(5.5);
+  }
+}
+
+/* ==========================================================================
+   Flow Sound Signature Ambient Glow & Expanding Shimmer Ring (0:00–0:04)
+   Zero CSS blur() filters — pure smooth multi-stop radial gradients + GPU scale/opacity
+   ========================================================================== */
+
+.flow-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--beat) var(--ease-lumen);
+}
+
+.flow-aura.is-exiting {
+  opacity: 0;
+}
+
+.flow-aura__pad {
+  position: absolute;
+  width: clamp(560px, 68vw, 960px);
+  height: clamp(420px, 50vw, 720px);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse closest-side at 50% 50%,
+    rgba(255, 224, 168, 0.24) 0%,
+    rgba(130, 198, 255, 0.16) 34%,
+    rgba(105, 205, 255, 0.08) 62%,
+    rgba(105, 205, 255, 0.02) 82%,
+    rgba(0, 0, 0, 0) 98%
+  );
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.72);
+  will-change: opacity, transform;
+}
+
+.flow-aura__core {
+  position: absolute;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(255, 232, 175, 0.72) 32%,
+    rgba(105, 205, 255, 0.34) 64%,
+    rgba(255, 74, 74, 0.08) 84%,
+    rgba(0, 0, 0, 0) 98%
+  );
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.25);
+  will-change: opacity, transform;
+}
+
+.flow-aura__ring {
+  position: absolute;
+  width: clamp(180px, 22vw, 300px);
+  height: clamp(180px, 22vw, 300px);
+  border-radius: 50%;
+  border: 1.5px solid rgba(247, 246, 242, 0.36);
+  box-shadow: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.35);
+  will-change: opacity, transform;
+}
+
+.flow-aura__ring--shimmer {
+  border-width: 1px;
+  border-color: rgba(105, 205, 255, 0.42);
+  box-shadow: none;
+}
+
+.flow-motes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.flow-mote {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.flow-mote[data-index="0"] {
+  background: #ffb80d;
+  box-shadow: 0 0 10px rgba(255, 184, 13, 0.8);
+}
+
+.flow-mote[data-index="1"] {
+  background: #ffd98a;
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.75);
+}
+
+.flow-mote[data-index="2"] {
+  background: #f7f6f2;
+  box-shadow: 0 0 10px rgba(247, 246, 242, 0.85);
+}
+
+.flow-mote[data-index="3"] {
+  background: #69cdff;
+  box-shadow: 0 0 10px rgba(105, 205, 255, 0.85);
+}
+
+.flow-mote[data-index="4"] {
+  background: #9be0ff;
+  box-shadow: 0 0 10px rgba(155, 224, 255, 0.75);
+}
+
+.flow-mote[data-index="5"] {
+  background: #ff4a4a;
+  box-shadow: 0 0 10px rgba(255, 74, 74, 0.8);
+}
+
+/* ==========================================================================
+   Remochi Shapes (The Drop & The Sting)
+   ========================================================================== */
+
+.remochi-shapes {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 3vw, 44px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.94);
+  transition:
+    opacity var(--beat) var(--ease-lumen),
+    transform var(--beat) var(--ease-lumen);
+}
+
+.remochi-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+
+.remochi-halo {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.7);
+  will-change: transform, opacity;
+}
+
+.remochi-halo--triangle {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 184, 13, 0.52) 0%,
+    rgba(255, 184, 13, 0.28) 26%,
+    rgba(255, 184, 13, 0.11) 54%,
+    rgba(255, 184, 13, 0.03) 76%,
+    rgba(255, 184, 13, 0) 98%
+  );
+}
+
+.remochi-halo--square {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(105, 205, 255, 0.54) 0%,
+    rgba(105, 205, 255, 0.30) 26%,
+    rgba(105, 205, 255, 0.12) 54%,
+    rgba(105, 205, 255, 0.03) 76%,
+    rgba(105, 205, 255, 0) 98%
+  );
+}
+
+.remochi-halo--circle {
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(255, 74, 74, 0.52) 0%,
+    rgba(255, 74, 74, 0.28) 26%,
+    rgba(255, 74, 74, 0.11) 54%,
+    rgba(255, 74, 74, 0.03) 76%,
+    rgba(255, 74, 74, 0) 98%
+  );
+}
+
+.remochi-shape {
+  position: relative;
+  width: clamp(44px, 5vw, 68px);
+  height: clamp(44px, 5vw, 68px);
+  filter: none;
+  will-change: transform, opacity;
+}
+
+.remochi-ripple {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(0.65);
+  will-change: transform, opacity;
+}
+
+.remochi-ripple--triangle {
+  color: var(--remochi-yellow);
+}
+
+.remochi-ripple--square {
+  color: var(--remochi-blue);
+}
+
+.remochi-ripple--circle {
+  color: var(--remochi-red);
+}
+
+/* Phase 1–3 (0–4000ms): JS-driven continuous 60/120fps physics locked to pyxis_flow */
+.remochi-shapes.is-flow-live {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: none;
+}
+
+/* Shared center origin during orbital escapement -> stereo unfurl */
+.remochi-shapes.is-flow-live .remochi-slot {
+  position: absolute;
+}
+
+/* 0:04 - Fade out into Kick */
+.remochi-shapes.is-exiting {
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(1.05);
+  transition:
+    opacity var(--beat) var(--ease-lumen),
+    transform var(--beat) var(--ease-lumen);
+}
+
+/* Standalone Boot Wordmark (Boot Animation Only mode) */
+.boot-wordmark {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.boot-wordmark__text {
+  font-family: var(--font-sans);
+  font-weight: 300;
+  font-style: normal;
+  font-size: clamp(18px, 2.2vw, 30px);
+  text-transform: uppercase;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  color: rgba(247, 246, 242, 0.92);
+  opacity: 0;
+  transform: translate3d(0, 86px, 0);
+  will-change: transform, opacity;
+}
+
+/* 0:30 - The Sting: Snap sharply into center of pure white screen */
+.remochi-shapes.is-sting {
+  opacity: 1;
+  gap: clamp(20px, 3vw, 44px);
+  transform: translate3d(0, -48px, 0) scale(1);
+  transition: none;
+}
+
+.remochi-shapes.is-sting .remochi-slot {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.remochi-shapes.is-sting .remochi-halo,
+.remochi-shapes.is-sting .remochi-ripple {
+  opacity: 0 !important;
+}
+
+.remochi-shapes.is-sting .remochi-shape {
+  opacity: 1;
+  transform: scale(1);
+  filter: none;
+}
+
+.remochi-shapes.is-sting .remochi-shape--triangle {
+  animation: remochiStingLeft 460ms var(--ease-snap) 40ms both;
+}
+
+.remochi-shapes.is-sting .remochi-shape--square {
+  animation: remochiStingCenter 440ms var(--ease-snap) 90ms both;
+}
+
+.remochi-shapes.is-sting .remochi-shape--circle {
+  animation: remochiStingRight 460ms var(--ease-snap) 140ms both;
+}
+
+@keyframes remochiStingLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, -22px, 0) scale(0.35) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.09) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes remochiStingCenter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.35);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes remochiStingRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, -22px, 0) scale(0.35);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.09);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* ==========================================================================
+   Display Typography (Lato Light, uppercase, letter-spacing: 0.14em)
+   ========================================================================== */
+
+.title-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6vw;
+  pointer-events: none;
+}
+
+.promo-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 300;
+  font-style: normal;
+  font-size: clamp(28px, 4.4vw, 66px);
+  line-height: 1.18;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+  text-align: center;
+  color: var(--px-white);
+  text-shadow: 0 6px 32px rgba(0, 0, 0, 0.56);
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+.promo-title.is-flashing {
+  animation: titleFlash calc(var(--beat) * 5.5) var(--ease-lumen) forwards;
+}
+
+.promo-title.is-sting-title {
+  color: var(--px-ink-dark);
+  text-shadow: none;
+  font-size: clamp(26px, 3.8vw, 54px);
+  transform: translate3d(0, 44px, 0);
+  animation: stingTitleIn calc(var(--beat) * 1.8) var(--ease-lumen) 180ms both;
+}
+
+@keyframes titleFlash {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(1.02);
+  }
+}
+
+@keyframes stingTitleIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 58px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 44px, 0) scale(1);
+  }
+}
+
+/* ==========================================================================
+   Remochi ( BUTTON ) Signature & 0:24 ( SYSTEMD ) Overlay
+   ========================================================================== */
+
+.remochi-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.96);
+  transition:
+    opacity var(--beat) var(--ease-lumen),
+    transform var(--beat) var(--ease-lumen);
+}
+
+.remochi-overlay.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.remochi-overlay.is-buildup {
+  transform: translate3d(0, 0, 0) scale(1.08);
+  transition: transform 820ms cubic-bezier(0.32, 0, 0.67, 0);
+}
+
+.remochi-pulse-ring {
+  position: absolute;
+  width: 240px;
+  height: 110px;
+  border-radius: 16px 4px 16px 16px;
+  border: 2px solid var(--remochi-blue);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scale(0.92);
+  will-change: transform, opacity;
+}
+
+.remochi-pulse-ring.is-pulsing {
+  animation: systemdPulseOut 820ms var(--ease-lumen) forwards;
+}
+
+@keyframes systemdPulseOut {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.55);
+  }
+}
+
+.remochi-pill {
+  background: var(--px-material-dark);
+  border: 1px solid var(--px-material-rim);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  padding: clamp(18px, 2.4vw, 28px) clamp(32px, 4.2vw, 52px);
+}
+
+.remochi-button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 6px 4px 10px;
+  color: var(--px-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  transition: transform 200ms var(--ease-lumen);
+}
+
+.remochi-button__inner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22em;
+  font-size: clamp(24px, 3vw, 40px);
+  line-height: 1;
+}
+
+/* Upright bold brackets */
+.remochi-bracket {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-style: normal;
+  font-size: 1.55em;
+  line-height: 0.9;
+  display: inline-block;
+  transform: translateY(-0.04em);
+  transition:
+    transform 280ms var(--ease-snap),
+    color 240ms var(--ease-lumen);
+}
+
+/* Lato BoldItalic label */
+.remochi-label {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  padding: 0 0.12em;
+  display: inline-block;
+}
+
+/* #69cdff underline bar that animates on active state */
+.remochi-underline {
+  position: absolute;
+  left: 0.72em;
+  right: 0.72em;
+  bottom: -0.26em;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--remochi-blue);
+  box-shadow: 0 0 14px rgba(105, 205, 255, 0.75);
+  transform-origin: center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Active state triggered at 0:26 */
+.remochi-button.is-active {
+  transform: scale(1.05);
+}
+
+.remochi-button.is-active .remochi-bracket--left {
+  transform: translate(-8px, -0.04em);
+  color: var(--remochi-blue);
+}
+
+.remochi-button.is-active .remochi-bracket--right {
+  transform: translate(8px, -0.04em);
+  color: var(--remochi-blue);
+}
+
+.remochi-button.is-active .remochi-underline {
+  animation: remochiUnderlinePulse var(--beat) var(--ease-snap) forwards;
+}
+
+@keyframes remochiUnderlinePulse {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+    box-shadow: 0 0 0 rgba(105, 205, 255, 0);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleX(1.06);
+    box-shadow: 0 0 22px rgba(105, 205, 255, 0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+    box-shadow: 0 0 14px rgba(105, 205, 255, 0.75);
+  }
+}
+
+/* ==========================================================================
+   Start Promo Overlay
+   ========================================================================== */
+
+.start-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, #161822 0%, #050508 75%);
+  transition: opacity var(--half-beat) var(--ease-lumen);
+}
+
+.start-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.start-card {
+  width: min(460px, 100%);
+  padding: 36px 32px 28px;
+  background: rgba(25, 27, 36, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.start-card__marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.start-card__eyebrow {
+  margin: 0;
+  font-weight: 300;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(247, 246, 242, 0.78);
+}
+
+.start-card__status {
+  margin: 0;
+  font-weight: 400;
+  font-size: 13px;
+  color: rgba(247, 246, 242, 0.58);
+}
+
+.start-btn {
+  margin: 6px 0 4px;
+}
+
+.start-btn .remochi-button__inner {
+  font-size: 28px;
+}
+
+.start-btn:hover .remochi-underline,
+.start-btn:focus-visible .remochi-underline {
+  opacity: 1;
+  transform: scaleX(1);
+  transition: transform 220ms var(--ease-snap), opacity 220ms var(--ease-lumen);
+}
+
+.start-btn:hover .remochi-bracket--left,
+.start-btn:focus-visible .remochi-bracket--left {
+  transform: translate(-5px, -0.04em);
+}
+
+.start-btn:hover .remochi-bracket--right,
+.start-btn:focus-visible .remochi-bracket--right {
+  transform: translate(5px, -0.04em);
+}
+
+.start-card__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(247, 246, 242, 0.72);
+  cursor: pointer;
+}
+
+.start-card__option input {
+  accent-color: var(--remochi-blue);
+  cursor: pointer;
+}
+
+.start-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+}
+
+.start-card__control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(247, 246, 242, 0.72);
+}
+
+.start-card__select {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--px-ink-light);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  outline: none;
+}
+
+.start-card__select:focus-visible {
+  border-color: var(--remochi-blue);
+}
+
+.start-card__select option {
+  background: #191b24;
+  color: #f7f6f2;
+}
+
+.start-card__hints {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: rgba(247, 246, 242, 0.45);
+}
+
+.start-card__hints kbd {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(247, 246, 242, 0.85);
+}
+
+/* ==========================================================================
+   Optional Debug Timing / Beat HUD (toggled via 'D')
+   ========================================================================== */
+
+.debug-hud {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: rgba(16, 18, 26, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--px-ink-light);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+.debug-hud[hidden] {
+  display: none;
+}

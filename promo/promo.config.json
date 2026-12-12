@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "release": {
+    "id": "alpha6",
+    "name": "PYXIS",
+    "version": "ALPHA 6",
+    "stingTitle": "PYXIS ALPHA 6",
+    "bootWordmark": "PYXIS",
+    "tagline": "A desktop that behaves like light."
+  },
+  "timing": {
+    "bpm": 135,
+    "durationSec": 36.0,
+    "stingAtSec": 30.0,
+    "finaleLeadBeats": 2,
+    "trackFadeStartSec": 33.5,
+    "bootOnlyDurationSec": 5.45,
+    "videoCrossfadeMs": 320,
+    "titleFlashBeats": 5.5
+  },
+  "audio": {
+    "boot": {
+      "source": "/home/andrew/geckos/pyxis-sounds/pyxis_flow.wav",
+      "webPath": "./audio/boot.mp3",
+      "fadeStartSec": 3.7,
+      "endSec": 4.0,
+      "flowClicks": [0.0, 0.09, 0.17, 0.24, 0.30, 0.35, 0.40, 0.44, 0.48, 0.52, 0.56, 0.60],
+      "bloomStartSec": 0.58
+    },
+    "track": {
+      "source": "/home/andrew/geckos/pyxis-sounds/pyxis_promo.wav",
+      "webPath": "./audio/promo_track_135bpm.mp3",
+      "startSec": 4.0
+    },
+    "sfx": [
+      {
+        "id": "notif",
+        "source": "/home/andrew/geckos/pyxis-sounds/pyxis_notification.wav",
+        "webPath": "./audio/notification.wav"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bloom",
+      "label": "THE KICK",
+      "startSec": 4.0,
+      "source": "/home/andrew/geckos/geckos/target/captures/Clip_01.mp4",
+      "webPath": "./video/01_app_bloom.mp4",
+      "startOffsetSec": 0.0,
+      "loop": false,
+      "title": "A DESKTOP...",
+      "borderColor": "#eab308",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#eab308", "alpha": 0.22 },
+        { "pos": 0.36, "color": "#0284c7", "alpha": 0.16 },
+        { "pos": 0.68, "color": "#0d1d33", "alpha": 0.10 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "drag",
+      "label": "LUMEN MOTION",
+      "startSec": 10.0,
+      "source": "/home/andrew/geckos/geckos/target/captures/Clip_02.mp4",
+      "webPath": "./video/02_lumen_drag.mp4",
+      "startOffsetSec": 0.0,
+      "loop": true,
+      "title": "...THAT BEHAVES LIKE LIGHT.",
+      "borderColor": "#d97706",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#d97706", "alpha": 0.24 },
+        { "pos": 0.36, "color": "#f0607a", "alpha": 0.16 },
+        { "pos": 0.68, "color": "#3a2448", "alpha": 0.10 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "daylight",
+      "label": "REAL TIME",
+      "startSec": 18.0,
+      "source": "/home/andrew/geckos/geckos/target/captures/Clip_03.mp4",
+      "webPath": "./video/03_daylight_timelapse.mp4",
+      "startOffsetSec": 2.0,
+      "loop": false,
+      "title": "REAL TIME. REAL DAY.",
+      "borderColor": "#69cdff",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#69cdff", "alpha": 0.22 },
+        { "pos": 0.38, "color": "#764ba2", "alpha": 0.16 },
+        { "pos": 0.70, "color": "#0c1322", "alpha": 0.12 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "terminal",
+      "label": "THE MATERIAL",
+      "startSec": 24.0,
+      "source": "/home/andrew/geckos/geckos/target/captures/Clip_05.mp4",
+      "webPath": "./video/04_terminal_ui.mp4",
+      "startOffsetSec": 0.0,
+      "loop": true,
+      "title": null,
+      "borderColor": "#34d399",
+      "ambientStops": [
+        { "pos": 0.0, "color": "#34d399", "alpha": 0.22 },
+        { "pos": 0.38, "color": "#69cdff", "alpha": 0.12 },
+        { "pos": 0.70, "color": "#090b10", "alpha": 0.10 },
+        { "pos": 0.98, "color": "#05060a", "alpha": 0.0 }
+      ],
+      "buttonOverlay": {
+        "label": "SYSTEMD",
+        "activeAtSec": 26.0,
+        "sfxId": "notif"
+      }
+    }
+  ],
+  "thumbnail": {
+    "backCard": {
+      "sceneId": "terminal",
+      "frameIndex": 180,
+      "borderColor": "#34d399"
+    },
+    "frontCard": {
+      "sceneId": "drag",
+      "frameIndex": 60,
+      "borderColor": "#ffd6a5"
+    }
+  },
+  "outputs": {
+    "promoMp4": "pyxis_alpha6_promo.mp4",
+    "bootMp4": "pyxis_boot_animation.mp4",
+    "thumbnailPng": "pyxis_alpha6_thumbnail.png"
+  }
+}

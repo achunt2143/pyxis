@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pyxis — Promo Sequence</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./timeline.js" defer></script>
+</head>
+<body>
+  <main id="stage" class="stage" aria-label="Pyxis promo stage">
+    <!-- Cinematic 16:10 Waterdrop Video Stage (uncropped 1280x800 desktop) -->
+    <div id="videoLayer" class="video-layer" aria-hidden="true">
+      <div id="stageAmbient" class="stage-ambient"></div>
+      <div id="cinemaViewport" class="cinema-viewport px-waterdrop">
+        <!-- Populated dynamically from promo.config.json -->
+        <div id="cinemaGlint" class="cinema-glint"></div>
+      </div>
+    </div>
+
+    <!-- Subtle contrast scrim behind flashed typography -->
+    <div id="scrimLayer" class="scrim-layer" aria-hidden="true"></div>
+
+    <!-- Optical impact / whiteout surge overlay -->
+    <div id="impactFlash" class="impact-flash" aria-hidden="true"></div>
+
+    <!-- Pure white backdrop & expanding whiteout portal for 0:30 The Sting -->
+    <div id="stingBackdrop" class="sting-backdrop" aria-hidden="true">
+      <div id="stingPortal" class="sting-portal"></div>
+      <div id="stingWave" class="sting-wave"></div>
+    </div>
+
+    <!-- Flow Sound Signature Optical Layer (0:00–0:04 promo / 0:00–0:05.4 boot) -->
+    <div id="flowAura" class="flow-aura" aria-hidden="true">
+      <div id="flowPadGlow" class="flow-aura__pad"></div>
+      <div id="flowCoreOrb" class="flow-aura__core"></div>
+      <div id="flowRingPrimary" class="flow-aura__ring flow-aura__ring--primary"></div>
+      <div id="flowRingShimmer" class="flow-aura__ring flow-aura__ring--shimmer"></div>
+      <div id="flowMotes" class="flow-motes">
+        <span class="flow-mote" data-index="0"></span>
+        <span class="flow-mote" data-index="1"></span>
+        <span class="flow-mote" data-index="2"></span>
+        <span class="flow-mote" data-index="3"></span>
+        <span class="flow-mote" data-index="4"></span>
+        <span class="flow-mote" data-index="5"></span>
+      </div>
+    </div>
+
+    <!-- Remochi Shapes (Drop & Sting) -->
+    <div id="remochiShapes" class="remochi-shapes" aria-hidden="true">
+      <div class="remochi-slot remochi-slot--triangle">
+        <div class="remochi-halo remochi-halo--triangle"></div>
+        <div class="remochi-ripple remochi-ripple--triangle"></div>
+        <svg class="remochi-shape remochi-shape--triangle" viewBox="0 0 64 64" width="64" height="64">
+          <path d="M8 14 L56 14 L32 54 Z" fill="#ffb80d" stroke="#5d4305" stroke-width="2" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div class="remochi-slot remochi-slot--square">
+        <div class="remochi-halo remochi-halo--square"></div>
+        <div class="remochi-ripple remochi-ripple--square"></div>
+        <svg class="remochi-shape remochi-shape--square" viewBox="0 0 64 64" width="64" height="64">
+          <rect x="11" y="11" width="42" height="42" rx="6" fill="#69cdff" stroke="#33647c" stroke-width="2" />
+        </svg>
+      </div>
+      <div class="remochi-slot remochi-slot--circle">
+        <div class="remochi-halo remochi-halo--circle"></div>
+        <div class="remochi-ripple remochi-ripple--circle"></div>
+        <svg class="remochi-shape remochi-shape--circle" viewBox="0 0 64 64" width="64" height="64">
+          <circle cx="32" cy="32" r="22" fill="#ff4a4a" stroke="#a12c2c" stroke-width="2" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- Standalone Boot Wordmark (active only in Boot Animation Only mode) -->
+    <div id="bootWordmark" class="boot-wordmark" aria-hidden="true">
+      <span id="bootWordmarkText" class="boot-wordmark__text">PYXIS</span>
+    </div>
+
+    <!-- Large Display Typography Flash Overlay -->
+    <div id="titleStage" class="title-stage" aria-live="polite">
+      <h1 id="titleText" class="promo-title"></h1>
+    </div>
+
+    <!-- Optional Scene Remochi ( BUTTON ) Overlay -->
+    <div id="remochiOverlay" class="remochi-overlay" aria-hidden="true">
+      <div id="systemdPulse" class="remochi-pulse-ring"></div>
+      <div class="remochi-pill px-waterdrop">
+        <button id="systemdBtn" class="remochi-button" type="button" tabindex="-1">
+          <span class="remochi-button__inner">
+            <span class="remochi-bracket remochi-bracket--left" aria-hidden="true">(</span>
+            <span id="overlayLabel" class="remochi-label">SYSTEMD</span>
+            <span class="remochi-bracket remochi-bracket--right" aria-hidden="true">)</span>
+            <span class="remochi-underline" aria-hidden="true"></span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hidden Audio Pool (populated dynamically from promo.config.json) -->
+    <div id="audioPool" hidden aria-hidden="true"></div>
+
+    <!-- Start Overlay -->
+    <section id="startOverlay" class="start-overlay" aria-label="Launch promo sequence">
+      <div class="start-card px-waterdrop">
+        <div class="start-card__marks" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 5h18l-9 15z" fill="#ffb80d" /></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="#69cdff" /></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8.5" fill="#ff4a4a" /></svg>
+        </div>
+        <p id="startEyebrow" class="start-card__eyebrow">PYXIS ALPHA 6 &middot; 135 BPM</p>
+        <p id="preloadStatus" class="start-card__status">Preloading media assets&hellip;</p>
+        <button id="startBtn" class="remochi-button remochi-button--light start-btn" type="button">
+          <span class="remochi-button__inner">
+            <span class="remochi-bracket remochi-bracket--left" aria-hidden="true">(</span>
+            <span class="remochi-label">Start Promo</span>
+            <span class="remochi-bracket remochi-bracket--right" aria-hidden="true">)</span>
+            <span class="remochi-underline" aria-hidden="true"></span>
+          </span>
+        </button>
+        <label class="start-card__option">
+          <input id="autoFullscreen" type="checkbox" checked>
+          <span>Enter fullscreen on start</span>
+        </label>
+        <div class="start-card__controls">
+          <label class="start-card__control">
+            <span>Mode</span>
+            <select id="sequenceMode" class="start-card__select" aria-label="Sequence mode">
+              <option id="optPromoMode" value="promo" selected>Full Promo (0:36)</option>
+              <option id="optBootMode" value="boot">Boot Animation Only (0:05.5)</option>
+            </select>
+          </label>
+          <label class="start-card__control">
+            <span>Speed</span>
+            <select id="playbackSpeed" class="start-card__select" aria-label="Playback speed">
+              <option value="1" selected>1.0&times; Normal</option>
+              <option value="0.5">0.5&times; Half Speed</option>
+              <option value="0.25">0.25&times; Slow-Mo Inspect</option>
+            </select>
+          </label>
+        </div>
+        <p class="start-card__hints">
+          <kbd>F</kbd> Fullscreen &nbsp;&middot;&nbsp; <kbd>S</kbd> Slow-Mo &nbsp;&middot;&nbsp; <kbd>R</kbd> Reset &nbsp;&middot;&nbsp; <kbd>D</kbd> Beat HUD
+        </p>
+      </div>
+    </section>
+
+    <!-- Optional Beat & Timing HUD (toggled with 'D') -->
+    <aside id="debugHud" class="debug-hud px-waterdrop" hidden>
+      <span id="hudTime">00:00.000</span>
+      <span id="hudBeat">BEAT 00.0</span>
+      <span id="hudCue">READY</span>
+    </aside>
+  </main>
+</body>
+</html>

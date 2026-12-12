@@ -70,3 +70,7 @@ scripts/serial-tests/**/.pyxis/
 
 # mkosi: assembled by mkosi/mkosi.sync, and its outputs
 /mkosi/staging/
+
+# Python bytecode
+__pycache__/
+*.pyc
