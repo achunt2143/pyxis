@@ -341,6 +341,12 @@ boot menu, from a held key, and automatically after repeated failed boots.
 - [ ] Harness: `serial-test.py` gains `--cdrom`, a blank `--disk`, and an
       HTTP server on the host for update payloads.
 
+**G. Files on Remochi's time line.** The Terminal's redesign carried to
+Files (`pyxis-experience/docs/files-makeover-plan.md`): places and the
+folder as panes on a `RepanelStack`, actions in menus at the bottom instead
+of a toolbar, and one pane at a time when narrow. It's the only app redesign
+in this alpha; the rest wait for alpha 8 (D).
+
 ### Exit criteria
 
 - `alpha7-install`: from the ISO, by clicks alone, Pyxis installs to a blank
@@ -405,6 +411,17 @@ on. The webOS samples block any public image until they're replaced.
 - [ ] Apps' waterdrop icons from `waterdrop(size)` (P4).
 - [ ] What the title bar says, now that vela is branded (P6, held for this).
 - [ ] remochi's bracketed caps ("(OK)") fixed or replaced.
+- [ ] The rest of the bundled apps redesigned on Remochi's time line, as the
+      Terminal (alpha 6) and Files (alpha 7) were. Each has a concept canvas
+      and a plan in `pyxis-experience/docs/`:
+      - Notes, Contacts and Tasks, as one family (`pim-makeover-plan.md`);
+      - the App Installer (`installer-makeover-plan.md`);
+      - Settings, whose Sound section takes in B's new controls
+        (`settings-makeover-plan.md`);
+      - vela (`vela-makeover-plan.md`), the largest. It uses only vela's own
+        Gecko ESR build (D9), with no custom or second engine: a privileged
+        chrome module in the existing patch queue reports tabs to Nova, and
+        nothing changes in the engine's C++.
 
 **E. Bloom on Duyo**, if Duyo's whole-tree re-render is fixed. If it isn't,
 keep it as a tracked dependency and don't block the alpha on it.
