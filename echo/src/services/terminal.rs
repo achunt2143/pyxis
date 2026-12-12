@@ -23,7 +23,6 @@
 //! sequences + ASCII text) and shouldn't block landing a real terminal.
 
 use anyhow::{anyhow, Context, Result};
-use nix::pty::{openpty, Winsize};
 use nix::unistd::setsid;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -51,6 +50,10 @@ pub const TERMINAL_IFACE: &str = "org.pyxis.terminal";
 /// foreground job that no output announced (`cd` in a quiet shell, a job that
 /// finishes without printing).
 const STATUS_TICK: Duration = Duration::from_secs(1);
+
+/// How often a reader that is waiting for output checks whether a closed
+/// session's shell has died.
+const CLOSE_POLL_MS: libc::c_int = 100;
 
 /// Longest `job.command` sent, in characters.
 const JOB_COMMAND_MAX: usize = 200;
@@ -85,6 +88,9 @@ struct TerminalSession {
     master: OwnedFd,
     child: Child,
     last_status: Option<Status>,
+    /// `close()` has killed the shell. From then on the reader stops waiting
+    /// for the pty to hang up: see `reap_if_closed`.
+    closing: bool,
 }
 
 pub struct TerminalService {
@@ -157,13 +163,7 @@ impl TerminalService {
     /// to a directory the session user can enter; otherwise the shell starts
     /// where it always did (the user's home).
     pub fn open(self: &Arc<Self>, cols: u16, rows: u16, cwd: Option<&str>) -> Result<String> {
-        let winsize = Winsize {
-            ws_row: rows,
-            ws_col: cols,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        let pty = openpty(Some(&winsize), None).context("openpty")?;
+        let pty = open_pty(cols, rows)?;
         let slave_raw: RawFd = pty.slave.as_raw_fd();
 
         // Command needs three independent fds for stdin/stdout/stderr, all
@@ -271,6 +271,7 @@ impl TerminalService {
                     master: pty.master,
                     child,
                     last_status: None,
+                    closing: false,
                 },
             );
         }
@@ -324,6 +325,28 @@ impl TerminalService {
                 let mut buf = [0u8; 4096];
                 let mut pending = Vec::<u8>::with_capacity(4100);
                 loop {
+                    // Wait for output, but not forever: a closed session's
+                    // pty may never hang up (see `reap_if_closed`).
+                    let mut pfd = libc::pollfd {
+                        fd: master_raw,
+                        events: libc::POLLIN,
+                        revents: 0,
+                    };
+                    // SAFETY: one valid pollfd; the fd stays open until this
+                    // thread removes the session.
+                    let ready = unsafe { libc::poll(&mut pfd, 1, CLOSE_POLL_MS) };
+                    if ready == 0 {
+                        if service.reap_if_closed(&terminal_id) {
+                            break;
+                        }
+                        continue;
+                    }
+                    if ready < 0 {
+                        if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                            continue;
+                        }
+                        break;
+                    }
                     match nix::unistd::read(master_raw, &mut buf) {
                         Ok(0) => break,
                         Ok(n) => {
@@ -366,6 +389,23 @@ impl TerminalService {
             .expect("spawn pty reader thread");
     }
 
+    /// For a session `close()` has killed: whether its shell has died and been
+    /// reaped. The pty hangs up (so the reader sees EOF) only once *every*
+    /// holder of the slave is gone, and a descendant of the shell (a
+    /// background job, a half-started rc script) can outlive it. Waiting for
+    /// that would withhold `TerminalClosed` and the exit code for as long as
+    /// the straggler lives, though both are already known. `Child::wait`
+    /// afterwards returns the status `try_wait` cached.
+    fn reap_if_closed(&self, terminal_id: &str) -> bool {
+        let Ok(mut sessions) = self.sessions.write() else {
+            return false;
+        };
+        let Some(session) = sessions.get_mut(terminal_id) else {
+            return false;
+        };
+        session.closing && matches!(session.child.try_wait(), Ok(Some(_)))
+    }
+
     /// Write keystrokes/input to the shell's stdin (the pty master).
     pub fn write(&self, terminal_id: &str, data: &str) -> Result<()> {
         let sessions = self
@@ -405,9 +445,10 @@ impl TerminalService {
         Ok(())
     }
 
-    /// Terminate the shell and clean up. The reader thread notices the
-    /// master fd going away (read() error) and removes the session/emits
-    /// `TerminalClosed` itself, so this only needs to signal the child.
+    /// Terminate the shell and clean up. The reader thread notices the shell
+    /// is gone (the master hanging up, or `reap_if_closed`) and removes the
+    /// session/emits `TerminalClosed` itself, so this only needs to signal the
+    /// child.
     pub fn close(&self, terminal_id: &str) -> Result<()> {
         let mut sessions = self
             .sessions
@@ -417,6 +458,7 @@ impl TerminalService {
             .get_mut(terminal_id)
             .ok_or_else(|| anyhow!("terminal '{}' not found", terminal_id))?;
         let _ = session.child.kill();
+        session.closing = true;
         Ok(())
     }
 }
@@ -627,13 +669,69 @@ fn configure_unprivileged_env(cmd: &mut Command, target: &PasswdEntry, shell: &s
 }
 
 fn dup_owned(fd: RawFd) -> Result<OwnedFd> {
-    // Plain libc::dup (already a workspace dep) rather than pulling in
-    // nix's separate "fs" feature just for this one call.
-    let dup = unsafe { libc::dup(fd) };
+    // Plain libc (already a workspace dep) rather than pulling in nix's
+    // separate "fs" feature just for this one call. Close-on-exec, like
+    // the original: see `open_pty`.
+    let dup = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
     if dup < 0 {
         return Err(io::Error::last_os_error()).context("dup pty slave fd");
     }
     Ok(unsafe { OwnedFd::from_raw_fd(dup) })
+}
+
+struct Pty {
+    master: OwnedFd,
+    slave: OwnedFd,
+}
+
+/// A pty pair, both ends close-on-exec from the instant they exist.
+///
+/// `openpty(3)` hands back plain fds. Any other thread that forks and execs
+/// before they are flagged (another `open`, or anything else in the daemon
+/// that spawns a child) gives its child a copy, and a leaked *slave* keeps the
+/// master from ever reading EOF when this terminal's own shell dies: no
+/// `TerminalClosed`, no exit code, until the stranger exits too. So the pair
+/// is made with `O_CLOEXEC` rather than flagged afterwards. `Command::spawn`
+/// `dup2`s the slave onto the shell's 0/1/2, which clears the flag on those.
+fn open_pty(cols: u16, rows: u16) -> Result<Pty> {
+    let raw = unsafe { libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if raw < 0 {
+        return Err(io::Error::last_os_error()).context("posix_openpt");
+    }
+    // SAFETY: `raw` is a fresh fd nothing else owns.
+    let master = unsafe { OwnedFd::from_raw_fd(raw) };
+    if unsafe { libc::grantpt(raw) } != 0 {
+        return Err(io::Error::last_os_error()).context("grantpt");
+    }
+    if unsafe { libc::unlockpt(raw) } != 0 {
+        return Err(io::Error::last_os_error()).context("unlockpt");
+    }
+    let mut name = [0 as libc::c_char; 128];
+    let rc = unsafe { libc::ptsname_r(raw, name.as_mut_ptr(), name.len()) };
+    if rc != 0 {
+        return Err(io::Error::from_raw_os_error(rc)).context("ptsname_r");
+    }
+    let slave_raw = unsafe {
+        libc::open(
+            name.as_ptr(),
+            libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC,
+        )
+    };
+    if slave_raw < 0 {
+        return Err(io::Error::last_os_error()).context("open pty slave");
+    }
+    // SAFETY: as above.
+    let slave = unsafe { OwnedFd::from_raw_fd(slave_raw) };
+    let winsize = libc::winsize {
+        ws_row: rows,
+        ws_col: cols,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    if unsafe { libc::ioctl(raw, libc::TIOCSWINSZ as _, &winsize) } < 0 {
+        return Err(io::Error::last_os_error()).context("ioctl TIOCSWINSZ");
+    }
+    Ok(Pty { master, slave })
 }
 
 /// Drain decodable UTF-8 from `pending`, retaining at most 3 trailing bytes
@@ -711,7 +809,7 @@ mod tests {
     #[tokio::test]
     async fn opens_writes_resizes_and_closes_a_real_shell() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).expect("open real pty + shell");
+        let id = { quiet_home(); service.open(80, 24, None).expect("open real pty + shell") };
         assert!(!id.is_empty());
 
         // Give the shell a moment to actually start before writing to it.
@@ -766,10 +864,67 @@ mod tests {
             .count()
     }
 
+    /// Points `HOME` at an empty directory, once, so the test shells start
+    /// without the developer's `~/.bashrc`. That file can run anything (pyenv's
+    /// `rehash` takes a lock all concurrent shells queue on), and under load a
+    /// shell then needs longer than the tests wait just to reach its prompt.
+    fn quiet_home() {
+        static HOME: OnceLock<tempfile::TempDir> = OnceLock::new();
+        HOME.get_or_init(|| {
+            let dir = tempfile::TempDir::new().unwrap();
+            // SAFETY: first call, before any shell is spawned: every test
+            // goes through `open_shell`, and `get_or_init` blocks the rest
+            // until this has run.
+            unsafe { std::env::set_var("HOME", dir.path()) };
+            dir
+        });
+    }
+
+    fn open_shell(service: &Arc<TerminalService>) -> String {
+        quiet_home();
+        service.open(80, 24, None).unwrap()
+    }
+
+    /// Every fd of `pid` that is a pty end, as (fd number, link target).
+    fn pty_fds(pid: u32) -> Vec<(u32, String)> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(format!("/proc/{pid}/fd")).unwrap().flatten() {
+            let Ok(target) = fs::read_link(entry.path()) else { continue };
+            let target = target.to_string_lossy().into_owned();
+            if target.starts_with("/dev/pts/") || target == "/dev/ptmx" {
+                out.push((entry.file_name().to_string_lossy().parse().unwrap(), target));
+            }
+        }
+        out
+    }
+
+    /// A shell must not inherit another terminal's pty (the root cause of the
+    /// flaky `closed_*` tests: a slave leaked by a concurrent `open` kept the
+    /// master from reading EOF). Opened one after the other this is
+    /// deterministic for the master; the slave leaks only while a concurrent
+    /// fork lands inside `open`, which `open_pty`'s O_CLOEXEC rules out.
+    #[test]
+    fn a_shell_inherits_no_other_terminals_pty() {
+        let service = Arc::new(TerminalService::new());
+        let first = open_shell(&service);
+        let second = open_shell(&service);
+        let pid = service.sessions.read().unwrap()[&second].child.id();
+        // Give the shell time to exec (spawn() returns after the exec, but
+        // bash may still be opening /dev/tty).
+        std::thread::sleep(Duration::from_millis(200));
+        let fds = pty_fds(pid);
+        assert!(
+            fds.iter().all(|(n, t)| t != "/dev/ptmx" && (*n <= 2 || *n == 255)),
+            "shell holds extra pty fds: {fds:?}"
+        );
+        service.close(&first).unwrap();
+        service.close(&second).unwrap();
+    }
+
     #[test]
     fn closed_carries_the_exit_code_of_a_normal_exit() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
         service.write(&id, "exit 0\n").unwrap();
         assert_eq!(closed_code(&service, &id), Some(json!(0)));
     }
@@ -777,7 +932,7 @@ mod tests {
     #[test]
     fn closed_carries_a_nonzero_exit_code() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
         service.write(&id, "exit 42\n").unwrap();
         assert_eq!(closed_code(&service, &id), Some(json!(42)));
     }
@@ -785,7 +940,26 @@ mod tests {
     #[test]
     fn closed_reports_128_plus_signal_for_a_killed_shell() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
+        service.close(&id).unwrap();
+        assert_eq!(closed_code(&service, &id), Some(json!(128 + libc::SIGKILL)));
+    }
+
+    /// A descendant that outlives the shell keeps the pty slave open, so the
+    /// master never hangs up. The closed event must not wait for it.
+    #[test]
+    fn closed_does_not_wait_for_a_background_job_holding_the_pty() {
+        let service = Arc::new(TerminalService::new());
+        let id = open_shell(&service);
+        service.write(&id, "sleep 60 &\n").unwrap();
+        let shell = service.sessions.read().unwrap()[&id].child.id();
+        // The job has forked once the shell has a child of its own.
+        wait_for(|| {
+            fs::read_to_string(format!("/proc/{shell}/task/{shell}/children"))
+                .ok()
+                .filter(|c| !c.trim().is_empty())
+        })
+        .expect("background job started");
         service.close(&id).unwrap();
         assert_eq!(closed_code(&service, &id), Some(json!(128 + libc::SIGKILL)));
     }
@@ -793,7 +967,7 @@ mod tests {
     #[test]
     fn closed_is_emitted_after_the_output_and_the_reap() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
         service.write(&id, "echo bye; exit 3\n").unwrap();
         closed_code(&service, &id).expect("closed");
         let emitted = service.emitted.lock().unwrap();
@@ -805,7 +979,7 @@ mod tests {
     #[test]
     fn status_is_sent_once_after_open_and_not_repeated() {
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
         let first = last_status(&service, &id).expect("status right after open");
         assert!(first["cwd"].as_str().unwrap().starts_with('/'));
         assert!(first["job"].is_null());
@@ -821,7 +995,7 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let target = dir.path().canonicalize().unwrap();
         let service = Arc::new(TerminalService::new());
-        let id = service.open(80, 24, None).unwrap();
+        let id = open_shell(&service);
 
         service.write(&id, &format!("cd '{}'\n", target.display())).unwrap();
         let want = target.to_string_lossy().into_owned();
@@ -877,6 +1051,7 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let target = dir.path().canonicalize().unwrap();
         let service = Arc::new(TerminalService::new());
+        quiet_home();
         let id = service.open(80, 24, Some(target.to_str().unwrap())).unwrap();
         let status = last_status(&service, &id).unwrap();
         assert_eq!(status["cwd"], target.to_str().unwrap());
@@ -890,7 +1065,7 @@ mod tests {
         fs::write(&file, "").unwrap();
         let service = Arc::new(TerminalService::new());
         let baseline = {
-            let id = service.open(80, 24, None).unwrap();
+            let id = open_shell(&service);
             let cwd = last_status(&service, &id).unwrap()["cwd"].clone();
             service.close(&id).unwrap();
             cwd
@@ -901,6 +1076,7 @@ mod tests {
             "relative/dir".to_string(),
             "/tmp\0/x".to_string(),
         ] {
+            quiet_home();
             let id = service.open(80, 24, Some(&bad)).unwrap();
             assert_eq!(last_status(&service, &id).unwrap()["cwd"], baseline, "{bad:?}");
             service.close(&id).unwrap();
@@ -918,6 +1094,7 @@ mod tests {
         fs::create_dir(&locked).unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
         let service = Arc::new(TerminalService::new());
+        quiet_home();
         let id = service.open(80, 24, Some(locked.to_str().unwrap())).unwrap();
         assert_ne!(last_status(&service, &id).unwrap()["cwd"], locked.to_str().unwrap());
         service.close(&id).unwrap();
