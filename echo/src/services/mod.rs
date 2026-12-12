@@ -23,6 +23,7 @@ pub mod session;
 pub mod accounts;
 pub mod privilege;
 pub mod update;
+pub mod setup;
 
 // Re-exports for convenience
 pub use filesystem::FilesystemService;
@@ -41,3 +42,4 @@ pub use accounts::{AccountsService, ACCOUNTS_IFACE};
 pub use privilege::{PrivilegeService, PRIVILEGE_IFACE, PRIVILEGE_SERVICE};
 pub use terminal::{TerminalService, TERMINAL_IFACE};
 pub use update::{UpdateService, UPDATE_IFACE};
+pub use setup::{SetupService, SETUP_IFACE};

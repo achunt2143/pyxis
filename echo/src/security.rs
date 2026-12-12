@@ -249,6 +249,11 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             }
             _ => AccessRule::SystemOnly,
         },
+        "org.pyxis.setup" => match method {
+            "getMode" | "listDisks" | "listKeyboards" | "listLanguages" | "install"
+            | "createAccount" => AccessRule::Capability("system:setup"),
+            _ => AccessRule::SystemOnly,
+        },
         "org.pyxis.update" => match method {
             "getState" | "check" | "download" | "getHistory" | "setChannel" => {
                 AccessRule::Capability("system:update")
@@ -743,6 +748,23 @@ mod tests {
             assert!(check_method_call_with_context(&app, "org.pyxis.update", m, None, updater_ctx).is_ok(), "{m}");
         }
         assert!(check_method_call_with_context(&app, "org.pyxis.update", "nonsense", None, updater_ctx).is_err());
+
+        // system:setup is likewise its own capability (the installer app only).
+        let setup_methods =
+            ["getMode", "listDisks", "listKeyboards", "listLanguages", "install", "createAccount"];
+        for m in setup_methods {
+            assert!(check_method_call_with_context(&app, "org.pyxis.setup", m, None, settings_ctx).is_err(), "{m}");
+        }
+        let setup_caps = cap_vec(&["system:setup"]);
+        let setup_ctx = AppCallContext {
+            app_id: Some("org.pyxis.setup"),
+            granted_capabilities: Some(&setup_caps),
+        };
+        for m in setup_methods {
+            assert!(check_method_call_with_context(&app, "org.pyxis.setup", m, None, setup_ctx).is_ok(), "{m}");
+        }
+        assert!(check_method_call_with_context(&app, "org.pyxis.setup", "nonsense", None, setup_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.update", "getState", None, setup_ctx).is_err());
 
         // network:read alone reads but cannot join an access point or repoint DNS.
         let reader_caps = cap_vec(&["network:read"]);

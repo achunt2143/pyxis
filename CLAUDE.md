@@ -1718,6 +1718,46 @@ so don't re-derive it:
   (`pyxis-sdk -p scripts/serial-tests/hello-pyxis package`) after a vroom
   layout change.
 
+## Setup service: installer and first boot (Alpha 7 wave 2, lane setup-svc)
+
+Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §5.2. Host-tested
+with a fake runner, **not yet run on a device** (needs the ISO and the app).
+`org.pyxis.setup` (`echo/src/services/setup.rs`, in-process) has `getMode`
+(`live` = `pyxis.live=1`; `first-boot` = not live, no `/var/lib/pyxis/session-user`,
+no `/etc/pyxis/dev-image`; else `installed`), `listDisks`, `listKeyboards`
+(xkb `evdev.lst`), `listLanguages` (`locale -a`), `install` (live only; answers
+at once, works in a thread, one at a time) and `createAccount` (first boot
+only), with signals `SetupProgress {step, progress}` and `SetupFinished {ok,
+error}`. Capability **`system:setup`**, privileged, image app `org.pyxis.setup`
+only, wired like `system:update` (`access_rule`, `signal_rule`, both bridge
+tables, nova and vroom vocabularies, `system.setup` in appinfo); **no root-access
+dialog**: the gates are the mode and `confirm` = the disk's model typed back.
+Every disk/mount/target-root command goes through `SetupRunner` (tests use a
+fake that records and can fail any call; `PYXIS_SETUP_ROOT`/`PYXIS_SETUP_WORK`
+move what it reads and where it mounts). What is not obvious:
+
+- **A page never sees a device path**: ids are 16 hex of sha256 of the disk's
+  `/dev/disk/by-id` name (a `wwn-` name first). The disk holding a `PYXIS_*`
+  label or `/` is `bootMedium` and is refused.
+- **The passphrase goes to `data-luks format|open DEV` on stdin as its exact
+  bytes, no trailing newline**; the mapping is closed with `cryptsetup close
+  pyxis-data`. The account hash is yescrypt (`session::hash_password_yescrypt`,
+  falls back to SHA-512 on an old libcrypt).
+- **The image's `/var` is copied from a non-recursive `mount --bind /`** (the
+  live `/var` is a tmpfs over it). The account (`passwd`, `group`, `shadow`,
+  `gshadow` from the image's `/etc` plus the user at the first free uid from
+  1002, groups `video,render,audio,input`), `localtime`, `timezone`,
+  `vconsole.conf` (`XKBLAYOUT=`) and `locale.conf` go into
+  `/var/lib/pyxis/etc/upper/` of the new data partition; `createAccount` writes
+  the same files straight into `/etc` (the overlay).
+- A failed step ends in `SetupFinished {ok:false}` with a fixed sentence per step
+  (the cause is only in the log) and unmounts everything it mounted.
+- **Keyboard at run time**: `pyxis-evo.service` starts `/usr/libexec/pyxis/start-evo`
+  (`system/libexec/start-evo`), which parses `XKBLAYOUT`/`XKBVARIANT` out of
+  `/etc/vconsole.conf` into `XKB_DEFAULT_LAYOUT`/`_VARIANT` and execs `evo`.
+- The image gained `fdisk` (sfdisk), `dosfstools`, `xz-utils`, `gpgv`,
+  `cryptsetup-bin` and `xkb-data` (`mkosi/mkosi.conf.d/10-packages.conf`).
+
 ## Roadmap
 
 **The plan from alpha 6 to 1.0 is [`ROADMAP.md`](ROADMAP.md)** (written

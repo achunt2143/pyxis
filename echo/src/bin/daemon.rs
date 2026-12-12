@@ -855,6 +855,9 @@ async fn register_all_services(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::err
     // ==================== UPDATE SERVICE ====================
     register_update_handlers(bus).await?;
 
+    // ==================== SETUP SERVICE (installer, first boot) ====================
+    register_setup_handlers(bus).await?;
+
     // ==================== PROCESS SERVICE ====================
     register_process_handlers(bus).await?;
 
@@ -1305,6 +1308,62 @@ async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
     }
 
     info!("✓ Update service handlers registered");
+    Ok(())
+}
+
+// ==================== SETUP SERVICE HANDLERS ====================
+async fn register_setup_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::error::Error>> {
+    use services::setup::{SetupService, SETUP_IFACE};
+    info!("Registering setup service handlers");
+
+    let runtime = tokio::runtime::Handle::current();
+    let signal_bus = bus.clone();
+    let setup = SetupService::system(Arc::new(move |name, body| {
+        let bus = signal_bus.clone();
+        runtime.spawn(async move {
+            if let Err(e) = bus.emit_signal(SETUP_IFACE, name, body).await {
+                warn!("setup signal {} failed: {}", name, e);
+            }
+        });
+    }));
+
+    // Every method blocks (lsblk, files, password hashing): off the async
+    // threads. `install` returns at once; its work has a thread of its own.
+    fn register(
+        bus: &Arc<IPCBus>,
+        setup: &Arc<SetupService>,
+        method: &'static str,
+        run: fn(&Arc<SetupService>, &serde_json::Value) -> anyhow::Result<serde_json::Value>,
+    ) {
+        let setup = setup.clone();
+        bus.router().register_handler(
+            SETUP_IFACE,
+            method,
+            handler(move |msg| {
+                let setup = setup.clone();
+                Box::pin(async move {
+                    let body = msg.body.clone();
+                    let result = tokio::task::spawn_blocking(move || run(&setup, &body))
+                        .await
+                        .map_err(|e| anyhow::anyhow!("setup task failed: {e}"))
+                        .and_then(|r| r);
+                    match result {
+                        Ok(value) => Ok(Message::method_return(msg.header.message_id, value)),
+                        Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
+                    }
+                })
+            })
+            .into(),
+        );
+    }
+    register(bus, &setup, "getMode", |s, _| Ok(s.get_mode()));
+    register(bus, &setup, "listDisks", |s, _| s.list_disks());
+    register(bus, &setup, "listKeyboards", |s, _| s.list_keyboards());
+    register(bus, &setup, "listLanguages", |s, _| s.list_languages());
+    register(bus, &setup, "install", |s, body| s.install(body));
+    register(bus, &setup, "createAccount", |s, body| s.create_account(body));
+
+    info!("✓ Setup service handlers registered");
     Ok(())
 }
 

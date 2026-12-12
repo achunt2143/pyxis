@@ -413,6 +413,7 @@ pub const KNOWN_CAPABILITIES: &[&str] = &[
     "filesystem:system",
     "filesystem:apps",
     "system:update",
+    "system:setup",
 ];
 
 /// The privileged subset of [`KNOWN_CAPABILITIES`] — the colon-vocabulary
@@ -435,6 +436,7 @@ pub const PRIVILEGED_CAPABILITIES: &[&str] = &[
     "filesystem:system",
     "filesystem:apps",
     "system:update",
+    "system:setup",
 ];
 
 /// The permission vocabulary an `appinfo.json` may declare in
@@ -471,6 +473,7 @@ pub const APPINFO_PERMISSIONS: &[&str] = &[
     "filesystem.system",
     "filesystem.apps",
     "system.update",
+    "system.setup",
 ];
 
 /// The privileged subset of [`APPINFO_PERMISSIONS`]: rights over *other*
@@ -482,8 +485,9 @@ pub const APPINFO_PERMISSIONS: &[&str] = &[
 /// `terminal`, a root shell; and `filesystem.user`, `filesystem.system` and
 /// `filesystem.apps`, which turn an app's filesystem calls from its own data
 /// to the user's home, to the whole root filesystem (read-only), and to
-/// another app's data; and `system.update`, which downloads a new system
-/// image and picks the update channel. Any `appinfo.json` may declare these
+/// another app's data; `system.update`, which downloads a new system
+/// image and picks the update channel; and `system.setup`, which erases a disk
+/// and installs Pyxis on it. Any `appinfo.json` may declare these
 /// (declaration is not the grant — spec §19.2), but they are translated
 /// into bridge capabilities only for apps on [`PRIVILEGED_APP_IDS`].
 /// Without that gate an ipk-installed app could declare `appmanager.install`
@@ -502,6 +506,7 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
     "filesystem.system",
     "filesystem.apps",
     "system.update",
+    "system.setup",
 ];
 
 /// Platform trust list for [`PRIVILEGED_APPINFO_PERMISSIONS`].
@@ -545,6 +550,7 @@ pub const PRIVILEGED_APP_IDS: &[&str] = &[
     "org.pyxis.settings",
     "org.pyxis.terminal",
     "org.pyxis.files",
+    "org.pyxis.setup",
 ];
 
 /// Whether `app_id` is on the platform trust list. This is necessary but not
@@ -585,6 +591,7 @@ pub fn appinfo_permission_to_capability(perm: &str) -> Option<&'static str> {
         "filesystem.system" => Some("filesystem:system"),
         "filesystem.apps" => Some("filesystem:apps"),
         "system.update" => Some("system:update"),
+        "system.setup" => Some("system:setup"),
         _ => None,
     }
 }

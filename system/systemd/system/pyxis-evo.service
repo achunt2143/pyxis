@@ -30,7 +30,7 @@ StandardInput=tty-fail
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=${PYXIS_RUNTIME_DIR} LIBSEAT_BACKEND=logind RUST_BACKTRACE=full /usr/bin/evo --tty-udev
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=${PYXIS_RUNTIME_DIR} LIBSEAT_BACKEND=logind RUST_BACKTRACE=full /usr/libexec/pyxis/start-evo --tty-udev
 # wayland-0 ownership/mode (geckouser:geckouser 0600) is handed over in
 # pyxis-shell.service ExecStartPre=+ rather than ExecStartPost= here, because
 # PAMName=pyxis-evo opens a logind session on tty1 for every Exec* command in
