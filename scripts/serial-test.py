@@ -120,6 +120,15 @@ not give them:
     guest fetched and says so at the end.
   * Boot order is explicit (`bootindex`) for every one of these, so the
     firmware's own order never decides what boots.
+  * `--boot-answer 'REGEX=TEXT'` (repeatable, in order) answers a question
+    the guest asks on serial BEFORE its shell exists: the harness waits for
+    REGEX, then types TEXT and Enter. An encrypted data partition asks for its
+    passphrase in the initrd, and without this the harness's shell probes
+    would be typed into the prompt as wrong passphrases. `--boot-watch REGEX`
+    then ends the run as soon as REGEX appears (exit 0; 1 if it never does),
+    for a boot that is meant not to reach a shell (three wrong passphrases).
+    The prompts reach ttyS0 through an ask-password agent the initrd starts for
+    each `console=` (mkosi/mkosi.images/initrd, initrd-luks).
 
 Usage:
     scripts/serial-test.py --script scripts/serial-tests/alpha4-ipk-e2e.txt
@@ -607,6 +616,11 @@ class Guest:
             if initrd:
                 self.argv += ["-initrd", str(initrd)]
         self.child: pexpect.spawn | None = None
+        # Questions the guest asks before its shell exists (--boot-answer),
+        # and a line that ends the run early (--boot-watch).
+        self.boot_answers: list[tuple[str, str]] = []
+        self.boot_watch: str | None = None
+        self.boot_watched = False
 
     def boot(self, timeout: int) -> None:
         print(f"[boot] {' '.join(self.argv[:6])} …")
@@ -615,6 +629,25 @@ class Guest:
             codec_errors="replace", timeout=timeout, logfile=self.logfile,
             dimensions=(50, 200),
         )
+        for pattern, text in self.boot_answers:
+            try:
+                self.child.expect(pattern, timeout=timeout)
+            except pexpect.TIMEOUT:
+                sys.exit(f"[fail] the guest never asked {pattern!r} within {timeout}s")
+            except pexpect.EOF:
+                sys.exit(f"[fail] QEMU exited before the guest asked {pattern!r}")
+            print(f"[boot] saw {pattern!r}, answering")
+            self.child.sendline(text)
+        if self.boot_watch:
+            try:
+                self.child.expect(self.boot_watch, timeout=timeout)
+            except pexpect.TIMEOUT:
+                sys.exit(f"[fail] {self.boot_watch!r} never appeared within {timeout}s")
+            except pexpect.EOF:
+                sys.exit(f"[fail] QEMU exited without {self.boot_watch!r}")
+            print(f"[boot] \033[32m✓ saw {self.boot_watch!r}\033[0m")
+            self.boot_watched = True
+            return
         # Nothing the boot scripts print reaches ttyS0 (see docstring), so
         # there is no banner to wait for. Poke the shell until it answers.
         deadline = time.time() + timeout
@@ -992,6 +1025,12 @@ def main() -> int:
                     help="keep the UEFI variables in PATH between runs")
     ap.add_argument("--boot", choices=("auto", "cdrom"), default="auto",
                     help="`cdrom` boots the CD-ROM before the root image")
+    ap.add_argument("--boot-answer", action="append", default=[], metavar="REGEX=TEXT",
+                    help="answer a question on serial before the shell exists: wait for REGEX, "
+                         "type TEXT and Enter (repeatable, in order)")
+    ap.add_argument("--boot-watch", metavar="REGEX",
+                    help="after the --boot-answer steps, end the run (exit 0) once REGEX "
+                         "appears on serial, without waiting for a shell")
     ap.add_argument("--update-server", type=Path, metavar="DIR",
                     help="serve DIR over HTTP; the guest sees it at $UPDATE_URL "
                          "(http://10.0.2.2:<port>)")
@@ -1116,8 +1155,16 @@ def main() -> int:
                   args.kernel, args.initrd if args.kernel else None, args.append,
                   args.cdrom, disks, args.nvram, args.boot == "cdrom")
     failures = 0
+    for spec in args.boot_answer:
+        pattern, sep, text = spec.partition("=")
+        if not sep or not pattern:
+            sys.exit(f"--boot-answer wants REGEX=TEXT, got {spec!r}")
+        guest.boot_answers.append((pattern, text))
+    guest.boot_watch = args.boot_watch
     try:
         guest.boot(args.boot_timeout)
+        if guest.boot_watched:
+            return 0
         # Any shell answers the probe, including the initramfs's rescue
         # shell after "could not resolve root device". Make sure this is the
         # Pyxis root before a suite runs in the wrong system and "fails".
