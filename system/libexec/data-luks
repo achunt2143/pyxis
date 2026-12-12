@@ -1,0 +1,111 @@
+#!/bin/bash
+# data-luks format|open|close|is-luks [DEV]
+#
+# The one place the LUKS2 parameters of the data partition live (plan
+# docs/internal/pyxis-install-update-recovery-plan.md section 5.3). Installed
+# as /usr/libexec/pyxis/data-luks; the setup service calls it, and the initrd
+# (initrd-state) and Carina do the same things with the same parameters.
+#
+#   format DEV   LUKS2 on DEV (label pyxis-data, argon2id, PBKDF memory capped
+#                at 512 MiB so a 4 GB machine can unlock), an ext4 labelled
+#                pyxis-data inside, and left CLOSED. Destroys what DEV held.
+#   open DEV     unlock DEV as /dev/mapper/pyxis-data. Opening what is already
+#                open from the same DEV succeeds.
+#   close        close /dev/mapper/pyxis-data (succeeds when it is not open).
+#   is-luks DEV  exit 0 when DEV holds a LUKS header, 1 when it does not.
+#
+# The passphrase is read from stdin, to end of file, and never appears on a
+# command line or in the environment. ONE trailing newline is dropped, so
+# `echo secret | data-luks open DEV` and `printf secret | ...` agree; Carina and
+# the initrd pass the passphrase without one. An empty passphrase is refused.
+#
+# Exit codes: 0 done; 1 failed or bad usage; 2 wrong passphrase (open);
+# 3 DEV is not LUKS (open).
+set -u
+
+NAME=pyxis-data
+LABEL=pyxis-data
+MAPPER=/dev/mapper/$NAME
+# KiB: 512 MiB.
+PBKDF_MEMORY=524288
+
+die() { echo "data-luks: $*" >&2; exit 1; }
+
+usage() {
+    echo "usage: data-luks format DEV | open DEV | close | is-luks DEV" >&2
+    exit 1
+}
+
+# read_pass: sets $pass from stdin without a trailing newline.
+read_pass() {
+    pass=
+    IFS= read -r -d '' pass || true
+    pass=${pass%$'\n'}
+    [ -n "$pass" ] || die "no passphrase on stdin"
+}
+
+# feed: the passphrase to a command's stdin. printf is a builtin, so the
+# passphrase is never an argument of a process.
+feed() { printf %s "$pass" | "$@"; }
+
+is_open() { cryptsetup status "$NAME" >/dev/null 2>&1; }
+
+open_dev() {
+    local dev=$1
+    if is_open; then
+        local backing want
+        backing=$(cryptsetup status "$NAME" | sed -n 's/^ *device: *//p')
+        want=$(readlink -f "$dev")
+        [ "$(readlink -f "$backing")" = "$want" ] && return 0
+        die "$MAPPER is already open from $backing"
+    fi
+    feed cryptsetup open --type luks2 --key-file=- "$dev" "$NAME"
+    local rc=$?
+    case $rc in
+        0) return 0 ;;
+        2) echo "data-luks: that passphrase does not open $dev" >&2; return 2 ;;
+        *) echo "data-luks: cryptsetup open failed ($rc)" >&2; return 1 ;;
+    esac
+}
+
+cmd=${1:-}
+case $cmd in
+format)
+    [ $# -eq 2 ] || usage
+    dev=$2
+    [ -b "$dev" ] || [ -f "$dev" ] || die "$dev is not a block device"
+    read_pass
+    is_open && die "$MAPPER is open: close it first"
+    feed cryptsetup luksFormat --batch-mode --type luks2 --label "$LABEL" \
+        --pbkdf argon2id --pbkdf-memory "$PBKDF_MEMORY" --key-file=- "$dev" \
+        || die "luksFormat of $dev failed"
+    open_dev "$dev" || die "could not open the new volume"
+    if mkfs.ext4 -q -F -L "$LABEL" "$MAPPER"; then
+        cryptsetup close "$NAME" || die "could not close $MAPPER"
+    else
+        cryptsetup close "$NAME" 2>/dev/null
+        die "mkfs.ext4 failed"
+    fi
+    ;;
+open)
+    [ $# -eq 2 ] || usage
+    dev=$2
+    cryptsetup isLuks "$dev" 2>/dev/null || { echo "data-luks: $dev is not LUKS" >&2; exit 3; }
+    read_pass
+    open_dev "$dev"
+    exit $?
+    ;;
+close)
+    [ $# -eq 1 ] || usage
+    is_open || exit 0
+    cryptsetup close "$NAME" || die "could not close $MAPPER"
+    ;;
+is-luks)
+    [ $# -eq 2 ] || usage
+    cryptsetup isLuks "$2" 2>/dev/null
+    exit $?
+    ;;
+*)
+    usage
+    ;;
+esac

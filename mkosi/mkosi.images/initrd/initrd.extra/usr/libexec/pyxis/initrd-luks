@@ -1,0 +1,102 @@
+# Sourced by initrd-state (not run on its own). Plan
+# docs/internal/pyxis-install-update-recovery-plan.md section 5.3.
+#
+# unlock_luks_data: when the pyxis-data partition ($dev) holds LUKS2, ask for
+# the passphrase on the console (text; Plymouth's graphics are alpha 8), try
+# three times, open it as /dev/mapper/pyxis-data and point $dev there. A plain
+# partition passes through untouched. Returns non-zero after three wrong
+# tries, and the caller exits: the emergency path (pyxis-boot-failed) restarts
+# a counted boot, so a forgotten passphrase is a restart, not a loop.
+#
+# Where the prompt shows. systemd-ask-password with no terminal files a
+# question under /run/systemd/ask-password, and an *agent* shows it:
+# systemd-ask-password-console.path starts one on /dev/console, which is the
+# LAST console= of the command line (tty0, the screen). The test harness and a
+# serial terminal read ttyS0, which is an earlier console=, so each other
+# console= gets an agent of its own for the length of the question. Whichever
+# answers first wins; the question file goes away and the rest drop it.
+#
+# The passphrase is held in a shell variable and handed over on a pipe from
+# a builtin printf: never in an argument or the environment.
+
+DATA_LUKS=${PYXIS_DATA_LUKS:-/usr/libexec/pyxis/data-luks}
+ASK_PASSWORD=${PYXIS_ASK_PASSWORD:-systemd-ask-password}
+TTY_AGENT=${PYXIS_TTY_AGENT:-systemd-tty-ask-password-agent}
+CMDLINE=${PYXIS_CMDLINE:-/proc/cmdline}
+LUKS_TRIES=${PYXIS_LUKS_TRIES:-3}
+LUKS_AGENT_PIDS=
+
+luks_say() { echo "pyxis-state: $*"; }
+
+# The console devices an agent has to be added for: every console= of the
+# command line except the last (that is /dev/console) and the virtual ones.
+luks_extra_consoles() {
+    local word name last= all=()
+    for word in $(cat "$CMDLINE" 2>/dev/null); do
+        case $word in
+            console=*)
+                name=${word#console=}
+                name=${name%%,*}
+                all+=("$name")
+                ;;
+        esac
+    done
+    [ "${#all[@]}" -gt 1 ] || return 0
+    last=${all[$((${#all[@]} - 1))]}
+    for name in "${all[@]}"; do
+        [ "$name" = "$last" ] && continue
+        case $name in tty[0-9]*|tty|ttynull|null) continue ;; esac
+        echo "/dev/$name"
+    done
+}
+
+luks_start_agents() {
+    local c
+    for c in $(luks_extra_consoles); do
+        [ -c "$c" ] || continue
+        "$TTY_AGENT" --watch --console="$c" </dev/null >/dev/null 2>&1 &
+        LUKS_AGENT_PIDS="$LUKS_AGENT_PIDS $!"
+    done
+}
+
+luks_stop_agents() {
+    local p
+    for p in $LUKS_AGENT_PIDS; do
+        kill "$p" 2>/dev/null || true
+    done
+    [ -z "$LUKS_AGENT_PIDS" ] || wait $LUKS_AGENT_PIDS 2>/dev/null || true
+    LUKS_AGENT_PIDS=
+}
+
+unlock_luks_data() {
+    "$DATA_LUKS" is-luks "$dev" || return 0
+
+    luks_say "$dev is encrypted"
+    luks_start_agents
+    local i=1 pw rc
+    while [ "$i" -le "$LUKS_TRIES" ]; do
+        # --timeout=0: wait for as long as it takes someone to type.
+        pw=$("$ASK_PASSWORD" --timeout=0 --echo=no \
+            --icon=drive-harddisk --id=pyxis-data \
+            "Passphrase for your Pyxis files (try $i of $LUKS_TRIES):") || pw=
+        if [ -z "$pw" ]; then
+            rc=1
+            luks_say "no passphrase entered"
+        else
+            rc=0
+            printf %s "$pw" | "$DATA_LUKS" open "$dev" || rc=$?
+        fi
+        pw=
+        if [ "$rc" -eq 0 ]; then
+            luks_stop_agents
+            luks_say "unlocked, /dev/mapper/pyxis-data"
+            dev=/dev/mapper/pyxis-data
+            return 0
+        fi
+        luks_say "that passphrase did not unlock $dev ($i of $LUKS_TRIES)"
+        i=$((i + 1))
+    done
+    luks_stop_agents
+    luks_say "the data partition stayed locked after $LUKS_TRIES tries"
+    return 1
+}
