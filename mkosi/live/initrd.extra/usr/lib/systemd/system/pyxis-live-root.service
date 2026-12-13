@@ -1,0 +1,19 @@
+[Unit]
+Description=Find the Pyxis install medium and attach its live root
+# Only in the live UKI's extra initrd (scripts/build-iso.sh); the installed
+# system's initrd does not carry this unit. root=LABEL=pyxis-live names the
+# loop device this attaches, so sysroot.mount waits for it.
+DefaultDependencies=no
+ConditionKernelCommandLine=pyxis.live=1
+ConditionPathExists=/etc/initrd-release
+After=systemd-udevd.service systemd-udev-trigger.service
+Wants=systemd-udevd.service
+Before=initrd-root-device.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pyxis/initrd-live-root
+TimeoutStartSec=100
+
+[Install]
+WantedBy=initrd-root-device.target

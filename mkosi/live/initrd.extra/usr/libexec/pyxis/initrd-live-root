@@ -1,0 +1,47 @@
+#!/bin/bash
+# Runs in the initrd of the live entry only (pyxis.live=1), before the root is
+# mounted. Plan: docs/internal/pyxis-install-update-recovery-plan.md 5.1.
+#
+# The live root is a file on the install medium, live/root.img (an ext4 image,
+# label "pyxis-live"), not a partition: the kernel does not scan partitions on
+# a CD (/dev/sr0), so a partition-based root=PARTLABEL could never be found
+# there. One mechanism serves both the optical disc and the USB disk:
+#
+#   1. find the device whose ISO9660 label starts with PYXIS_ (sr0 on a CD,
+#      the stick's first partition, which xorriso makes the ISO, on USB),
+#   2. mount it read-only at /run/pyxis/medium (kept after switch-root: the
+#      live session and the installer read the channel directory from it),
+#   3. attach live/root.img to a read-only loop device. udev then publishes
+#      /dev/disk/by-label/pyxis-live, which the command line's
+#      root=LABEL=pyxis-live waits for.
+set -eu
+
+medium=/run/pyxis/medium
+say() { echo "pyxis-live-root: $*"; }
+
+install -d -m 0755 /run/pyxis "$medium"
+
+n=0
+while :; do
+    for dev in /dev/disk/by-label/PYXIS_*; do
+        [ -e "$dev" ] || continue
+        if mount -t iso9660 -o ro "$dev" "$medium" 2>/dev/null; then
+            if [ -f "$medium/live/root.img" ]; then
+                say "medium $(readlink -f "$dev"), root image found"
+                loop="$(losetup --read-only --find --show "$medium/live/root.img")"
+                say "root image on $loop"
+                exit 0
+            fi
+            umount "$medium"
+        fi
+    done
+    n=$((n + 1))
+    if [ "$n" -ge 90 ]; then
+        say "no PYXIS_* medium with live/root.img after 90 s"
+        exit 1
+    fi
+    # A USB stick shows up a second or two after the kernel starts; settle
+    # returns at once when udev is idle, so the sleep is what makes this a wait.
+    udevadm settle --timeout=2 >/dev/null 2>&1 || true
+    sleep 1
+done

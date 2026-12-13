@@ -1677,6 +1677,21 @@ Every root action asks the user, as polkit does on Ubuntu, through the shell's
   ("Installer wants to install **Weather** 1.2"); `data-privilege-request-action`
   marks the action for suites (`data-privilege-action` is the buttons').
 
+## The install medium (Alpha 7 wave 2, lane iso)
+
+`make iso` / `scripts/build-iso.sh` builds `target/iso/pyxis-<ver>.iso`
+rootless: a hybrid UEFI disc/USB image (GPT, partition 1 the ISO9660 volume
+`PYXIS_<VER>`, partition 2 an ESP with systemd-boot, entries "Try or install
+Pyxis" and "Pyxis Recovery", 3 s) carrying the signed `/pyxis/` channel and
+`/live/root.img`. The live entry is a separate UKI (ukify; the image's kernel and
+initrd plus an extra initrd from `mkosi/live/`, so the main initrd is
+unchanged) with `root=LABEL=pyxis-live pyxis.live=1`: `pyxis-live-root.service`
+mounts the `PYXIS_*` device at `/run/pyxis/medium` and loop-attaches the root
+image, the same way for `/dev/sr0` and a USB partition. Details, host tools
+(xorriso is fetched with `apt-get download` if absent) and the layout:
+`mkosi/README.md`. Suite: `scripts/serial-tests/alpha7-live/run.sh`
+(`--cdrom`, the harness's new `--usb`, and the recovery entry).
+
 ## Update service and migrations (Alpha 7, lane update-svc)
 
 Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §4.4/§4.5.
