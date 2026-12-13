@@ -60,6 +60,7 @@ pub const PERMISSIONS: &[&str] = &[
     "filesystem.system",
     "filesystem.apps",
     "system.update",
+    "system.setup",
 ];
 
 /// The subset of [`PERMISSIONS`] that is *privileged*: declaring it is legal
@@ -80,6 +81,7 @@ pub const PRIVILEGED_PERMISSIONS: &[&str] = &[
     "filesystem.system",
     "filesystem.apps",
     "system.update",
+    "system.setup",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

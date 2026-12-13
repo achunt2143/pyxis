@@ -835,6 +835,7 @@ The packaging vocabulary (`pyxis.json` `permissions[]`, copied verbatim into
 | `filesystem.system` | `filesystem:system` | **yes** |
 | `filesystem.apps` | `filesystem:apps` | **yes** |
 | `system.update` | `system:update` | **yes** |
+| `system.setup` | `system:setup` | **yes** |
 
 Two vocabularies exist and must stay in correspondence. The dotted names above
 are the *packaging* vocabulary. The runtime bridge uses colon-separated
@@ -871,6 +872,7 @@ What each capability covers is decided by the bridge
 | `filesystem:system` | `filesystem.*` reads of the whole root filesystem, by absolute path |
 | `filesystem:apps` | `filesystem.*` reaching another app's own data, named by the call's `app` |
 | `system:update` | `update.*` (check, download, set channel, history) and its signals: Settings' Updates section |
+| `system:setup` | `setup.*` (disks, keyboards, languages, install, create the first account) and its signals: the installer / first-boot app (`org.pyxis.setup`) only |
 
 A few calls need no capability: `system.getInfo`/`ping`/`listServices`,
 `settings.get`/`getAll` (every app reads its theme), and readings such as the

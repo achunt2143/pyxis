@@ -1037,6 +1037,19 @@ const BRIDGE_CAPABILITIES = {
     getHistory: "system:update",
     setChannel: "system:update",
   },
+  // Installer and first-boot setup (echo/src/services/setup.rs). system:setup
+  // is privileged (Nova grants it only to PRIVILEGED_APP_IDS: org.pyxis.setup)
+  // and covers all of it: listing disks and starting an install erase a disk,
+  // so even the reads are gated. Echo gates them on the live session or first
+  // boot besides (getMode), and install on a typed confirmation, not a password.
+  setup: {
+    getMode: "system:setup",
+    listDisks: "system:setup",
+    listKeyboards: "system:setup",
+    listLanguages: "system:setup",
+    install: "system:setup",
+    createAccount: "system:setup",
+  },
   // Privileged access requests & in-memory grants (`org.pyxis.privilege`).
   // Any app may ask for privilege, check its state, or drop its grant, while
   // authenticating (submitting the user's password) and dismissing prompts stay
@@ -1249,6 +1262,11 @@ const BRIDGE_SIGNALS = {
     UpdateProgress: "system:update",
     UpdateReady: "system:update",
     UpdateRolledBack: "system:update",
+  },
+  // Progress of an install and its end. The installer / first-boot app.
+  setup: {
+    SetupProgress: "system:setup",
+    SetupFinished: "system:setup",
   },
   terminal: {
     TerminalOpened: "terminal",

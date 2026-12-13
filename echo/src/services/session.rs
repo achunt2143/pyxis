@@ -291,6 +291,17 @@ extern "C" {
     /// hash. `data` is a zeroed `struct crypt_data` (32768 bytes). On failure
     /// the answer is a short string starting with `*`.
     fn crypt_r(phrase: *const c_char, setting: *const c_char, data: *mut c_void) -> *mut c_char;
+    /// libxcrypt's setting generator: `prefix` picks the algorithm (`$y$` is
+    /// yescrypt), `count` 0 the default cost, a null `rbytes` makes it draw the
+    /// salt from the system RNG. Returns `output` or null on failure.
+    fn crypt_gensalt_rn(
+        prefix: *const c_char,
+        count: std::os::raw::c_ulong,
+        rbytes: *const c_char,
+        nrbytes: std::os::raw::c_int,
+        output: *mut c_char,
+        output_size: std::os::raw::c_int,
+    ) -> *mut c_char;
 }
 
 /// `sizeof(struct crypt_data)` in libxcrypt (crypt.h: "exactly 32768 bytes").
@@ -350,6 +361,32 @@ pub fn hash_password(password: &str) -> Result<String> {
     }
     let setting = format!("$6${salt}$");
     crypt(password, &setting).ok_or_else(|| anyhow!("libcrypt failed to hash password"))
+}
+
+/// A yescrypt (`$y$`) hash of `password` with a salt from libxcrypt's own
+/// generator, what Debian's `chpasswd` makes by default. Falls back to
+/// [`hash_password`]'s SHA-512 when libcrypt can't make a yescrypt setting
+/// (an old libcrypt), so an account always gets a hash that verifies.
+pub fn hash_password_yescrypt(password: &str) -> Result<String> {
+    let mut out = [0 as c_char; 192];
+    // SAFETY: the prefix is a NUL-terminated literal; `out` is a writable
+    // buffer of the length passed; a null `rbytes` is documented as "use the
+    // system RNG". A non-null answer is `out` itself, NUL-terminated.
+    let setting = unsafe {
+        let r = crypt_gensalt_rn(
+            c"$y$".as_ptr(),
+            0,
+            std::ptr::null(),
+            0,
+            out.as_mut_ptr(),
+            out.len() as std::os::raw::c_int,
+        );
+        (!r.is_null()).then(|| CStr::from_ptr(out.as_ptr()).to_string_lossy().into_owned())
+    };
+    match setting.filter(|s| s.starts_with("$y$")) {
+        Some(setting) => crypt(password, &setting).ok_or_else(|| anyhow!("libcrypt failed to hash password")),
+        None => hash_password(password),
+    }
 }
 
 /// A SHA-512 crypt hash of `password` with a fixed salt, for tests.
@@ -906,6 +943,16 @@ mod tests {
         assert_ne!(again.0, key.0);
         let names: Vec<_> = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["session.key"]);
+    }
+
+    #[test]
+    fn yescrypt_hashes_verify_and_differ_per_call() {
+        let a = hash_password_yescrypt("open sesame").unwrap();
+        let b = hash_password_yescrypt("open sesame").unwrap();
+        assert!(a.starts_with("$y$") || a.starts_with("$6$"), "{a}");
+        assert_ne!(a, b, "a fresh salt each time");
+        assert!(verify_password(&a, "open sesame"));
+        assert!(!verify_password(&a, "open sesamf"));
     }
 
     #[test]

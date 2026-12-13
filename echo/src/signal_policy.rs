@@ -92,6 +92,7 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
             "update",
             "UpdateAvailable" | "UpdateProgress" | "UpdateReady" | "UpdateRolledBack",
         ) => Capability("system:update"),
+        ("setup", "SetupProgress" | "SetupFinished") => Capability("system:setup"),
         _ => Privileged,
     }
 }
@@ -144,6 +145,10 @@ mod tests {
             assert_eq!(signal_rule("org.pyxis.update", s), Capability("system:update"), "{s}");
         }
         assert_eq!(signal_rule("org.pyxis.update", "Nonsense"), Privileged);
+        for s in ["SetupProgress", "SetupFinished"] {
+            assert_eq!(signal_rule("org.pyxis.setup", s), Capability("system:setup"), "{s}");
+        }
+        assert_eq!(signal_rule("org.pyxis.setup", "Nonsense"), Privileged);
     }
 
     #[test]

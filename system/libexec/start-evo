@@ -1,0 +1,28 @@
+#!/bin/sh
+# ExecStart= of pyxis-evo.service: runs Evo with the keyboard layout the
+# installer or first-boot setup chose.
+#
+# Evo builds its keymap from xkbcommon's defaults (XkbConfig::default()), which
+# xkbcommon fills from XKB_DEFAULT_LAYOUT / XKB_DEFAULT_VARIANT. setup
+# (echo/src/services/setup.rs) writes XKBLAYOUT= (and, by hand, XKBVARIANT=)
+# into /etc/vconsole.conf, so this reads them from there. Nothing is sourced:
+# the file is parsed, so a stray line can't run as root. A file with neither
+# key (the dev image) leaves xkbcommon's own default (us).
+conf="${PYXIS_VCONSOLE_CONF:-/etc/vconsole.conf}"
+
+# value KEY: the last KEY=value line, quotes stripped; nothing if absent.
+value() {
+    [ -r "$conf" ] || return 0
+    sed -n "s/^[[:space:]]*$1=[[:space:]]*//p" "$conf" | tail -n 1 | sed "s/[\"']//g; s/[[:space:]]*\$//"
+}
+
+layout=$(value XKBLAYOUT)
+variant=$(value XKBVARIANT)
+# xkb names are letters, digits, _ and commas (several layouts); anything
+# else is ignored rather than passed on.
+case "$layout" in *[!A-Za-z0-9_,]*) layout="" ;; esac
+case "$variant" in *[!A-Za-z0-9_,-]*) variant="" ;; esac
+[ -n "$layout" ] && export XKB_DEFAULT_LAYOUT="$layout"
+[ -n "$variant" ] && export XKB_DEFAULT_VARIANT="$variant"
+
+exec /usr/bin/evo "$@"
