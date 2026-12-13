@@ -98,6 +98,9 @@ not give them:
     as well to keep it: the image boots first and the ISO second, unless
     `--boot cdrom` says otherwise. A guest booted from the ISO is not
     checked for the Pyxis root (an installer has none to find).
+  * `--usb IMG` attaches IMG as a read-only USB mass-storage disk (xHCI), the
+    other way an install medium boots; the same rules as `--cdrom` apply (no
+    root image unless `--image`, boots first with `--boot cdrom`).
   * `--disk blank:SIZE[:NAME]` (e.g. `blank:24G`) is a fresh qcow2 under
     target/serial-disks/ (never /tmp, which is RAM), attached as a virtio
     disk. `--disk PATH` attaches an existing image, written through (it is
@@ -471,7 +474,8 @@ class Guest:
                  pushes: list[tuple[Path, str]], kernel: Path | None = None,
                  initrd: Path | None = None, append: str = "",
                  cdrom: Path | None = None, disks: list[Disk] | None = None,
-                 nvram_path: Path | None = None, boot_cdrom_first: bool = False) -> None:
+                 nvram_path: Path | None = None, boot_cdrom_first: bool = False,
+                 usb: Path | None = None) -> None:
         # Next to the image, NOT tempfile.mkdtemp(). /tmp is a 16 GB tmpfs on
         # this machine — i.e. RAM — so putting a qcow2 overlay there means the
         # guest's writes are backed by the host's memory, competing with the
@@ -508,12 +512,19 @@ class Guest:
         # image, the CD-ROM, then the --disk images (the CD-ROM first when
         # asked, or when there is no root image, which is the same order).
         # The firmware's own order never decides.
-        order = (["cdrom"] if boot_cdrom_first and cdrom else []) \
-            + (["root"] if image else []) + (["cdrom"] if cdrom and not boot_cdrom_first else []) \
+        media = (["cdrom"] if cdrom else []) + (["usb"] if usb else [])
+        order = (media if boot_cdrom_first else []) \
+            + (["root"] if image else []) + ([] if boot_cdrom_first else media) \
             + [d.serial for d in disks]
         bootindex = {name: i for i, name in enumerate(order)}
-        self.boots_cdrom = bool(cdrom) and order[0] == "cdrom"
+        self.boots_cdrom = order[0] in ("cdrom", "usb")
         extra: list[str] = []
+        if usb:
+            # The same ISO (or any raw disk image) as a USB mass-storage disk,
+            # read-only: what a stick looks like to the firmware and kernel.
+            extra += ["-device", "qemu-xhci,id=xhci",
+                      "-drive", f"file={usb},format=raw,if=none,id=usb0,readonly=on",
+                      "-device", f"usb-storage,bus=xhci.0,drive=usb0,bootindex={bootindex['usb']}"]
         if cdrom:
             extra += ["-drive", f"file={cdrom},media=cdrom,if=none,id=cd0,format=raw,readonly=on",
                       "-device", f"ide-cd,drive=cd0,bootindex={bootindex['cdrom']}"]
@@ -983,6 +994,9 @@ def main() -> int:
                          "to attach no root image")
     ap.add_argument("--cdrom", type=Path, metavar="ISO",
                     help="attach a CD-ROM; with no --image the guest boots it")
+    ap.add_argument("--usb", type=Path, metavar="IMG",
+                    help="attach IMG (an ISO or raw disk image) as a read-only USB disk; "
+                         "like --cdrom it replaces the root image unless --image is given")
     ap.add_argument("--disk", action="append", default=[], metavar="blank:SIZE[:NAME]|PATH",
                     help="attach a virtio disk (repeatable): a fresh qcow2, or an existing "
                          "image written through; serials pyxdisk0, pyxdisk1, ...")
@@ -1032,7 +1046,7 @@ def main() -> int:
 
     # The root image: explicit, `none`, or the default unless a CD-ROM is the
     # thing to boot.
-    if args.image == "none" or (args.image is None and args.cdrom):
+    if args.image == "none" or (args.image is None and (args.cdrom or args.usb)):
         image = None
     else:
         image = Path(args.image) if args.image else IMAGE
@@ -1040,8 +1054,10 @@ def main() -> int:
             sys.exit(f"image not found: {image}\nRun: make build-release")
     if args.cdrom and not args.cdrom.is_file():
         sys.exit(f"--cdrom: no such file {args.cdrom}")
-    if image is None and not (args.cdrom or args.disk):
-        sys.exit("--image none leaves nothing to boot: pass --cdrom or --disk")
+    if args.usb and not args.usb.is_file():
+        sys.exit(f"--usb: no such file {args.usb}")
+    if image is None and not (args.cdrom or args.usb or args.disk):
+        sys.exit("--image none leaves nothing to boot: pass --cdrom, --usb or --disk")
     if args.update_server and not args.update_server.is_dir():
         sys.exit(f"--update-server: not a directory: {args.update_server}")
     if args.keep_disk and not any(d.startswith("blank:") for d in args.disk):
@@ -1114,7 +1130,7 @@ def main() -> int:
         print(f"[update-server] {args.update_server} at {server.url}")
     guest = Guest(image, not args.no_overlay, args.memory, log, pushes,
                   args.kernel, args.initrd if args.kernel else None, args.append,
-                  args.cdrom, disks, args.nvram, args.boot == "cdrom")
+                  args.cdrom, disks, args.nvram, args.boot == "cdrom", args.usb)
     failures = 0
     try:
         guest.boot(args.boot_timeout)

@@ -65,6 +65,59 @@ longer than the 108 bytes a unix socket allows in a worktree
 the image to a short directory and pass `--image` (hardlink again after each
 rebuild).
 
+## The install medium (Alpha 7 wave 2, lane iso)
+
+`make iso` (`scripts/build-iso.sh`) writes `target/iso/pyxis-<ver>.iso`, about
+2.3 GiB, from `target/mkosi/` (`pyxis.raw`, `pyxis.efi`, `pyxis.vmlinuz`,
+`initrd.cpio.zst`) and `target/mkosi-recovery/pyxis-recovery.efi`; in a git
+worktree with no `target/` of its own it reads the main checkout's. The version
+is the image's (slot A's partition label), not the checkout's `VERSION`.
+Environment overrides are in the script's header (`PYXIS_ISO_MKOSI`,
+`_RECOVERY`, `_KEYDIR`, `_TOOLS`, `_WORK`, `_DEFAULT`). It needs no root.
+
+**Host tools**: `sfdisk dd e2fsck resize2fs e2label mkfs.vfat mtools cpio xz gpg
+objcopy python3` (e2fsprogs, dosfstools, mtools, cpio, xz-utils, gnupg,
+binutils), the mkosi tools tree (its `ukify` and `pefile`; the tools tree has
+no stub, so the systemd-stub is cut out of the image's own UKI with `objcopy`),
+the dev update key in `target/keys/update` (`scripts/pyxis-update-keygen.sh`;
+the script refuses a key that is not `system/update/import-pubring.dev.gpg`),
+and **xorriso**. With no `xorriso` on `PATH` the script runs
+`apt-get download xorriso libisoburn1t64 libburn4t64 libisofs6t64` and
+`dpkg-deb -x` into `target/iso-tools/` and sets `LD_LIBRARY_PATH` (checked with
+xorriso 1.5.6); `sudo apt install xorriso` does the same job.
+
+**Layout.** GPT (xorriso `-appended_part_as_gpt`): partition 1 is the ISO9660
+filesystem (volume label `PYXIS_<VER>`, version upper-cased, `.`/`-` to `_`),
+partition 2 a 114 MiB FAT32 ESP, which is also the El Torito UEFI image. A disc
+boots through El Torito, a stick through the ESP partition.
+
+| Path | What |
+|---|---|
+| ESP `/EFI/BOOT/BOOTX64.EFI` | systemd-boot (the tools tree's) |
+| ESP `/loader/loader.conf` and `entries/` | `timeout 3`; **Try or install Pyxis** (default, `/EFI/pyxis/live.efi`) and **Pyxis Recovery** (`/EFI/pyxis/recovery.efi`). Type 1 entries with `efi`, so the UKIs under `/EFI/pyxis` are not also auto-listed |
+| ISO `/pyxis/` | the signed channel, exactly the update server's layout (`pyxis-update-publish.py`): `pyxis_<ver>.root.raw.xz` (slot A, the whole 3 GiB partition), `.efi`, `.json`, `SHA256SUMS`, `SHA256SUMS.gpg` |
+| ISO `/live/root.img` | the live root: slot A copied, `e2fsck`, `resize2fs -M`, truncated, ext4 label `pyxis-live` (about 1.9 GiB) |
+| ISO `/EFI/pyxis/pyxis-recovery.efi` | the recovery UKI as a file, for the installer to copy from the mounted medium (the ESP image cannot be mounted on a CD); also `/EFI/BOOT/BOOTX64.EFI` |
+
+**Live root discovery** (one mechanism for disc and stick, because the kernel
+does not scan partitions on `/dev/sr0`). The live UKI is built by `ukify` from
+the image's own kernel and initrd **plus a second initrd** (`mkosi/live/initrd.extra`,
+packed as a newc cpio; the main image's initrd is untouched) and the command
+line `root=LABEL=pyxis-live rootfstype=ext4 ro pyxis.live=1 console=...`. The
+extra initrd's `pyxis-live-root.service` (WantedBy `initrd-root-device.target`,
+only runs with `pyxis.live=1`) runs `initrd-live-root`: wait for a device under
+`/dev/disk/by-label/PYXIS_*` (the disc, or the stick's partition 1), mount it
+read-only at `/run/pyxis/medium`, and `losetup --read-only` the file
+`live/root.img`. udev then publishes `/dev/disk/by-label/pyxis-live`, which the
+generated `sysroot.mount` waits for. The existing `initrd-state` live branch
+puts `/var` on tmpfs. `/run/pyxis/medium` survives switch-root, so the live
+session (and the setup service) read `/run/pyxis/medium/pyxis/` directly.
+
+**Verified** by `scripts/serial-tests/alpha7-live/run.sh` (suite
+`alpha7-live.txt`): the ISO booted as `--cdrom` and as `--usb` (a harness
+option: xHCI `usb-storage`), and a copy whose default entry is Pyxis Recovery
+(patched in the ESP with mtools) reaching Carina's `[carina screen=menu`.
+
 ## Layout
 
 | Path | Becomes |

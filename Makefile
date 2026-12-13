@@ -1,4 +1,4 @@
-.PHONY: help build build-release build-debug run run-release run-debug test clean install-deps \
+.PHONY: iso help build build-release build-debug run run-release run-debug test clean install-deps \
         clean-dist clean-os clean-all clean-gecko distclean \
         pyxis-build pyxis-install pyxis-dev \
         gecko-build gecko-patches-check gecko-patches-regen install-hooks \
@@ -209,6 +209,11 @@ image-dev:
 	@raw=$$(ls -t target/mkosi/pyxis*.raw 2>/dev/null | head -n1); \
 	if [ -n "$$raw" ] && [ "$$(basename "$$raw")" != "pyxis.raw" ]; then ln -sfn "$$(basename "$$raw")" target/mkosi/pyxis.raw; fi
 	@echo "$(GREEN)✓ Rootless dev image ready in target/mkosi/$(NC)"
+
+iso:
+	@echo "$(YELLOW)Building the install medium (target/iso/pyxis-<ver>.iso)...$(NC)"
+	scripts/build-iso.sh
+	@echo "$(GREEN)✓ Install medium ready in target/iso/$(NC)"
 
 build-debug: stage1 install-deps
 	@echo "$(YELLOW)Building with debug symbols...$(NC)"

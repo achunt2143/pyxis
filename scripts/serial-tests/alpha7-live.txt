@@ -1,0 +1,49 @@
+# alpha7-live: the install medium's live session, booted from the ISO as a CD-ROM
+# or as a USB disk. Plan section 5.1. Run by scripts/serial-tests/alpha7-live/run.sh,
+# or by hand:
+#
+#   scripts/serial-test.py --cdrom target/iso/pyxis-<ver>.iso --memory 4096 --script scripts/serial-tests/alpha7-live.txt
+#   scripts/serial-test.py --usb   target/iso/pyxis-<ver>.iso --memory 4096 --script scripts/serial-tests/alpha7-live.txt
+#
+# $LIVE_MEDIA (cdrom|usb) is exported first by the runner; unset it means either.
+echo "=== the live entry booted the live root ==="
+#!must LIVE-CMDLINE
+grep -qw pyxis.live=1 /proc/cmdline && echo LIVE-CMDLINE || cat /proc/cmdline
+#!must ROOT-RO-LOOP
+findmnt -no OPTIONS / | tr , '\n' | grep -qx ro && findmnt -no SOURCE / | grep -q '^/dev/loop' && echo ROOT-RO-LOOP || findmnt /
+#!must VAR-TMPFS
+[ "$(findmnt -no FSTYPE /var)" = tmpfs ] && echo VAR-TMPFS || findmnt /var
+#!must ETC-OVERLAY
+findmnt -no FSTYPE /etc | grep -qx overlay && echo ETC-OVERLAY
+#!must MEDIUM-LABEL
+ls /dev/disk/by-label/; ls /dev/disk/by-label/ | grep -q '^PYXIS_' && echo MEDIUM-LABEL
+#!must MEDIUM-MOUNTED
+findmnt -no SOURCE,FSTYPE,OPTIONS /run/pyxis/medium; findmnt -no FSTYPE /run/pyxis/medium | grep -qx iso9660 && echo MEDIUM-MOUNTED
+#!must MEDIUM-KIND
+src=$(findmnt -no SOURCE /run/pyxis/medium); case "$src" in /dev/sr*) echo MEDIUM-KIND-cdrom;; *) echo MEDIUM-KIND-usb:$src;; esac
+#!must-not NO-INITRD-ERRORS
+journalctl -b -o short-monotonic -u pyxis-live-root --no-pager 2>/dev/null | grep -i 'fail\|no PYXIS' && echo NO-INITRD-ERRORS-FAILED; true
+
+echo "=== the channel on the medium verifies ==="
+#!must CHANNEL-FILES
+ls -l /run/pyxis/medium/pyxis; cd /run/pyxis/medium/pyxis && ls | grep -c '^pyxis_.*\.\(root\.raw\.xz\|efi\|json\)$' | grep -qx 3 && test -f SHA256SUMS -a -f SHA256SUMS.gpg && echo CHANNEL-FILES
+#!must GPGV-GOOD
+# The image has gpg, not gpgv (systemd-pull runs `gpg --verify` the same way).
+mkdir -p /var/tmp/gh && chmod 700 /var/tmp/gh && cd /run/pyxis/medium/pyxis && gpg --homedir /var/tmp/gh --no-default-keyring --keyring /usr/lib/systemd/import-pubring.gpg --verify SHA256SUMS.gpg SHA256SUMS 2>&1 && echo GPGV-GOOD
+#!must-not BAD-SIGNATURE
+cd /run/pyxis/medium/pyxis && echo hostile >/var/tmp/SUMS.bad && gpg --homedir /var/tmp/gh --no-default-keyring --keyring /usr/lib/systemd/import-pubring.gpg --verify SHA256SUMS.gpg /var/tmp/SUMS.bad >/dev/null 2>&1 && echo BAD-SIGNATURE-ACCEPTED; true
+#!must SHA256-OK
+cd /run/pyxis/medium/pyxis && sha256sum -c SHA256SUMS && echo SHA256-OK
+#!must SLOT-IS-INSTALLED-VERSION
+v=$(sed -n 's/^IMAGE_VERSION="\(.*\)"/\1/p' /etc/os-release); ls /run/pyxis/medium/pyxis | grep -qx "pyxis_$v.root.raw.xz" && echo SLOT-IS-INSTALLED-VERSION
+#!must RECOVERY-ON-MEDIUM
+ls -l /run/pyxis/medium/EFI/pyxis/pyxis-recovery.efi && echo RECOVERY-ON-MEDIUM
+
+echo "=== the desktop is up ==="
+#!must pyxis-echo.service
+systemctl is-active pyxis-echo.service pyxis-evo.service pyxis-shell.service | sort -u | tr '\n' ' '; echo; systemctl is-active pyxis-echo.service pyxis-evo.service pyxis-shell.service | sort -u | grep -qx active && echo pyxis-echo.service-ok
+#!must ECHO-ANSWERS
+XDG_RUNTIME_DIR=/run/user/1000 echo-cli call org.pyxis.system listServices --interface org.pyxis.system --args '{}' | grep -q 'org.pyxis.evo' && echo ECHO-ANSWERS
+sleep 20
+#!shot live-desktop
+echo shot taken
