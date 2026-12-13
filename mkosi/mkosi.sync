@@ -217,6 +217,7 @@ stage_app org.pyxis.contacts  contacts  Contacts        pim       windowed  '"fi
 stage_app org.pyxis.tasks     tasks     Tasks           pim       windowed  '"filesystem:read","filesystem:write"'
 stage_app org.pyxis.settings  settings  Settings        system    windowed  '"power","audio","network","settings:write"'
 stage_app org.pyxis.installer installer "App Installer" system    windowed  '"appManager:install","appManager:manage"'
+stage_app org.pyxis.setup     setup     "Install Pyxis" system    maximized '"system:setup","power"'
 
 # --- system sounds (stage_system_sounds): opt-in -----------------------------
 # The files are webOS samples with unconfirmed licensing (CLAUDE.md): they are

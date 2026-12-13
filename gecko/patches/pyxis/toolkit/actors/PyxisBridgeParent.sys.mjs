@@ -1039,11 +1039,11 @@ const BRIDGE_CAPABILITIES = {
   },
   // Installer and first-boot setup (echo/src/services/setup.rs). system:setup
   // is privileged (Nova grants it only to PRIVILEGED_APP_IDS: org.pyxis.setup)
-  // and covers all of it: listing disks and starting an install erase a disk,
-  // so even the reads are gated. Echo gates them on the live session or first
-  // boot besides (getMode), and install on a typed confirmation, not a password.
+  // and covers everything but getMode (which says only live/first-boot/
+  // installed, for Bloom). Echo gates install on the live session and a typed
+  // confirmation, not a password; createAccount on first boot.
   setup: {
-    getMode: "system:setup",
+    getMode: null, // Bloom decides at start whether to open the installer
     listDisks: "system:setup",
     listKeyboards: "system:setup",
     listLanguages: "system:setup",

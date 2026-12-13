@@ -71,8 +71,8 @@ const UKI_TRIES: u32 = 3;
 /// Groups the first user joins.
 pub const USER_GROUPS: [&str; 4] = ["video", "render", "audio", "input"];
 /// Where the recovery UKI may be on the medium, in order.
-pub const RECOVERY_CANDIDATES: [&str; 3] =
-    ["EFI/Linux/pyxis-recovery.efi", "pyxis/pyxis-recovery.efi", "pyxis-recovery.efi"];
+pub const RECOVERY_CANDIDATES: [&str; 4] =
+    ["EFI/pyxis/pyxis-recovery.efi", "EFI/Linux/pyxis-recovery.efi", "pyxis/pyxis-recovery.efi", "pyxis-recovery.efi"];
 /// What the new ESP's `loader.conf` says (the menu is shown for 3 s, the
 /// newest slot is the default; the recovery entry sorts last on its own).
 const LOADER_CONF: &str = "default pyxis_*\ntimeout 3\n";

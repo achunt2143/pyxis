@@ -250,8 +250,12 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             _ => AccessRule::SystemOnly,
         },
         "org.pyxis.setup" => match method {
-            "getMode" | "listDisks" | "listKeyboards" | "listLanguages" | "install"
-            | "createAccount" => AccessRule::Capability("system:setup"),
+            // getMode says only live/first-boot/installed and the version:
+            // Bloom asks it at start to decide whether to open the installer.
+            "getMode" => AccessRule::Public,
+            "listDisks" | "listKeyboards" | "listLanguages" | "install" | "createAccount" => {
+                AccessRule::Capability("system:setup")
+            }
             _ => AccessRule::SystemOnly,
         },
         "org.pyxis.update" => match method {
@@ -750,8 +754,9 @@ mod tests {
         assert!(check_method_call_with_context(&app, "org.pyxis.update", "nonsense", None, updater_ctx).is_err());
 
         // system:setup is likewise its own capability (the installer app only).
+        assert!(check_method_call_with_context(&app, "org.pyxis.setup", "getMode", None, settings_ctx).is_ok());
         let setup_methods =
-            ["getMode", "listDisks", "listKeyboards", "listLanguages", "install", "createAccount"];
+            ["listDisks", "listKeyboards", "listLanguages", "install", "createAccount"];
         for m in setup_methods {
             assert!(check_method_call_with_context(&app, "org.pyxis.setup", m, None, settings_ctx).is_err(), "{m}");
         }
