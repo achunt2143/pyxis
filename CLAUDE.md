@@ -1625,8 +1625,13 @@ root hears all of it; nine overlay/Echo suites pass.
   (`Echo.Shutdown`, `Echo.Pong`) are Root/Shell only.
 - **Passwords** (`session.rs`, `privilege.rs`, `accounts.rs`): an account with
   no password still unlocks the screen press-to-enter, but privileged access
-  refuses it with `reason: "no-password"` (the prompt sends the user to
-  Settings → Users & Lock). The rate limit is per user and persists in
+  refuses it with `reason: "no-password"`. Since 2026-12-13 that refusal comes
+  **before any prompt** (`PrivilegeService::with_password_check`; the dev
+  image's geckouser has none, `!*`): the dialog used to open, and its first
+  Unlock dropped the request without a signal, leaving it on screen over
+  nothing. The caller's words ("Set a password in Settings → Users & Lock
+  first.") are the way out. A `Dismiss` that finds nothing re-sends the state,
+  so a stale dialog closes. Suite: `alpha7-no-password-install.txt`. The rate limit is per user and persists in
   `/run/pyxis/auth-limits.json` (`PYXIS_AUTH_LIMITS` overrides), so an Echo
   restart no longer resets it. `privilege.Authenticate` must name a
   `requestId`; the prompt's app name comes from Nova, never the caller.

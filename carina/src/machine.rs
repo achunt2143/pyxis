@@ -165,14 +165,14 @@ fn menu_items() -> Vec<MenuItem> {
         danger,
     };
     vec![
-        item("1", "Start another version", "Use a different copy of Pyxis, once", false),
-        item("2", "Reset Pyxis, keep my files", "Fix a system that will not behave", false),
-        item("3", "Check and repair my files", "Look for damage on your files' disk", false),
-        item("4", "Copy my files to a USB drive", "Make a backup before anything else", false),
-        item("5", "Reinstall Pyxis from a USB drive", "Replaces the system, keeps your files", false),
-        item("6", "Read the logs", "See why Pyxis did not start", false),
-        item("7", "Open a command line", "For experts; asks for your password", false),
-        item("8", "Erase everything", "Starts over with an empty disk", true),
+        item("1", "Start another version", "", false),
+        item("2", "Reset Pyxis, keep my files", "", false),
+        item("3", "Check and repair my files", "", false),
+        item("4", "Copy my files to a USB drive", "", false),
+        item("5", "Reinstall Pyxis from a USB drive", "Keeps your files", false),
+        item("6", "Read the logs", "", false),
+        item("7", "Open a command line", "Needs a password", false),
+        item("8", "Erase everything", "", true),
         item("9", "Restart", "", false),
         item("0", "Turn off", "", false),
     ]
@@ -232,35 +232,32 @@ impl<B: Backend> Machine<B> {
         match &self.state {
             State::Menu => plain(
                 "Pyxis Recovery",
-                vec!["Something went wrong, or you asked to be here. Pick what to try.".into()],
+                vec![],
                 Kind::Menu { items: menu_items() },
             ),
             State::PickSlot { slots } => plain(
                 "Start another version",
-                vec!["Pick a copy of Pyxis to start once. The next restart goes back to normal.".into()],
+                vec!["The next restart goes back to normal.".into()],
                 Kind::Choice {
                     items: choice(slots.iter().map(|s| (s.describe(), String::new()))),
                 },
             ),
             State::Unlock { error, .. } => View {
                 title: "Your files are locked".into(),
-                lines: vec!["Type the passphrase you chose for this computer.".into()],
+                lines: vec![],
                 kind: Kind::Secret { label: "Passphrase".into() },
                 error: error.clone(),
             },
             State::ConfirmReset => plain(
                 "Reset Pyxis?",
-                vec![
-                    "This puts Pyxis back to how it was when it was installed: your accounts and passwords, settings and installed apps are removed.".into(),
-                    "Your files and your apps' data stay where they are. You will set Pyxis up again on the next start.".into(),
-                ],
+                vec!["Accounts, settings and installed apps are removed. Your files and apps' data stay.".into()],
                 Kind::Confirm { yes: "Reset Pyxis".into(), no: "Cancel".into(), danger: true },
             ),
             State::TypeErase { error } => View {
                 title: "Erase everything?".into(),
                 lines: vec![
-                    "This deletes all your files, accounts, settings and apps for good. It cannot be undone.".into(),
-                    format!("To go on, type: {ERASE_PHRASE}"),
+                    "All files, accounts, settings and apps will be erased for good.".into(),
+                    format!("Type: {ERASE_PHRASE}"),
                 ],
                 kind: Kind::Typed { phrase: ERASE_PHRASE.into() },
                 error: error.clone(),
@@ -270,10 +267,7 @@ impl<B: Backend> Machine<B> {
                     UsbPurpose::Copy => "Copy my files",
                     UsbPurpose::Reinstall => "Reinstall Pyxis",
                 },
-                vec![match purpose {
-                    UsbPurpose::Copy => "Pick the drive to copy your files to.".into(),
-                    UsbPurpose::Reinstall => "Pick the drive with the Pyxis install files on it.".into(),
-                }],
+                vec![],
                 Kind::Choice {
                     items: choice(devices.iter().map(|d| (d.describe(), d.path.clone()))),
                 },
@@ -287,13 +281,13 @@ impl<B: Backend> Machine<B> {
                         human_size(image.size_bytes),
                         device.name
                     ),
-                    "It replaces the copy of Pyxis that did not start properly. Your files stay.".into(),
+                    "It replaces this copy of Pyxis. Your files stay.".into(),
                 ],
                 Kind::Confirm { yes: "Reinstall".into(), no: "Cancel".into(), danger: false },
             ),
             State::PickLog => plain(
                 "Read the logs",
-                vec!["Which log do you want to read?".into()],
+                vec![],
                 Kind::Choice {
                     items: choice(
                         [LogSource::LastBoot, LogSource::PreviousBoot, LogSource::Recovery]
@@ -309,7 +303,7 @@ impl<B: Backend> Machine<B> {
             },
             State::Password { user, error } => View {
                 title: "Open a command line".into(),
-                lines: vec![format!("This gives full control of the computer. Type {user}'s password.")],
+                lines: vec![format!("Password for {user}. Gives full control of this computer.")],
                 kind: Kind::Secret { label: "Password".into() },
                 error: error.clone(),
             },
@@ -359,7 +353,7 @@ impl<B: Backend> Machine<B> {
                     self.run_erase(progress)
                 } else {
                     State::TypeErase {
-                        error: Some(format!("That is not the phrase. Type exactly: {ERASE_PHRASE}")),
+                        error: Some("That is not the phrase.".to_string()),
                     }
                 }
             }
@@ -399,7 +393,7 @@ impl<B: Backend> Machine<B> {
     fn pick_menu(&mut self, i: usize, progress: Report) -> State {
         match i {
             MENU_BOOT => match self.backend.slots() {
-                Ok(slots) if slots.is_empty() => failed("Start another version", &Error::failed("No copy of Pyxis was found on this computer.")),
+                Ok(slots) if slots.is_empty() => failed("Start another version", &Error::failed("No other copy of Pyxis found.")),
                 Ok(slots) => State::PickSlot { slots },
                 Err(e) => failed("Start another version", &e),
             },
@@ -450,7 +444,7 @@ impl<B: Backend> Machine<B> {
             Ok(DataState::Locked) => State::Unlock { then: needs, error: None },
             Ok(DataState::Missing) => failed(
                 title,
-                &Error::failed("No disk with your files on it was found."),
+                &Error::failed("The disk with your files was not found."),
             ),
             Err(e) => failed(title, &e),
         }
@@ -512,7 +506,7 @@ impl<B: Backend> Machine<B> {
         match self.backend.usb_devices() {
             Ok(devices) if devices.is_empty() => failed(
                 title,
-                &Error::refused("No USB drive was found. Plug one in and try again."),
+                &Error::refused("No USB drive found. Plug one in."),
             ),
             Ok(devices) => State::PickUsb { purpose, devices },
             Err(e) => failed(title, &e),
@@ -555,7 +549,7 @@ impl<B: Backend> Machine<B> {
             Ok(lines) if lines.is_empty() => State::Done {
                 ok: false,
                 title: source.label().into(),
-                lines: vec!["There is nothing in this log.".into()],
+                lines: vec!["Nothing in this log.".into()],
             },
             Ok(lines) => State::Log { source, lines },
             Err(e) => failed("Read the logs", &e),
@@ -574,7 +568,7 @@ impl<B: Backend> Machine<B> {
             },
             Ok(PasswordCheck::Wait { seconds }) => State::Password {
                 user,
-                error: Some(format!("Too many wrong tries. Wait {seconds} seconds and try again.")),
+                error: Some(format!("Too many wrong tries. Wait {seconds} seconds.")),
             },
             Err(e) => failed("Open a command line", &e),
         }
@@ -592,7 +586,7 @@ impl<B: Backend> Machine<B> {
                 ok: false,
                 title: TITLE.into(),
                 lines: vec![format!(
-                    "{user} has no password, so there is nothing to check. Start Pyxis normally and set one in Settings, under Users & Lock."
+                    "{user} has no password. Set one in Settings, under Users & Lock."
                 )],
             },
             Err(e) => failed(TITLE, &e),
@@ -613,7 +607,7 @@ impl<B: Backend> Machine<B> {
 fn failed(title: &str, e: &Error) -> State {
     let heading = match e {
         Error::Refused(_) => title.to_string(),
-        Error::Failed(_) => format!("{title}: that did not work"),
+        Error::Failed(_) => format!("{title} failed"),
     };
     State::Done { ok: false, title: heading, lines: vec![e.message().to_string()] }
 }
@@ -682,7 +676,7 @@ mod tests {
         pick(&mut m, 0);
         assert_eq!(m.exit(), None);
         let (ok, title) = done_title(&m);
-        assert!(!ok && title.contains("did not work"));
+        assert!(!ok && title.contains("failed"));
         assert_eq!(m.view().lines, ["bootctl: no EFI variables"]);
         step(&mut m, Event::Continue);
         assert!(at_menu(&m));

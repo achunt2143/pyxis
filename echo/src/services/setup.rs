@@ -856,11 +856,11 @@ impl Step {
     /// What the user reads when this step fails.
     fn sentence(self) -> &'static str {
         match self {
-            Step::Checking => "The install medium could not be checked. Make sure it is still plugged in, or write it to the USB drive again. Nothing was changed on your disk.",
-            Step::Partitioning => "The disk could not be set up. It may be in use or damaged. Try another disk.",
-            Step::Encrypting => "Encryption could not be set up on the disk. Nothing was installed.",
-            Step::Writing => "The system could not be written to the disk. The disk may be damaged. Try another disk.",
-            Step::Bootloader => "The boot loader could not be installed. This computer's firmware may not accept the disk.",
+            Step::Checking => "The install medium could not be read. Nothing was changed on your disk.",
+            Step::Partitioning => "The disk could not be set up. Try another disk.",
+            Step::Encrypting => "Encryption could not be set up. Nothing was installed.",
+            Step::Writing => "The system could not be written to the disk. Try another disk.",
+            Step::Bootloader => "The boot loader could not be installed. Try another disk.",
             Step::Account => "Your account could not be created on the new system.",
             Step::Finishing => "The installation could not be completed.",
         }
@@ -1277,7 +1277,7 @@ impl Run<'_> {
             None => {
                 return Err(StepError {
                     step: Step::Checking,
-                    user: "The install medium was not found. Plug it back in and try again. Nothing was changed on your disk.".into(),
+                    user: "The install medium was not found. Plug it back in. Nothing was changed on your disk.".into(),
                     source: anyhow!("no /dev/disk/by-label/PYXIS_*"),
                 })
             }
@@ -1289,7 +1289,7 @@ impl Run<'_> {
         let ring = self.paths().pubring();
         at_with(
             Step::Checking,
-            "The install medium's signature could not be verified. It may be damaged or not a genuine Pyxis image. Write it to the USB drive again. Nothing was changed on your disk.",
+            "The install medium's signature could not be verified. Write the USB drive again. Nothing was changed on your disk.",
             self.runner().run(
                 "gpgv",
                 &["--keyring", &ring.to_string_lossy(), &sig.to_string_lossy(), &sums.to_string_lossy()],
@@ -1313,7 +1313,7 @@ impl Run<'_> {
             })();
             at_with(
                 Step::Checking,
-                "The install medium is damaged: a file on it doesn't match its signature. Write it to the USB drive again. Nothing was changed on your disk.",
+                "A file on the install medium doesn't match its signature. Write the USB drive again. Nothing was changed on your disk.",
                 check,
             )?;
             svc.progress(Step::Checking, 0.3 + 0.35 * (i as f64 + 1.0));
@@ -1868,7 +1868,7 @@ mod tests {
         fs::write(chan.join("pyxis_0.7.0.root.raw.xz"), b"tampered").unwrap();
         fx.svc.execute(fx.svc.prepare_install(&request(json!({}))).unwrap());
         assert_eq!(fx.finished()["ok"], false);
-        assert!(fx.finished()["error"].as_str().unwrap().contains("damaged"));
+        assert!(fx.finished()["error"].as_str().unwrap().contains("doesn't match"));
         assert!(!fx.fake.calls().iter().any(|c| c.starts_with("wipefs")), "a bad medium writes nothing");
 
         // A passing signature isn't enough when a file is missing from the sums.

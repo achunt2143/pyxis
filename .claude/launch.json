@@ -122,6 +122,24 @@
       "port": 5187
     },
     {
+      "name": "app-setup-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd /home/andrew/geckos/pyxis-experience/packages/apps/setup && npm run dev"
+      ],
+      "port": 5188
+    },
+    {
+      "name": "app-terminal-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd /home/andrew/geckos/pyxis-experience/packages/apps/terminal && npm run dev"
+      ],
+      "port": 5180
+    },
+    {
       "name": "docs-site",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

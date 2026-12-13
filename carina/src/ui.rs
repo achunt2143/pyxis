@@ -74,7 +74,7 @@ pub fn apply(w: &RecoveryWindow, v: &View) {
             // A dangerous question starts on its way out.
             w.set_selected(if *danger { 1 } else { 0 });
         }
-        Kind::Typed { .. } => w.set_field_label("Type it here".into()),
+        Kind::Typed { .. } => w.set_field_label("".into()),
         Kind::Secret { label } => w.set_field_label(label.clone().into()),
         Kind::Busy { fraction } => w.set_fraction(fraction.unwrap_or(-1.0)),
         Kind::Done { ok } => w.set_ok(*ok),

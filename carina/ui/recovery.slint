@@ -375,7 +375,7 @@ export component RecoveryWindow inherits Window {
                 // ---- typed phrase / password ------------------------------
                 if root.takes-text: VerticalLayout {
                     spacing: 8px;
-                    Text {
+                    if root.field-label != "": Text {
                         text: root.field-label;
                         color: Look.ink-faint;
                         font-size: 13px;
@@ -475,12 +475,12 @@ export component RecoveryWindow inherits Window {
 
                 // ---- footer: how to drive it ----------------------------
                 Text {
-                    text: root.is-list ? "↑ ↓ choose    Enter select    number picks    Esc back"
-                        : root.kind == 2 ? "← → choose    Enter select    y / n    Esc cancel"
-                        : root.kind == 7 ? "↑ ↓ PgUp PgDn scroll    Enter or Esc to go back"
-                        : root.takes-text ? "Enter to continue    Esc to cancel"
-                        : root.kind == 5 ? "Please wait. Do not turn the computer off."
-                        : "Enter to go back";
+                    text: root.is-list ? "↑ ↓    Enter    Esc back"
+                        : root.kind == 2 ? "← →    Enter    Esc cancel"
+                        : root.kind == 7 ? "↑ ↓ PgUp PgDn    Esc back"
+                        : root.takes-text ? "Esc cancel"
+                        : root.kind == 5 ? "Don't turn the computer off."
+                        : "";
                     color: Look.ink-faint;
                     font-size: 12px;
                 }

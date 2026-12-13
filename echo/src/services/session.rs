@@ -258,6 +258,17 @@ pub fn verify_active_user_password_detailed(
     verify_user_password_with_detailed(&users, &limiter, &user, password, now_ms())
 }
 
+/// Whether the active session user has a password. An unreadable shadow file
+/// answers `true`, so the caller asks and the strict check refuses later,
+/// rather than taking "unknown" for "none".
+pub fn active_user_has_password() -> bool {
+    let (users, user) = match global_session_slot().read().as_ref().and_then(|w| w.upgrade()) {
+        Some(svc) => (svc.users.clone(), svc.active_user()),
+        None => (Users::system(), current_session_user()),
+    };
+    users.has_password(&user).unwrap_or(true)
+}
+
 /// Verifies `password` against the currently active session user's shadow
 /// entry, sharing the exact lock-screen rate limiter (`Limiter`) and active
 /// session user state. Returns `Ok(username)` on success or `Err(reason)` on

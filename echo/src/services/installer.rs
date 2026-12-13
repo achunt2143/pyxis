@@ -457,14 +457,14 @@ impl InstallerService {
                 "path": info.path,
             }),
         );
-        self.progress(&package, "verifying", "Reading package metadata");
+        self.progress(&package, "verifying", "Checking the package");
 
         Self::require_opkg().map_err(|e| {
             self.fail(&package, &e.to_string());
             e
         })?;
 
-        self.progress(&package, "installing", "Running opkg install");
+        self.progress(&package, "installing", "Installing");
         let mut cmd = tokio::process::Command::new("opkg");
         cmd.arg("install");
         if force {
@@ -500,7 +500,7 @@ impl InstallerService {
         // when that binary is on the image; calling reload directly makes
         // the refresh unconditional (and synchronous with this response) so
         // the UI can navigate straight to a launchable app.
-        self.progress(&package, "registering", "Refreshing app registry");
+        self.progress(&package, "registering", "Adding to the launcher");
         let registered = match Nova::global().reload() {
             Ok(count) => count,
             Err(e) => {
@@ -548,7 +548,7 @@ impl InstallerService {
         Self::require_opkg()?;
         let before = Nova::global().app_ids_in_tier(AppTier::Opkg);
 
-        self.progress(package, "removing", "Running opkg remove");
+        self.progress(package, "removing", "Removing");
         let mut cmd = tokio::process::Command::new("opkg");
         cmd.arg("remove").arg(package);
         if purge {

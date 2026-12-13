@@ -195,7 +195,7 @@ impl RealBackend {
     /// The device holding the files' filesystem, if it can be read now.
     fn data_device(&mut self) -> Result<PathBuf> {
         match self.data_state()? {
-            DataState::Missing => Err(Error::failed("No disk with your files on it was found.")),
+            DataState::Missing => Err(Error::failed("The disk with your files was not found.")),
             DataState::Locked => Err(Error::refused("Your files are locked. Unlock them first.")),
             DataState::Open => {
                 let part = self.cfg.partlabel(DATA_LABEL);
@@ -476,7 +476,7 @@ impl Backend for RealBackend {
     fn unlock_data(&mut self, passphrase: &str) -> Result<()> {
         let part = self.cfg.partlabel(DATA_LABEL);
         if !part.exists() {
-            return Err(Error::failed("No disk with your files on it was found."));
+            return Err(Error::failed("The disk with your files was not found."));
         }
         // The passphrase on stdin, no trailing newline: `--key-file=-` takes
         // every byte, newline included, as part of the key.
@@ -541,7 +541,7 @@ impl Backend for RealBackend {
     fn erase_everything(&mut self, report: Report) -> Result<Summary> {
         let part = self.cfg.partlabel(DATA_LABEL);
         if !part.exists() {
-            return Err(Error::failed("No disk with your files on it was found."));
+            return Err(Error::failed("The disk with your files was not found."));
         }
         report(Progress::new("Closing your files", Some(0.1)));
         let data = self.cfg.data_mount.clone();

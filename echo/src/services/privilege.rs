@@ -770,20 +770,38 @@ pub(crate) fn grant_for_test(app_id: &str) {
     .expect("grant_for_test");
 }
 
+/// Says whether the session user has a password; see [`PrivilegeService::with_password_check`].
+pub type PasswordSetCheck = Arc<dyn Fn() -> bool + Send + Sync>;
+
 #[derive(Clone, Default)]
 pub struct PrivilegeService {
     bus: Option<Arc<IPCBus>>,
+    /// `None` (tests): every request is asked. On a device: the active
+    /// session user's shadow entry.
+    password_set: Option<PasswordSetCheck>,
 }
 
 impl PrivilegeService {
     pub fn new() -> Self {
-        Self { bus: None }
+        Self { bus: None, password_set: None }
     }
 
     pub fn with_bus(bus: Arc<IPCBus>) -> Self {
         install_bus_signal_sender(bus.clone());
         start_expiry_sweeper();
-        Self { bus: Some(bus) }
+        Self {
+            bus: Some(bus),
+            password_set: Some(Arc::new(crate::services::session::active_user_has_password)),
+        }
+    }
+
+    /// With no password there is nothing the dialog could check, so a request
+    /// is refused (`NoPassword`) before any prompt is shown. Before this the
+    /// prompt opened, and the first Unlock dropped the request without a
+    /// signal, which left the dialog on screen over nothing.
+    pub fn with_password_check(mut self, check: PasswordSetCheck) -> Self {
+        self.password_set = Some(check);
+        self
     }
 
     fn emit(&self, signal_name: &str, payload: Value) {
@@ -839,6 +857,21 @@ impl PrivilegeService {
                 );
                 drop(st);
                 return Ok(());
+            }
+            if self.password_set.as_ref().is_some_and(|set| !set()) {
+                st.record_audit(
+                    &app_id,
+                    "Authorize",
+                    &format!("{action} no-password {details_text}"),
+                    now,
+                    Some(Path::new(PRIVILEGED_LOG_PATH)),
+                );
+                drop(st);
+                if !expired_grants.is_empty() || !expired_pending.is_empty() {
+                    let snap = state_lock().lock().snapshot_value(None, now);
+                    emit_expired_items(expired_grants, expired_pending, &snap);
+                }
+                return Err(ActionDenied::NoPassword);
             }
             st.next_seq += 1;
             let request_id = format!("priv-{}-{}", now, st.next_seq);
@@ -1161,6 +1194,22 @@ impl PrivilegeService {
                 }))
             }
             Err(failure) => {
+                // A missing password took the request away: say so, or the
+                // shell's dialog stays up over a request that is gone.
+                if failure.reason == "no-password" {
+                    self.emit(
+                        SIGNAL_PRIVILEGE_CHANGED,
+                        merge_signal_fields(
+                            full_snapshot.clone(),
+                            json!({
+                                "requestId": request_id,
+                                "granted": false,
+                                "reason": "no-password",
+                                "grant": Value::Null,
+                            }),
+                        ),
+                    );
+                }
                 let mut out = json!({
                     "ok": false,
                     "granted": false,
@@ -1206,6 +1255,11 @@ impl PrivilegeService {
                 }),
             );
             self.emit(SIGNAL_PRIVILEGE_CHANGED, payload);
+        }
+        // Nothing to remove means the caller's view is stale (a request that
+        // ended without a signal): send the state, so its dialog closes.
+        if removed.is_empty() {
+            self.emit(SIGNAL_PRIVILEGE_CHANGED, snapshot.clone());
         }
 
         Ok(json!({
@@ -1785,6 +1839,15 @@ mod tests {
         let st = state_lock().lock();
         assert!(!st.pending.iter().any(|r| r.app_id == "com.test.a5"));
         assert!(st.waiters.is_empty() || !st.waiters.keys().any(|k| st.pending.iter().all(|p| &p.request_id != k)));
+    }
+
+    #[tokio::test]
+    async fn no_password_is_refused_before_any_prompt() {
+        let svc = PrivilegeService::new().with_password_check(Arc::new(|| false));
+        let r = svc.authorize("com.test.a6n", act("package.install")).await;
+        assert_eq!(r, Err(ActionDenied::NoPassword));
+        let st = state_lock().lock();
+        assert!(!st.pending.iter().any(|r| r.app_id == "com.test.a6n"), "no dialog for nothing to check");
     }
 
     #[tokio::test]
