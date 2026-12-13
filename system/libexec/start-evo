@@ -5,10 +5,11 @@
 # Evo builds its keymap from xkbcommon's defaults (XkbConfig::default()), which
 # xkbcommon fills from XKB_DEFAULT_LAYOUT / XKB_DEFAULT_VARIANT. setup
 # (echo/src/services/setup.rs) writes XKBLAYOUT= (and, by hand, XKBVARIANT=)
-# into /etc/vconsole.conf, so this reads them from there. Nothing is sourced:
+# into /etc/default/keyboard, Debian's home for them (its tmpfiles.d links
+# /etc/vconsole.conf to that file at every boot), so this reads them there. Nothing is sourced:
 # the file is parsed, so a stray line can't run as root. A file with neither
 # key (the dev image) leaves xkbcommon's own default (us).
-conf="${PYXIS_VCONSOLE_CONF:-/etc/vconsole.conf}"
+conf="${PYXIS_KEYBOARD_CONF:-/etc/default/keyboard}"
 
 # value KEY: the last KEY=value line, quotes stripped; nothing if absent.
 value() {

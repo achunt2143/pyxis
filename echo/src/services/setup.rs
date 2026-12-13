@@ -321,9 +321,10 @@ impl Paths {
     fn live_root_mount(&self) -> PathBuf {
         self.work.join("live-root")
     }
-    /// The overlay's upper layer inside a mounted data partition.
+    /// The overlay's upper layer inside a mounted data partition. The data
+    /// partition is the installed system's `/var`, so its root is `/var`.
     fn etc_upper_in(target: &Path) -> PathBuf {
-        target.join("var/lib/pyxis/etc/upper")
+        target.join("lib/pyxis/etc/upper")
     }
 }
 
@@ -788,11 +789,15 @@ fn set_key_value(src: &Path, dest: &Path, key: &str, value: &str) -> Result<()> 
     write_atomic(dest, text.as_bytes(), 0o644)
 }
 
-/// `localtime`, `timezone`, `vconsole.conf` and `locale.conf`.
+/// `localtime`, `timezone`, `default/keyboard` and `locale.conf`.
+///
+/// The layout goes in `default/keyboard`, not `vconsole.conf`: Debian's
+/// `tmpfiles.d/debian.conf` has `L+ /etc/vconsole.conf - - - - default/keyboard`,
+/// which replaces any `vconsole.conf` with that link at every boot.
 fn write_locale_files(src: &Path, dest: &Path, timezone: &str, keyboard: &str, language: &str) -> Result<()> {
     symlink_atomic(&format!("/usr/share/zoneinfo/{timezone}"), &dest.join("localtime"))?;
     write_atomic(&dest.join("timezone"), format!("{timezone}\n").as_bytes(), 0o644)?;
-    set_key_value(&src.join("vconsole.conf"), &dest.join("vconsole.conf"), "XKBLAYOUT", keyboard)?;
+    set_key_value(&src.join("default/keyboard"), &dest.join("default/keyboard"), "XKBLAYOUT", keyboard)?;
     set_key_value(&src.join("locale.conf"), &dest.join("locale.conf"), "LANG", language)?;
     Ok(())
 }
@@ -1345,8 +1350,9 @@ impl Run<'_> {
         let live = self.paths().live_root_mount();
         let root = self.paths().root.to_string_lossy().into_owned();
         self.mount(Step::Account, &["--bind", &root, &live.to_string_lossy()], &live)?;
-        let (from, to) = (format!("{}/var/.", live.display()), format!("{}/var/", target.display()));
-        at(Step::Account, fs::create_dir_all(target.join("var")).context("creating var"))?;
+        // Into the partition's root: it is mounted at /var (as the image's
+        // repart copies it, `CopyFiles=/var:/`).
+        let (from, to) = (format!("{}/var/.", live.display()), format!("{}/", target.display()));
         let copied = at(Step::Account, self.runner().run("cp", &["-a", &from, &to], None));
         // The bind is not needed past the copy.
         if let Some(pos) = self.mounts.iter().position(|m| *m == live) {
@@ -1362,8 +1368,8 @@ impl Run<'_> {
         let src = self.paths().etc_source();
         let uid = write_account_files(&src, &upper, &self.plan.account)?;
         write_locale_files(&src, &upper, &self.plan.timezone, &self.plan.keyboard, &self.plan.language)?;
-        make_home(&target.join("var/home").join(&self.plan.account.name), uid)?;
-        write_atomic(&target.join("var/lib/pyxis/session-user"), format!("{}\n", self.plan.account.name).as_bytes(), 0o644)?;
+        make_home(&target.join("home").join(&self.plan.account.name), uid)?;
+        write_atomic(&target.join("lib/pyxis/session-user"), format!("{}\n", self.plan.account.name).as_bytes(), 0o644)?;
         Ok(())
     }
 }
@@ -1510,7 +1516,7 @@ mod tests {
         put(r, "etc/group", GROUP);
         put(r, "etc/shadow", "root:*:19000:0:99999:7:::\ngeckouser:*:19000:0:99999:7:::\n");
         put(r, "etc/gshadow", "root:*::\nvideo:!::geckouser\naudio:!::\nrender:!::\ninput:!::\n");
-        put(r, "etc/vconsole.conf", "FONT=eurlatgr\nXKBLAYOUT=gb\n");
+        put(r, "etc/default/keyboard", "XKBMODEL=pc105\nXKBLAYOUT=gb\n");
         put(r, "usr/share/zoneinfo/zone1970.tab", ZONE_TAB);
         put(r, "usr/share/X11/xkb/rules/evdev.lst", EVDEV);
         put(r, "usr/lib/os-release", "NAME=Pyxis\nIMAGE_VERSION=0.7.0\n");
@@ -1746,7 +1752,7 @@ mod tests {
             format!("mount /dev/sdb4 {target}"),
             // the bind of the live root, its copy and its release
             format!("mount --bind {root} {livemnt}"),
-            format!("cp -a {livemnt}/var/. {target}/var/"),
+            format!("cp -a {livemnt}/var/. {target}/"),
             format!("umount {livemnt}"),
             "sync ".into(),
             // cleanup, newest first
@@ -1880,7 +1886,7 @@ mod tests {
         fx.svc.execute(fx.svc.prepare_install(&request(json!({}))).unwrap());
         assert_eq!(fx.finished()["ok"], true);
         let target = fx.paths().data_mount();
-        let upper = target.join("var/lib/pyxis/etc/upper");
+        let upper = target.join("lib/pyxis/etc/upper");
         let read = |f: &str| fs::read_to_string(upper.join(f)).unwrap();
 
         // The image's lines stay, the new user is appended: uid 1002, not 1000/1001.
@@ -1907,14 +1913,16 @@ mod tests {
         // Locale files.
         assert_eq!(fs::read_link(upper.join("localtime")).unwrap(), Path::new("/usr/share/zoneinfo/Europe/Paris"));
         assert_eq!(read("timezone"), "Europe/Paris\n");
-        assert_eq!(read("vconsole.conf"), "FONT=eurlatgr\nXKBLAYOUT=fr\n", "the old layout is replaced, other keys kept");
+        assert_eq!(read("default/keyboard"), "XKBMODEL=pc105\nXKBLAYOUT=fr\n", "the old layout is replaced, other keys kept");
+        assert!(!upper.join("vconsole.conf").exists(), "Debian's tmpfiles relinks vconsole.conf at boot");
         assert_eq!(read("locale.conf"), "LANG=en_US.UTF-8\n");
 
         // Home and session user.
-        let home = target.join("var/home/ada");
+        let home = target.join("home/ada");
         assert!(home.is_dir());
         assert_eq!(fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
-        assert_eq!(fs::read_to_string(target.join("var/lib/pyxis/session-user")).unwrap(), "ada\n");
+        assert_eq!(fs::read_to_string(target.join("lib/pyxis/session-user")).unwrap(), "ada\n");
+        assert!(!target.join("var").exists(), "the data partition is /var: nothing goes under a var/ inside it");
     }
 
     #[test]
@@ -1954,7 +1962,7 @@ mod tests {
         let etc = fx.root().join("etc");
         assert!(fs::read_to_string(etc.join("passwd")).unwrap().ends_with("ada:x:1002:1002:Ada Lovelace:/home/ada:/bin/bash\n"));
         assert!(fs::read_to_string(etc.join("shadow")).unwrap().contains("\nada:$"));
-        assert_eq!(fs::read_to_string(etc.join("vconsole.conf")).unwrap(), "FONT=eurlatgr\nXKBLAYOUT=fr\n");
+        assert_eq!(fs::read_to_string(etc.join("default/keyboard")).unwrap(), "XKBMODEL=pc105\nXKBLAYOUT=fr\n");
         assert_eq!(fs::read_link(etc.join("localtime")).unwrap(), Path::new("/usr/share/zoneinfo/Europe/Paris"));
         assert_eq!(fs::read_to_string(fx.root().join("var/lib/pyxis/session-user")).unwrap(), "ada\n");
         assert!(fx.root().join("home/ada").is_dir());

@@ -24,8 +24,9 @@ It encodes the gotchas that each cost real time to find:
   * The shell echoes each command before running it, so a plain marker matches
     its own echo and every result lands one section late. Markers are sent
     split (`echo PYX''BEGIN`) so the echoed line cannot match.
-  * `echo-cli` needs XDG_RUNTIME_DIR=/run/user/1000 (else it looks in /tmp and
-    reports "Failed to connect" while the daemon is fine) and the FULL
+  * `echo-cli` needs XDG_RUNTIME_DIR=/run/user/<session uid> (else it looks in /tmp and
+    reports "Failed to connect" while the daemon is fine; the harness exports
+    it, 1000 on the dev image) and the FULL
     destination name (`org.pyxis.nova`, not `nova`, which returns the very
     misleading "Service not registered").
 
@@ -243,7 +244,10 @@ GUEST_ENV = (
     # default of 80 it wrapped with a `\r` and redrew the character at the
     # wrap, and the echo then no longer spelled the command (see _clean).
     "stty cols 1000 rows 50; "
-    "export XDG_RUNTIME_DIR=/run/user/1000 PATH=$PATH:/usr/bin:/usr/sbin:/usr/local/bin; "
+    # The session user's runtime dir: geckouser's (1000) on the dev image, the
+    # installer's account on an installed disk (/var/lib/pyxis/session-user).
+    "export XDG_RUNTIME_DIR=/run/user/$(id -u \"$(cat /var/lib/pyxis/session-user 2>/dev/null || echo geckouser)\" 2>/dev/null || echo 1000) "
+    "PATH=$PATH:/usr/bin:/usr/sbin:/usr/local/bin; "
     "pyxdev() { for b in /sys/block/vd*; do "
     '[ "$(cat $b/serial 2>/dev/null)" = "$1" ] && echo /dev/${b##*/}; done; }'
 )

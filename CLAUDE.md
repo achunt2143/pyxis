@@ -1794,14 +1794,24 @@ move what it reads and where it mounts). What is not obvious:
   live `/var` is a tmpfs over it). The account (`passwd`, `group`, `shadow`,
   `gshadow` from the image's `/etc` plus the user at the first free uid from
   1002, groups `video,render,audio,input`), `localtime`, `timezone`,
-  `vconsole.conf` (`XKBLAYOUT=`) and `locale.conf` go into
-  `/var/lib/pyxis/etc/upper/` of the new data partition; `createAccount` writes
+  `default/keyboard` (`XKBLAYOUT=`) and `locale.conf` go into
+  `lib/pyxis/etc/upper/` of the new data partition (its root **is** `/var`:
+  the image's `/var` is copied to the partition's root, as repart's
+  `CopyFiles=/var:/` does; a first build nested everything under `var/` and
+  the installed system booted with no account); `createAccount` writes
   the same files straight into `/etc` (the overlay).
 - A failed step ends in `SetupFinished {ok:false}` with a fixed sentence per step
   (the cause is only in the log) and unmounts everything it mounted.
 - **Keyboard at run time**: `pyxis-evo.service` starts `/usr/libexec/pyxis/start-evo`
   (`system/libexec/start-evo`), which parses `XKBLAYOUT`/`XKBVARIANT` out of
-  `/etc/vconsole.conf` into `XKB_DEFAULT_LAYOUT`/`_VARIANT` and execs `evo`.
+  `/etc/default/keyboard` into `XKB_DEFAULT_LAYOUT`/`_VARIANT` and execs `evo`.
+  **Not `vconsole.conf`**: Debian's `tmpfiles.d/debian.conf` has
+  `L+ /etc/vconsole.conf - - - - default/keyboard`, which replaces any
+  `vconsole.conf` with that link at every boot.
+- `pyxis-health-check.service` takes the session user's env file from the
+  `pyxis-session-user` generator like the other units: without it, with a
+  session user other than geckouser, it looked for Echo under `/run/user/1000`,
+  failed, and rebooted the first boot of every install for its next try.
 - The image gained `fdisk` (sfdisk), `dosfstools`, `xz-utils`, `gpgv`,
   `cryptsetup-bin` and `xkb-data` (`mkosi/mkosi.conf.d/10-packages.conf`).
 

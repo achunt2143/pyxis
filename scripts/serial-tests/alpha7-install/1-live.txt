@@ -1,0 +1,30 @@
+# alpha7-install, run 1: the ISO's live session installs Pyxis to a blank disk
+# through org.pyxis.setup. See README.md. $A7_ENCRYPT is "1" for the LUKS run.
+# A shell function talks to Echo as root (Root tier passes every rule).
+E() { XDG_RUNTIME_DIR=/run/user/$(id -u "$(cat /var/lib/pyxis/session-user 2>/dev/null || echo geckouser)") echo-cli "$@"; }
+#!must LIVE
+grep -qw pyxis.live=1 /proc/cmdline && echo LIVE
+#!must MODE-live
+E call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+# Bloom opened the installer by itself (setup.getMode at start).
+#!must SETUP-WINDOW
+for i in $(seq 1 60); do E call org.pyxis.evo ListWindows | grep -q '"org.pyxis.setup"' && break; sleep 2; done; E call org.pyxis.evo ListWindows | grep -o '"app_id": *"[^"]*"'; E call org.pyxis.evo ListWindows | grep -q '"org.pyxis.setup"' && echo SETUP-WINDOW
+#!shot install-welcome
+#!must DISKS
+E call org.pyxis.setup listDisks | tee /var/tmp/disks.json; echo; grep -q '"disks"' /var/tmp/disks.json && echo DISKS
+# The blank disk: the one that is neither the medium nor too small.
+#!must TARGET=
+awk -F'"' '/"bootMedium"/{b=($0~/true/)} /"id"/{i=$4} /"model"/{m=$4} /"tooSmall"/{t=($0~/true/); if(!b&&!t&&!done){print i; print m; done=1}}' /var/tmp/disks.json > /var/tmp/target; echo "TARGET=$(sed -n 1p /var/tmp/target) MODEL=$(sed -n 2p /var/tmp/target)"; [ -s /var/tmp/target ] || echo NO-TARGET
+#!must MEDIUM-REFUSED
+M=$(awk -F'"' '/"bootMedium"/{b=($0~/true/)} /"id"/{i=$4} /"tooSmall"/{if(b){print i; exit}}' /var/tmp/disks.json); [ -z "$M" ] && echo MEDIUM-REFUSED-not-listed || { E call org.pyxis.setup install -a "{\"diskId\":\"$M\",\"confirm\":\"x\"}" 2>&1 | tail -2; echo MEDIUM-REFUSED; }
+#!must WRONG-CONFIRM-REFUSED
+E call org.pyxis.setup install -a "{\"diskId\":\"$(sed -n 1p /var/tmp/target)\",\"confirm\":\"not the model\",\"account\":{\"name\":\"ada\",\"fullName\":\"Ada\",\"password\":\"pw\"},\"timezone\":\"UTC\",\"keyboard\":\"us\",\"language\":\"en_US.UTF-8\",\"encryption\":null}" 2>&1 | grep -qi "confirmation" && echo WRONG-CONFIRM-REFUSED
+#!must INSTALL-STARTED
+if [ "${A7_ENCRYPT:-0}" = 1 ]; then ENC='{"passphrase":"correct horse battery"}'; else ENC=null; fi; ( E watch --signal SetupFinished --seconds 1200 --count 1 > /var/tmp/finished.json 2>&1 & E watch --signal SetupProgress --seconds 1200 > /var/tmp/progress.json 2>&1 & ); sleep 1; E call org.pyxis.setup install -a "{\"diskId\":\"$(sed -n 1p /var/tmp/target)\",\"confirm\":\"$(sed -n 2p /var/tmp/target)\",\"account\":{\"name\":\"ada\",\"fullName\":\"Ada Lovelace\",\"password\":\"pyxis-test-pw\"},\"timezone\":\"Europe/London\",\"keyboard\":\"gb\",\"language\":\"en_US.UTF-8\",\"encryption\":$ENC}" | tee /var/tmp/start.json; grep -q '"started": *true' /var/tmp/start.json && echo INSTALL-STARTED
+#!shot install-progress
+#!must INSTALL-FINISHED-OK
+for i in $(seq 1 600); do [ -s /var/tmp/finished.json ] && break; sleep 2; done; cat /var/tmp/finished.json; grep -o '"step": *"[a-z]*"' /var/tmp/progress.json | uniq | tr '\n' ' '; echo; grep -q '"ok": *true' /var/tmp/finished.json && echo INSTALL-FINISHED-OK
+#!must LAYOUT-OK
+lsblk -rno NAME,PARTLABEL,FSTYPE,SIZE "$(lsblk -rnpo PKNAME "$(readlink -f /dev/disk/by-partlabel/pyxis-data)" | head -1)"; L=$(lsblk -rno PARTLABEL "$(lsblk -rnpo PKNAME "$(readlink -f /dev/disk/by-partlabel/pyxis-data)" | head -1)" | tr '\n' ' '); echo "$L" | grep -q "PYXIS-ESP pyxis_$(sed -n 's/^IMAGE_VERSION="\(.*\)"/\1/p' /etc/os-release) _empty pyxis-data" && echo LAYOUT-OK
+#!must DATA-FS
+F=$(blkid -o value -s TYPE /dev/disk/by-partlabel/pyxis-data); echo "data=$F"; if [ "${A7_ENCRYPT:-0}" = 1 ]; then [ "$F" = crypto_LUKS ] && echo DATA-FS; else [ "$F" = ext4 ] && echo DATA-FS; fi

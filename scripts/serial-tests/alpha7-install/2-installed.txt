@@ -1,0 +1,32 @@
+# alpha7-install, run 2: the installed disk boots on its own (the CD is gone),
+# as the account the installer made. See README.md.
+E() { XDG_RUNTIME_DIR=/run/user/$(id -u "$(cat /var/lib/pyxis/session-user 2>/dev/null || echo geckouser)") echo-cli "$@"; }
+#!must NOT-LIVE
+grep -qw pyxis.live=1 /proc/cmdline || echo NOT-LIVE
+#!must BOOTED-SLOT-A
+v=$(sed -n 's/^IMAGE_VERSION="\(.*\)"/\1/p' /etc/os-release); echo "version $v"; grep -qw "root=PARTLABEL=pyxis_$v" /proc/cmdline && echo BOOTED-SLOT-A
+#!must VAR-ON-DATA
+findmnt -no SOURCE /var; S=$(findmnt -no SOURCE /var); { [ "$S" = /dev/mapper/pyxis-data ] || [ "$(lsblk -no PARTLABEL "$S")" = pyxis-data ]; } && echo VAR-ON-DATA
+#!must ENCRYPTION-AS-CHOSEN
+S=$(findmnt -no SOURCE /var); if [ "${A7_ENCRYPT:-0}" = 1 ]; then [ "$S" = /dev/mapper/pyxis-data ] && echo ENCRYPTION-AS-CHOSEN; else [ "$S" != /dev/mapper/pyxis-data ] && echo ENCRYPTION-AS-CHOSEN; fi
+#!must SESSION-USER-ada
+echo SESSION-USER-$(cat /var/lib/pyxis/session-user)
+#!must ADA-ACCOUNT
+getent passwd ada; id ada; [ "$(id -u ada)" -ge 1002 ] && getent shadow ada | cut -d: -f2 | grep -q '^\$' && echo ADA-ACCOUNT
+#!must HOME-OK
+stat -c '%U %a %n' /var/home/ada; [ "$(stat -c %U /var/home/ada)" = ada ] && echo HOME-OK
+#!must MODE-installed
+E call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+#!must SHELL-AS-ADA
+for i in $(seq 1 60); do systemctl is-active -q pyxis-shell && break; sleep 2; done; systemctl is-active pyxis-echo pyxis-evo pyxis-shell; ps -eo user:12,comm | grep -E 'vela|evo' | sort -u | head; ps -eo user:12,args | grep '[v]ela' | grep -q '^ada ' && echo SHELL-AS-ADA
+#!must TIMEZONE-London
+readlink /etc/localtime; readlink /etc/localtime | grep -q Europe/London && echo TIMEZONE-London
+#!must KEYBOARD-gb
+cat /etc/default/keyboard; tr '\0' '\n' < /proc/$(pgrep -x evo | head -1)/environ | grep XKB_; tr '\0' '\n' < /proc/$(pgrep -x evo | head -1)/environ | grep -qx XKB_DEFAULT_LAYOUT=gb && echo KEYBOARD-gb
+#!must BOOT-ENTRIES
+ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -q '^pyxis_' && ls "$(bootctl -p)/EFI/Linux" | grep -qx pyxis-recovery.efi && echo BOOT-ENTRIES
+#!must EFI-ENTRY
+efibootmgr 2>/dev/null || bootctl status --no-pager 2>/dev/null | grep -i -A3 "boot loaders listed"; bootctl status --no-pager 2>/dev/null | grep -qi "Linux Boot Manager" && echo EFI-ENTRY
+#!must HEALTHY
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check); systemctl show -p Result --value pyxis-health-check | grep -qx success && echo HEALTHY
+#!shot installed-desktop
