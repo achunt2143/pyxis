@@ -8,7 +8,7 @@ lsblk -no FSTYPE /dev/disk/by-partlabel/pyxis-data | head -1; [ "$(lsblk -dno FS
 #!must MAPPER-LUKS2
 cryptsetup status pyxis-data | grep -q 'type: *LUKS2' && cryptsetup status pyxis-data | grep -q 'cipher: *aes-xts-plain64' && echo MAPPER-LUKS2
 #!must ETC-OVERLAY-ON-VAR
-findmnt -no FSTYPE /etc | grep -qx overlay && findmnt -no OPTIONS /etc | grep -q 'upperdir=/var/lib/pyxis/etc/upper' && echo ETC-OVERLAY-ON-VAR
+findmnt -no FSTYPE /etc | grep -qx overlay && findmnt -no OPTIONS /etc | grep -q 'upperdir=[^,]*/var/lib/pyxis/etc/upper' && echo ETC-OVERLAY-ON-VAR
 #!must MARKER-ON-ENCRYPTED-VAR
 echo luks-marker > /var/lib/pyxis/luks-marker && sync && echo MARKER-ON-ENCRYPTED-VAR
 # The desktop comes up on the unlocked /var.

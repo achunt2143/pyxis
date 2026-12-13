@@ -637,6 +637,12 @@ class Guest:
             except pexpect.EOF:
                 sys.exit(f"[fail] QEMU exited before the guest asked {pattern!r}")
             print(f"[boot] saw {pattern!r}, answering")
+            # The answer may be a passphrase: the host's pty must not echo it
+            # into the transcript (the guest's prompt does not either).
+            try:
+                self.child.setecho(False)
+            except OSError:
+                pass
             self.child.sendline(text)
         if self.boot_watch:
             try:
@@ -1114,7 +1120,7 @@ def main() -> int:
         if check.returncode != 0:
             sys.exit(f"bash cannot parse this command:\n  {cmd}\n{check.stderr.strip()}")
 
-    if not (commands or args.keep_running or args.screenshot or args.pull):
+    if not (commands or args.keep_running or args.screenshot or args.pull or args.boot_watch):
         sys.exit("nothing to do: pass -c/--script/--screenshot/--pull (or --keep-running)")
 
     # One VM at a time on this host. Each takes 4 GB and a GPU context, and
