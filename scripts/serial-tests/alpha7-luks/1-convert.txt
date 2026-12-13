@@ -1,0 +1,25 @@
+# alpha7-luks step 1: turn a copy of the booted dev image into a disk whose
+# pyxis-data partition is LUKS2. Runs on the ordinary dev image with the
+# copy of the image as a second disk, `--disk target/alpha7-luks/boot.raw` (run.sh
+# makes it): same GPT, so only partition 4 is replaced.
+# The test passphrase is "pyxis-luks-test". See README.md.
+#!must HAVE-TOOLS
+command -v cryptsetup >/dev/null && command -v mkfs.ext4 >/dev/null && test -x /usr/libexec/pyxis/data-luks && echo HAVE-TOOLS
+#!must DISKS-FOUND
+SRC=/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /var)"); DST=$(readlink -f $PYXDISK0); lsblk -no NAME,PARTLABEL; echo "SRC=$SRC DST=$DST"; [ -b "$SRC" ] && [ -b "$DST" ] && [ "$SRC" != "$DST" ] && echo DISKS-FOUND
+#!must FORMATTED
+printf 'pyxis-luks-test' | /usr/libexec/pyxis/data-luks format "${DST}4" && echo FORMATTED
+#!must IS-LUKS2
+/usr/libexec/pyxis/data-luks is-luks "${DST}4" && cryptsetup luksDump "${DST}4" | grep -E '^Version|Label|PBKDF:|Memory:' | tr -s ' \t' ' ' | tr '\n' ';'; cryptsetup luksDump "${DST}4" | grep -q 'Version:[[:space:]]*2' && echo IS-LUKS2
+#!must ARGON2ID-CAPPED
+m=$(cryptsetup luksDump "${DST}4" | sed -n 's/^[[:space:]]*Memory:[[:space:]]*//p' | head -1); echo "memory=$m"; cryptsetup luksDump "${DST}4" | grep -q 'PBKDF:[[:space:]]*argon2id' && [ "$m" -le 524288 ] && echo ARGON2ID-CAPPED
+#!must OPENED
+printf 'pyxis-luks-test' | /usr/libexec/pyxis/data-luks open "${DST}4" && test -b /dev/mapper/pyxis-data && echo OPENED
+#!must INNER-LABEL
+blkid -o value -s LABEL /dev/mapper/pyxis-data | grep -qx pyxis-data && echo INNER-LABEL
+# /var as it is now (the services keep writing: tar's warnings are fine).
+#!must VAR-COPIED
+mkdir -p /run/luksdata && mount /dev/mapper/pyxis-data /run/luksdata && (tar -C /var --one-file-system --numeric-owner -cpf - . | tar -C /run/luksdata --numeric-owner -xpf -; true) && ls /run/luksdata/lib/pyxis >/dev/null && echo VAR-COPIED
+sync; umount /run/luksdata && /usr/libexec/pyxis/data-luks close && test ! -e /dev/mapper/pyxis-data && echo CLOSED
+#!must STILL-LUKS
+cryptsetup isLuks "${DST}4" && echo STILL-LUKS

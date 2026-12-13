@@ -5,10 +5,15 @@ DefaultDependencies=no
 After=initrd-root-fs.target
 Requires=initrd-root-fs.target
 Before=initrd-parse-etc.service initrd-fs.target
+# An encrypted pyxis-data asks for its passphrase through systemd's ask-password
+# agents (initrd-luks); the console one must be up.
+Wants=systemd-ask-password-console.path
+After=systemd-ask-password-console.path
 ConditionPathExists=/etc/initrd-release
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/pyxis/initrd-state
-TimeoutStartSec=120
+# The passphrase prompt waits for as long as it takes someone to type it.
+TimeoutStartSec=infinity

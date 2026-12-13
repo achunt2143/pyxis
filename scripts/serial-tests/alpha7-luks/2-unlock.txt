@@ -1,0 +1,25 @@
+# alpha7-luks step 2: the boot of the disk step 1 made. The initrd asked for
+# the passphrase on ttyS0 and the harness typed it (--boot-answer), so a shell
+# existing at all is the unlock. See README.md.
+#!must VAR-IS-THE-MAPPER
+echo "var=$(findmnt -no SOURCE /var)"; [ "$(findmnt -no SOURCE /var)" = /dev/mapper/pyxis-data ] && echo VAR-IS-THE-MAPPER
+#!must PARTITION-IS-LUKS
+lsblk -no FSTYPE /dev/disk/by-partlabel/pyxis-data | head -1; [ "$(lsblk -dno FSTYPE /dev/disk/by-partlabel/pyxis-data)" = crypto_LUKS ] && echo PARTITION-IS-LUKS
+#!must MAPPER-LUKS2
+cryptsetup status pyxis-data | grep -q 'type: *LUKS2' && cryptsetup status pyxis-data | grep -q 'cipher: *aes-xts-plain64' && echo MAPPER-LUKS2
+#!must ETC-OVERLAY-ON-VAR
+findmnt -no FSTYPE /etc | grep -qx overlay && findmnt -no OPTIONS /etc | grep -q 'upperdir=[^,]*/var/lib/pyxis/etc/upper' && echo ETC-OVERLAY-ON-VAR
+#!must MARKER-ON-ENCRYPTED-VAR
+echo luks-marker > /var/lib/pyxis/luks-marker && sync && echo MARKER-ON-ENCRYPTED-VAR
+# The desktop comes up on the unlocked /var.
+#!must ECHO-ACTIVE
+timeout 120 bash -c 'until systemctl is-active -q pyxis-echo; do sleep 2; done'; systemctl is-active pyxis-echo && echo ECHO-ACTIVE
+#!must EVO-ACTIVE
+timeout 120 bash -c 'until systemctl is-active -q pyxis-evo; do sleep 2; done'; systemctl is-active pyxis-evo && echo EVO-ACTIVE
+#!must SHELL-ACTIVE
+timeout 180 bash -c 'until systemctl is-active -q pyxis-shell; do sleep 2; done'; systemctl is-active pyxis-shell && echo SHELL-ACTIVE
+#!must BUS-ANSWERS
+XDG_RUNTIME_DIR=/run/user/1000 echo-cli call org.pyxis.system -i org.pyxis.system ping 2>&1 | head -3; XDG_RUNTIME_DIR=/run/user/1000 echo-cli call org.pyxis.system -i org.pyxis.system ping >/dev/null 2>&1 && echo BUS-ANSWERS
+# Plain text never reached the disk: the passphrase is not in any log.
+#!must NOT-IN-JOURNAL
+journalctl -b --no-pager 2>/dev/null | grep -c 'pyxis-luks-test' | grep -qx 0 && echo NOT-IN-JOURNAL

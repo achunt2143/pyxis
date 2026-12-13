@@ -11,6 +11,9 @@
 #          a reboot and is out of the next image's way.
 set -eu
 
+# The encrypted-data branch (unlock_luks_data), kept in its own file.
+. "${PYXIS_INITRD_LUKS:-/usr/libexec/pyxis/initrd-luks}"
+
 root=/sysroot
 dev=/dev/disk/by-partlabel/pyxis-data
 upper="$root/var/lib/pyxis/etc/upper"
@@ -33,6 +36,10 @@ else
         fi
         sleep 1
     done
+    # An encrypted pyxis-data (plan section 5.3) is asked for and opened here;
+    # $dev then names /dev/mapper/pyxis-data. Three wrong tries: exit, and the
+    # emergency path restarts a counted boot.
+    unlock_luks_data || exit 1
     # Journal replay and a quick consistency pass; 0 and 1 are clean/fixed.
     rc=0; e2fsck -p "$dev" >/dev/null 2>&1 || rc=$?
     [ "$rc" -le 1 ] || say "e2fsck of $dev returned $rc, mounting anyway"

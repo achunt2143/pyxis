@@ -321,6 +321,19 @@ mod tests {
     }
 
     #[test]
+    fn the_passphrase_prompt_is_tagged_secret_and_names_what_it_is_for() {
+        let mut m = Machine::new(FakeBackend::demo());
+        m.backend_mut().lock_data("pw");
+        m.handle(Event::Pick(crate::machine::MENU_FSCK), &mut |_| {});
+        let v = m.view();
+        let t = text(&v);
+        assert!(t.contains("[carina screen=secret title=\"Your files are locked\""), "{t}");
+        assert!(t.contains("Passphrase (or"), "{t}");
+        // What the user types goes through untrimmed, like any secret.
+        assert_eq!(parse(&v, "pass phrase \n"), Some(Event::Submit("pass phrase ".into())));
+    }
+
+    #[test]
     fn typed_text_goes_through_untrimmed_except_the_newline_and_back_leaves() {
         let v = View {
             title: "t".into(),

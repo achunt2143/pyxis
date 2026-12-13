@@ -219,6 +219,38 @@ Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §2-§3. Built
   renames, which work on the overlayfs `/etc` (checked on an unprivileged
   overlay mount); shadow-utils' `chpasswd` was not run against one here.
 
+## Encrypted data (Alpha 7, lane luks)
+
+Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §5.3. When the
+user chose a passphrase the `pyxis-data` partition is **LUKS2** (aes-xts, argon2id,
+PBKDF memory capped at 512 MiB), opened as `/dev/mapper/pyxis-data` with an
+ext4 labelled `pyxis-data` inside.
+
+- **`system/libexec/data-luks`** (`/usr/libexec/pyxis/data-luks`) is the one place
+  the parameters live: `format DEV` (LUKS2 + the ext4, left closed), `open DEV`,
+  `close`, `is-luks DEV`; passphrase on stdin only (one trailing newline
+  dropped), exit 2 = wrong passphrase, 3 = not LUKS. The setup service, the
+  initrd and the tests all call it. `cryptsetup-bin` and `dmsetup` (device-mapper
+  udev rules, or `cryptsetup open` waits on a udev cookie) are in the main
+  image, the initrd subimage and the recovery image.
+- **Boot**: `initrd-state`'s non-live branch calls `unlock_luks_data`
+  (`mkosi.images/initrd/.../initrd-luks`, sourced; the `iso` lane owns the live
+  branch). `systemd-ask-password` on the console, three tries, then exit 1 and
+  the emergency path (counted boot restarts). `/dev/console` is the *last*
+  `console=` (tty0), so systemd's own agent only shows on the screen: the
+  function starts a `systemd-tty-ask-password-agent --console=/dev/ttyS0` for
+  every other `console=` while it asks, which is how a serial terminal (and the
+  harness) can type the passphrase. `pyxis-state.service` has
+  `TimeoutStartSec=infinity` for it.
+- **Harness**: boot-time questions come before any shell, so `serial-test.py`
+  has `--boot-answer 'REGEX=TEXT'` and `--boot-watch REGEX`; suite
+  `scripts/serial-tests/alpha7-luks/` (README there). Logic tests with fake
+  commands: `python3 -m unittest discover -s scripts/tests -p 'test_luks*'`.
+- **Carina** already asked for the passphrase, opened, acted and closed for fsck,
+  copy, reset and the log views (`DataState::Locked`, `State::Unlock`, text
+  mirror `[carina screen=secret ...]`); erase `cryptsetup erase`s, `wipefs`es
+  and makes a fresh plain ext4, never asking.
+
 ## Window decoration model
 
 **Decided, and implemented: Evo owns server-side decoration for app windows.**

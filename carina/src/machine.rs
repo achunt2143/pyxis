@@ -180,7 +180,7 @@ fn menu_items() -> Vec<MenuItem> {
 
 const MENU_BOOT: usize = 0;
 const MENU_RESET: usize = 1;
-const MENU_FSCK: usize = 2;
+pub(crate) const MENU_FSCK: usize = 2;
 const MENU_COPY: usize = 3;
 const MENU_REINSTALL: usize = 4;
 const MENU_LOGS: usize = 5;
@@ -740,6 +740,35 @@ mod tests {
         assert!(matches!(m.view().kind, Kind::Confirm { .. }));
         step(&mut m, Event::Yes);
         assert!(done_title(&m).0);
+    }
+
+    #[test]
+    fn fsck_on_a_locked_disk_unlocks_first_then_checks() {
+        let mut m = machine();
+        m.backend_mut().lock_data("correct horse");
+        pick(&mut m, MENU_FSCK);
+        assert!(matches!(m.view().kind, Kind::Secret { .. }));
+        assert!(!m.backend().calls.contains(&Call::Fsck));
+
+        submit(&mut m, "correct horse");
+        let calls = &m.backend().calls;
+        let unlock = calls.iter().position(|c| *c == Call::UnlockData).unwrap();
+        let fsck = calls.iter().position(|c| *c == Call::Fsck).unwrap();
+        assert!(unlock < fsck);
+        assert!(done_title(&m).0);
+    }
+
+    #[test]
+    fn copying_files_on_a_locked_disk_unlocks_first_then_lists_the_drives() {
+        let mut m = machine();
+        m.backend_mut().lock_data("pw");
+        pick(&mut m, MENU_COPY);
+        assert!(matches!(m.view().kind, Kind::Secret { .. }));
+        submit(&mut m, "nope");
+        assert!(m.view().error.is_some());
+        assert!(!m.backend().calls.iter().any(|c| matches!(c, Call::CopyFiles(_))));
+        submit(&mut m, "pw");
+        assert!(matches!(m.view().kind, Kind::Choice { .. }), "{:?}", m.view().kind);
     }
 
     #[test]
