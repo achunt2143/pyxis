@@ -182,7 +182,7 @@ directly, and this is the half that covers it.
 ## Writable state and the session user (Alpha 7, lane state-move)
 
 Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §2-§3. Built
-2026-12-05; host-tested, **not yet verified on a device** (needs the A/B image).
+2026-12-05; verified on the A/B image by the 12-12 sweep and the alpha7 suites.
 
 - **ipk apps live in `/var/lib/pyxis/apps`** (the image's `/usr` is read-only):
   `system/etc/opkg/opkg.conf` has `dest pyxis /var/lib/pyxis/apps` as its only
@@ -1747,7 +1747,19 @@ Rollback is read from `/EFI/Linux/pyxis_<ver>+0-N.efi` plus
 
 **Verified end to end in a VM 2026-12-06** by `scripts/serial-tests/alpha7-update/run.sh`
 (A → B → C failing three times → back to B → Recovery boots C; 37 checks,
-README in that folder). What trixie's systemd 257 does that cost a round each,
+README in that folder). Recovery's own actions (reached by itself after three
+failed starts; reset keeping files, file check, copy to USB, erase) are
+`scripts/serial-tests/alpha7-recovery/run.sh`, driving Carina's serial mirror
+with `carina.py`.
+
+**Host QEMU trap (10.2.1): an EFI variable write kills the guest's GL.** Any
+`bootctl install`/`set-oneshot` while something draws makes the host print
+`eglMakeCurrent failed: EGL_BAD_ACCESS` and virgl kills Evo's or Gecko's
+context: a black screen or a frozen window, with every process still up.
+Reproduced by EFI writes alone (not by disk, CD or CPU load). Not Pyxis's bug
+and not on real hardware, but it is why the installer's click run can lose its
+Restart click (the run then says so and boots the disk anyway), and why a shot
+taken after an EFI write in a VM can't be trusted. What trixie's systemd 257 does that cost a round each,
 so don't re-derive it:
 
 - **systemd-pull verifies with `gpg`, not `gpgv`**: the image needs the `gpg`
@@ -1773,7 +1785,8 @@ so don't re-derive it:
 ## Setup service: installer and first boot (Alpha 7 wave 2, lane setup-svc)
 
 Contract: `docs/internal/pyxis-install-update-recovery-plan.md` §5.2. Host-tested
-with a fake runner, **not yet run on a device** (needs the ISO and the app).
+with a fake runner, and verified in a VM by `alpha7-install` (from the shell,
+and by clicks through the app: `run.sh clicks|clicks-luks`).
 `org.pyxis.setup` (`echo/src/services/setup.rs`, in-process) has `getMode`
 (`live` = `pyxis.live=1`; `first-boot` = not live, no `/var/lib/pyxis/session-user`,
 no `/etc/pyxis/dev-image`; else `installed`), `listDisks`, `listKeyboards`

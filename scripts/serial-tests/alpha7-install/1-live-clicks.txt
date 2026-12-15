@@ -1,0 +1,104 @@
+# alpha7-install, run 1 by clicks: the ISO's live session installs Pyxis to a
+# blank disk through the installer's own pages, clicked and typed into as a
+# person would. The shell only waits and looks (listDisks to know which row the
+# blank disk is, SetupFinished to know when to look). Lines starting "#ENC "
+# are the encryption page's, kept by run.sh for the LUKS run.
+# Coordinates: the window is maximized, its client area 0,68 1280x667; each
+# control was measured in the setup dev server at that size.
+E() { XDG_RUNTIME_DIR=/run/user/$(id -u "$(cat /var/lib/pyxis/session-user 2>/dev/null || echo geckouser)") echo-cli "$@"; }
+#!must LIVE
+grep -qw pyxis.live=1 /proc/cmdline && echo LIVE
+#!must SETUP-WINDOW
+for i in $(seq 1 60); do E call org.pyxis.evo ListWindows | grep -q '"org.pyxis.setup"' && break; sleep 2; done; sleep 5; E call org.pyxis.evo ListWindows | grep -q '"org.pyxis.setup"' && echo SETUP-WINDOW
+# Its frame, for the record (the clicks assume 0,36 1280x700, maximized).
+#!must FRAME
+E call org.pyxis.evo ListWindows | awk '/"app_id"/ { on = index($0, "\"org.pyxis.setup\"") > 0 } on && /"(x|y|width|height)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print "FRAME", v["x"], v["y"], v["width"] "x" v["height"]; exit } on = 0 }'
+# Which row of the Disk page is the blank disk (the transfer disks come first).
+#!must ROW=
+E call org.pyxis.setup listDisks > /var/tmp/disks.json; awk -F'"' '/"bootMedium"/{b=($0~/true/)} /"model"/{m=$4} /"tooSmall"/{t=($0~/true/); if(!b&&!t&&!done){print n; print m; done=1} n++}' /var/tmp/disks.json > /var/tmp/row; ROW=$(sed -n 1p /var/tmp/row); DISKY=$((387 + 82 * ROW)); echo "ROW=$ROW MODEL=$(sed -n 2p /var/tmp/row) y=$DISKY"
+#!must MODEL-Unnamed disk
+echo "MODEL-$(sed -n 2p /var/tmp/row)"
+#!shot click-1-welcome
+# Welcome: Install.
+#!pointer click 693 531
+sleep 3
+#!shot click-2-language
+# Language: English (US) is chosen already.
+#!pointer click 1192 684
+sleep 3
+# Keyboard: search "gb", take English (UK).
+#!pointer click 648 300
+sleep 1
+#!type gb
+sleep 2
+#!pointer click 648 440
+sleep 1
+#!shot click-3-keyboard
+#!pointer click 1192 684
+sleep 3
+# Disk: the blank one.
+#!pointer click 653 $DISKY
+sleep 1
+#!shot click-4-disk
+#!pointer click 1192 684
+sleep 3
+#ENC #!pointer click 1164 317
+#ENC sleep 2
+#ENC #!pointer click 280 410
+#ENC sleep 1
+#ENC #!type correct horse battery
+#ENC #!pointer click 280 486
+#ENC sleep 1
+#ENC #!type correct horse battery
+#ENC sleep 1
+#!shot click-5-encryption
+#!pointer click 1192 684
+sleep 3
+# Account: the user name follows the name.
+#!pointer click 280 322
+sleep 1
+#!type Ada Lovelace
+#!pointer click 280 474
+sleep 1
+#!type pyxis-test-pw
+#!pointer click 280 550
+sleep 1
+#!type pyxis-test-pw
+sleep 1
+#!shot click-6-account
+#!pointer click 1192 684
+sleep 3
+# Time zone: search "London", take it.
+#!pointer click 648 300
+sleep 1
+#!type London
+sleep 2
+#!pointer click 643 440
+sleep 1
+#!shot click-7-timezone
+#!pointer click 1192 684
+sleep 3
+# Review: type the disk's model, then Finish.
+#!pointer click 660 366
+sleep 1
+#!type Unnamed disk
+sleep 1
+#!shot click-8-review
+( E watch --signal SetupFinished --seconds 1500 --count 1 > /var/tmp/finished.json 2>&1 & E watch --signal SetupProgress --seconds 1500 > /var/tmp/progress.json 2>&1 & ); sleep 1; echo watching
+#!pointer click 1188 684
+sleep 15
+#!shot click-9-progress
+#!must INSTALL-STARTED
+grep -q '"step"' /var/tmp/progress.json && echo INSTALL-STARTED || { cat /var/tmp/progress.json; journalctl -b --no-pager -u pyxis-echo | grep -i setup | tail -5; }
+#!must INSTALL-FINISHED-OK
+for i in $(seq 1 700); do [ -s /var/tmp/finished.json ] && break; sleep 2; done; cat /var/tmp/finished.json; grep -o '"step": *"[a-z]*"' /var/tmp/progress.json | uniq | tr '\n' ' '; echo; grep -q '"ok": *true' /var/tmp/finished.json && echo INSTALL-FINISHED-OK
+sleep 3
+# What the install cost the live session (memory, anything killed, the compositor and shell).
+free -m; dmesg | grep -iE "oom|killed process|gpu|drm|virtio_gpu" | tail -8; systemctl is-active pyxis-evo pyxis-shell; journalctl -b --no-pager -p warning -u pyxis-evo -u pyxis-shell | tail -8; E call org.pyxis.evo ListWindows | grep -o '"app_id": *"[^"]*"'
+#!shot click-10-done
+#!must DATA-FS
+F=$(blkid -o value -s TYPE /dev/disk/by-partlabel/pyxis-data); echo "data=$F"; if [ "${A7_ENCRYPT:-0}" = 1 ]; then [ "$F" = crypto_LUKS ] && echo DATA-FS; else [ "$F" = ext4 ] && echo DATA-FS; fi
+sync
+# Done: Restart now. The guest restarts, which ends this run.
+#!pointer click 641 503
+sleep 120; echo NOT-RESTARTED

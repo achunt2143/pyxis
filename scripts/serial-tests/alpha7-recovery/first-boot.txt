@@ -1,0 +1,27 @@
+# alpha7-recovery: after the erase, the computer as a release image finds it:
+# no account and no dev-image marker, so it is first boot. Bloom opens
+# "Welcome to Pyxis" by itself, and the account it makes is the session user.
+E() { XDG_RUNTIME_DIR=/run/user/$(id -u geckouser) echo-cli "$@"; }
+#!must NO-SESSION-USER
+[ ! -e /var/lib/pyxis/session-user ] && echo NO-SESSION-USER
+# The dev image's marker goes (a whiteout in the /etc overlay); the shell restarts
+# so Bloom asks for the mode again.
+#!must MODE-first-boot
+rm /etc/pyxis/dev-image; E call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+#!must WELCOME-WINDOW
+systemctl restart pyxis-shell.service; for i in $(seq 1 60); do E call org.pyxis.evo ListWindows 2>/dev/null | grep -q '"org.pyxis.setup"' && break; sleep 2; done; sleep 8; E call org.pyxis.evo ListWindows | grep -q '"org.pyxis.setup"' && echo WELCOME-WINDOW
+#!shot first-boot-welcome
+#!must INSTALL-REFUSED
+E call org.pyxis.setup install -a '{"diskId":"x","confirm":"x"}' 2>&1 | grep -q "only available from the live session" && echo INSTALL-REFUSED
+#!must ACCOUNT-MADE
+E call org.pyxis.setup createAccount -a '{"account":{"name":"ada","fullName":"Ada Lovelace","password":"pyxis-test-pw"},"timezone":"Europe/London","keyboard":"gb","language":"en_US.UTF-8"}' | tee /var/tmp/acct.json; tr -d ' \n' < /var/tmp/acct.json | grep -q '"ok":true' && echo ACCOUNT-MADE
+#!must SESSION-USER-ada
+echo "SESSION-USER-$(cat /var/lib/pyxis/session-user)"
+#!must ADA-HAS-PASSWORD
+getent passwd ada; [ "$(getent shadow ada | cut -d: -f2 | cut -c1-3)" = '$y$' ] || getent shadow ada | cut -d: -f2 | grep -q '^\$6\$' && echo ADA-HAS-PASSWORD
+#!must LOCALE-WRITTEN
+readlink /etc/localtime; grep XKBLAYOUT /etc/default/keyboard; readlink /etc/localtime | grep -q Europe/London && grep -q 'XKBLAYOUT="\?gb' /etc/default/keyboard && echo LOCALE-WRITTEN
+#!must MODE-installed
+E call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+#!must CREATE-AGAIN-REFUSED
+E call org.pyxis.setup createAccount -a '{"account":{"name":"bob","fullName":"Bob","password":"x"},"timezone":"UTC","keyboard":"us","language":"en_US.UTF-8"}' 2>&1 | grep -qi "first boot" && echo CREATE-AGAIN-REFUSED

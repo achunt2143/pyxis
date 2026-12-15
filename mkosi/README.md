@@ -54,7 +54,7 @@ partition, and 10-root-a.conf records how the slot size was measured.
 
 Things that wrote under `/usr` or `/etc` at run time: `/etc` writes (shadow,
 localtime, hostname, machine-id) land in the overlay and persist; the tmpfiles
-`L /usr/share/geckoOS` line was removed (mkosi.sync makes the link),
+`L /usr/share/geckoOS` line was removed (mkosi.sync makes the link), <!-- brand-lint: allow -->
 `/etc/pyxis/keys` is made at build time. **Nova and opkg still install apps
 under `/usr/pyxis/applications`, which no longer works on the read-only root**;
 the `state-move` lane moves that to `/var/lib/pyxis/apps`.

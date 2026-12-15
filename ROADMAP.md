@@ -278,10 +278,10 @@ and boot counting.
 
 **B. Layout and image**
 
-- [ ] Partition layout, with a read-only system image and a UKI per slot.
-- [ ] Bootloader: systemd-boot (boot counting, UKIs, ready for Secure Boot).
+- [x] Partition layout, with a read-only system image and a UKI per slot.
+- [x] Bootloader: systemd-boot (boot counting, UKIs, ready for Secure Boot).
       If D1 isn't systemd, GRUB with its env-block boot-once instead.
-- [ ] Move everything that writes to the root:
+- [x] Move everything that writes to the root:
       - opkg's destination and Nova's scan root, from
         `/usr/pyxis/applications` to `/var/lib/pyxis/apps`, updating
         vroom's spec §10 and the installer to match;
@@ -294,41 +294,41 @@ and boot counting.
 
 **C. Updates**
 
-- [ ] An update service in Echo, root-only:
+- [x] An update service in Echo, root-only:
       - check, download and verify, then write the inactive slot and set it
         to boot with three tries;
       - `UpdateAvailable` and `UpdateReady` signals;
       - a privileged `system:update` capability, prompted through wave 3's
         root-access dialog.
-- [ ] A health check marks a boot good: Echo, Evo and the shell's first paint
+- [x] A health check marks a boot good: Echo, Evo and the shell's first paint
       must all be up within a time limit. Otherwise the bootloader falls
       back, and Pyxis tells the user it went back, and why.
-- [ ] Settings → Updates: the current version, check now, download and
+- [x] Settings → Updates: the current version, check now, download and
       restart, history and channel.
-- [ ] Update server: a static HTTPS layout of channels, a signed index and
+- [x] Update server: a static HTTPS layout of channels, a signed index and
       payloads. Full images now, deltas in beta.
-- [ ] Data migrations: versioned steps that run on the first boot of a new
+- [x] Data migrations: versioned steps that run on the first boot of a new
       version, written so that the older version can still read the data. A
       rollback must not strand data.
 
 **D. Installer**
 
-- [ ] A hybrid install ISO (USB and optical). It boots a live session from
+- [x] A hybrid install ISO (USB and optical). It boots a live session from
       the same system image, with its data held in RAM.
-- [ ] An installer app on Duyo, a wizard like the App Installer. Its pages:
+- [x] An installer app on Duyo, a wizard like the App Installer. Its pages:
       language, keyboard, disk (erase only), optional encryption passphrase
       (LUKS2), account, timezone, a summary, progress, restart. The summary
       names the disk's model and size and asks for a typed confirmation.
-- [ ] Backend: a root-only setup service. The page picks a disk by the id
+- [x] Backend: a root-only setup service. The page picks a disk by the id
       that `ListDisks` gave it, never by a path, and the service refuses the
       medium it booted from.
-- [ ] The first real user replaces `geckouser`. Code looks up "the session
+- [x] The first real user replaces `geckouser`. Code looks up "the session
       user" instead of naming uid 1000 (`nova.rs`'s constants,
       `security.rs`'s tiers, the rootfs).
-- [ ] First-boot setup for preinstalled images and after a reset. It reuses
+- [x] First-boot setup for preinstalled images and after a reset. It reuses
       the installer's account and timezone pages and sets a password, which
       closes the hardening plan's "first-boot password" item.
-- [ ] Passphrase unlock at boot, in Plymouth's text mode until alpha 8 draws
+- [x] Passphrase unlock at boot, in Plymouth's text mode until alpha 8 draws
       it.
 
 **E. Recovery v1.** The [features listed below](#recovery), reached from the
@@ -338,7 +338,7 @@ boot menu, from a held key, and automatically after repeated failed boots.
 
 - [ ] Kernel config and linux-firmware for reference laptop 1. It boots,
       draws, takes keyboard and touchpad input, and installs to its NVMe.
-- [ ] Harness: `serial-test.py` gains `--cdrom`, a blank `--disk`, and an
+- [x] Harness: `serial-test.py` gains `--cdrom`, a blank `--disk`, and an
       HTTP server on the host for update payloads.
 
 **G. Files on Remochi's time line.** The Terminal's redesign carried to

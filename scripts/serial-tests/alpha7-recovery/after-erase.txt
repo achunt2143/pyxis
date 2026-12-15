@@ -1,0 +1,15 @@
+# alpha7-recovery: Recovery erased everything; A starts on an empty data disk.
+#!must A=
+. /var/tmp/a7r/env; echo "A=$A"
+#!must BOOTED-A
+grep -qw "root=PARTLABEL=pyxis_$A" /proc/cmdline && echo BOOTED-A || cat /proc/cmdline
+#!must VAR-ON-DATA
+[ "$(lsblk -no PARTLABEL "$(findmnt -no SOURCE /var)")" = pyxis-data ] && echo VAR-ON-DATA || findmnt /var
+# App data folders come back empty at start-up (desktop search makes one per app).
+#!must FILES-GONE
+[ ! -e /var/home/geckouser/keep-me.txt ] && [ ! -e /var/lib/pyxis/data/org.pyxis.notes/keep-note.txt ] && echo FILES-GONE
+#!must HEALTH-success
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check)
+#!must SHELL-UP
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"org.pyxis.bloom"' && echo SHELL-UP
+#!shot after-erase

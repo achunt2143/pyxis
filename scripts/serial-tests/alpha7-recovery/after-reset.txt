@@ -1,0 +1,27 @@
+# alpha7-recovery: Recovery reset Pyxis keeping files, then started A once.
+#!must A=
+. /var/tmp/a7r/env; echo "A=$A"
+#!must BOOTED-A
+grep -qw "root=PARTLABEL=pyxis_$A" /proc/cmdline && echo BOOTED-A || cat /proc/cmdline
+# The three starts before Recovery each failed their health check. Their
+# journal is on the data partition, which a reset keeps, under the old machine
+# id (the reset cleared /etc, so this start has a new one).
+#!must FAILED-STARTS-3
+n=0; for d in /var/log/journal/*/; do c=$(journalctl -D "$d" -u pyxis-health-check --no-pager 2>/dev/null | grep -c "FAILED: forced failure"); n=$((n + c)); done; echo FAILED-STARTS-$n
+#!must HOME-KEPT
+grep -q keep-home /var/home/geckouser/keep-me.txt && echo HOME-KEPT
+#!must APP-DATA-KEPT
+grep -q keep-note /var/lib/pyxis/data/org.pyxis.notes/keep-note.txt && echo APP-DATA-KEPT
+#!must ETC-RESET
+ls /etc/pyxis; [ ! -e /etc/pyxis/a7-reset-marker ] && [ ! -e /etc/pyxis/health-fail ] && echo ETC-RESET
+#!must HEALTH-success
+timeout 200 bash -c 'until [ "$(systemctl show -p ExecMainExitTimestampMonotonic --value pyxis-health-check)" != 0 ]; do sleep 2; done'; echo HEALTH-$(systemctl show -p Result --value pyxis-health-check)
+#!must BLESSED-A
+sleep 5; ls "$(bootctl -p)/EFI/Linux"; ls "$(bootctl -p)/EFI/Linux" | grep -qx "pyxis_$A.efi" && echo BLESSED-A
+#!must SHELL-UP
+echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -q '"org.pyxis.bloom"' && echo SHELL-UP
+#!shot after-reset
+# Next boot: Pyxis Recovery, once, to erase.
+#!must ONESHOT-RECOVERY
+bootctl set-oneshot pyxis-recovery.efi && echo ONESHOT-RECOVERY
+sync

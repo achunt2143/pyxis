@@ -11,6 +11,58 @@ Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
 ## [Unreleased]
 
+## [0.7.0-alpha7] - 2026-12-13
+
+Alpha 7 ("Install, update, recover") makes Pyxis installable: a hybrid UEFI
+install medium with a live session, A/B read-only system images updated by
+`systemd-sysupdate` with health-checked rollback, LUKS2 data encryption, and
+Pyxis Recovery. Release notes: `docs/releases/pyxis-alpha7.md`.
+
+### Added (Alpha 7)
+
+- **Image (`mkosi/`)**: A/B layout (ESP, two root slots `pyxis_<ver>`, `pyxis-data`),
+  read-only root, `/etc` overlay and `/var` on the data partition, one UKI per
+  slot, systemd-boot boot counting, `pyxis-health-check.service` (Echo, Evo and
+  the shell's first paint within 120 s), and a restart on a counted boot that
+  lands in emergency.
+- **Updates**: `org.pyxis.update` (`echo/src/services/update.rs`) over
+  `systemd-sysupdate`, capability `system:update` held for the root-access
+  dialog, `UpdateAvailable`/`UpdateProgress`/`UpdateReady`/`UpdateRolledBack`,
+  data migrations (`echo-daemon --migrate`, `pyxis-migrate.service`), the channel
+  publisher `scripts/pyxis-update-publish.py` and `pyxis-update-keygen.sh`.
+- **Install medium**: `make iso` / `scripts/build-iso.sh` (GPT hybrid, ISO9660 +
+  ESP, "Try or install Pyxis" and "Pyxis Recovery"), live root from
+  `/live/root.img` on CD or USB.
+- **Setup service**: `org.pyxis.setup` (`echo/src/services/setup.rs`):
+  `getMode`, `listDisks`, `listKeyboards`, `listLanguages`, `install`,
+  `createAccount`, `SetupProgress`/`SetupFinished`, capability `system:setup`.
+- **Encryption**: `data-luks` (LUKS2, aes-xts, argon2id, 512 MiB PBKDF cap), unlock
+  in the initrd on the console and serial lines, cryptsetup in the image,
+  initrd and recovery image.
+- **Pyxis Recovery** (`carina/`, `mkosi/recovery/`): Slint on `linuxkms` with a
+  numbered serial mirror; start another version, reset keeping files, file
+  check, copy to USB, reinstall from USB, logs, command line, erase everything.
+- **Harness**: `--cdrom`, `--usb`, `--disk blank:SIZE`, `--nvram`,
+  `--update-server`, `--boot-answer`, `--boot-watch`; suites `alpha7-install`
+  (service-driven and by clicks, plain and LUKS), `alpha7-update`,
+  `alpha7-recovery`, `alpha7-luks`, `alpha7-live`, `alpha7-harness`,
+  `alpha7-no-password-install`.
+
+### Fixed (Alpha 7)
+
+- A root action requested while the session user has no password is refused
+  with `no-password` before any prompt; `privilege` announces a request a
+  missing password removed and re-sends its state on a `Dismiss` that finds
+  nothing, so a stale dialog closes.
+- The installed system's account, `/etc` upper, home and session user go at the
+  data partition's root (they were nested under `var/`); the keyboard layout
+  goes in `/etc/default/keyboard`; the health check reads the session user's
+  runtime dir.
+- systemd 257 on trixie: `gpg` (not `gpgv`) for systemd-pull, xz root images,
+  `--json=short` shapes, one-shot entry ids without the boot counter.
+- `system`-scope file reads work across the A/B root's mounts (checked by mount
+  id instead of `RESOLVE_NO_XDEV`).
+
 ### Changed (Alpha 7: writable state)
 
 - ipk apps install to `/var/lib/pyxis/apps` (opkg `dest pyxis`; package paths are
