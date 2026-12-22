@@ -11,6 +11,32 @@ Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
 ## [Unreleased]
 
+Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
+
+### Added (Alpha 8)
+
+- **Boot**: a Plymouth theme that keeps the maker's logo with our shapes beneath,
+  the boot animation in Evo in time with Flow, the same in reverse at shutdown,
+  a hidden boot menu (hold Space) and a start-up budget (`alpha8-boot-time`).
+- **Sound**: the Pyxis sound theme, loudness limits in CI, and window sounds
+  played by Evo (`evo.GetWindowSoundState`).
+- **Brand** (`brand/`): logo, icons, share card, still wallpapers, page template.
+- vela: `window.pyxisStart`, the open tabs, bookmarks and history, for the start
+  page alone (`browser/actors/PyxisStart*.sys.mjs`).
+- Vela's window in Remochi's style: `browser/themes/shared/pyxis-window.css` (one `@import` in browser.css) and `browser/modules/PyxisWindow.sys.mjs` (one search box on the start page, early typing kept, DuckDuckGo first). Window and start page follow `pyxis.theme`, and the page's sky is the desktop's wallpaper (`browser/modules/PyxisLook.sys.mjs`, `PyxisSun.sys.mjs`). Suite `alpha8-vela-window`.
+- Suites `alpha8-boot`, `alpha8-boot-time`, `alpha8-start-page`, `alpha8-titles`,
+  `alpha8-visual-alert`, `alpha8-window-sounds`.
+
+### Changed (Alpha 8)
+
+- Recovery: the night wallpaper, Lato, the logo's shapes.
+- vela: a new profile's bookmarks are Pyxis's five, not Mozilla's.
+- vela: Firefox Labs is off, so no window fetches Mozilla's experiments.
+- Evo registers with Echo without waiting for it; Nova saves app uids once per
+  scan; the shell's Gecko profile is in memory.
+- A link opened while Vela runs opens in a tab; it used to show "Close Vela".
+- systemd no longer pauses while disks are mounted: 2.6 s off every start.
+
 ## [0.7.0-alpha7] - 2026-12-13
 
 Alpha 7 ("Install, update, recover") makes Pyxis installable: a hybrid UEFI

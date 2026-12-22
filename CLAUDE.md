@@ -22,7 +22,7 @@ A full desktop Linux OS built from scratch, architecturally descended from two r
 | **Rockhopper** | Hardware abstraction + legacy (FirefoxOS-era) compat layer (formerly "Persephone", then briefly "Shift" — "Shift" is now the system orchestrator's name instead, see below) | `rockhopper/` (workspace member) | Real, substantial (~2,300 lines): `wayland.rs`, `dbus_session.rs`, `elf_loader.rs`, `compatibility.rs`. |
 | **Shift** | System orchestrator: policy layer over systemd PID 1 (`org.pyxis.Shift` transient units & `/proc` resource telemetry) | `shift/` (workspace member, `pyxis-shift.service`) | Real in Alpha 6 (`shift/src/`): manages transient systemd scopes/services over D-Bus/systemctl and reports live system/process resource usage on Echo (`alpha6-supervision`). |
 | **Vroom** | **Pyxis SDK/PDK packaging toolchain** — builds/packages/installs web (SDK) and native (PDK) apps as `.ipk` via `pyxis`/`pyxis-sdk`/`pyxis-pdk` CLIs (repurposed 2026-07-25; its previous life as a "GPU acceleration / perf monitoring" layer, formerly "Kratos", was audited and confirmed **100% simulated** — hardcoded dashboard numbers, fake GPU structs, zero consumers — and deleted) | `vroom/` (workspace member; spec `vroom/docs/pyxis-sdk-pdk-spec.md`, schemas `vroom/schemas/`, reference script `vroom/tools/`) | Real: `pyxis.json` project config + validation, `appinfo.json`/`CONTROL/control` generation, staging tree, `.ipk` emission (`opkg-build` when present, built-in root-owned tar.gz writer otherwise), web builders (static/vite/webpack via npm), native builders (cmake/meson/cargo/make/qmake), device profiles + scp/ssh `opkg install`, `new` templates, `doctor`/`lint`/`inspect`. **Phase 3 done 2026-07-25** (`vroom/docs/pyxis-phase3-implementation.md`): service packaging (`pyxis.json` `services[]`, policy-gated activation via `/etc/pyxis/allow-packaged-services`), upgrade-aware maintainer scripts (postinst/prerm/postrm + `packaging/` overrides), and the registry/launcher side — which is **Nova + `pyxis-appctl`** (a thin Echo client in `echo/src/bin/appctl.rs`), deliberately *not* the spec's standalone registry daemon. |
-| **Installer** | `.ipk`/opkg package installation service (`org.pyxis.installer`): discovery, metadata-without-install, `opkg install`/`remove`, each followed by a Nova registry refresh. Frontend is the Remochi **App Installer** app (`pyxis-experience/packages/apps/installer`, Wizard-based). | `echo/src/services/installer.rs` (in-process in echo-daemon) | Real (added 2026-07-25). Owns the *package* layer only — opkg owns files + status db, Nova owns identity/launch (hence `Nova::uninstall` refusing ipk apps and pointing at `opkg remove`). Install paths are canonicalized and confined to `/var/lib/pyxis/incoming`, `/media` and `/home`, and since 2026-11-16 a package must carry a valid detached signature unless the dev-image marker allows unsigned (see "Wave 2" under Bus permissions). See `vroom/docs/pyxis-phase3-implementation.md` §7. |
+| **Installer** | `.ipk`/opkg package installation service (`org.pyxis.installer`): discovery, metadata-without-install, `opkg install`/`remove`, each followed by a Nova registry refresh. Frontend is the Remochi **App Installer** app (`pyxis-experience/packages/apps/installer`; since alpha 8 one `RepanelStack`: Packages, the package, Install, Done. Permissions are shown in words with what Nova grants, and `installerPermissions.test.ts` reads nova.rs to keep that true). | `echo/src/services/installer.rs` (in-process in echo-daemon) | Real (added 2026-07-25). Owns the *package* layer only — opkg owns files + status db, Nova owns identity/launch (hence `Nova::uninstall` refusing ipk apps and pointing at `opkg remove`). Install paths are canonicalized and confined to `/var/lib/pyxis/incoming`, `/media` and `/home`, and since 2026-11-16 a package must carry a valid detached signature unless the dev-image marker allows unsigned (see "Wave 2" under Bus permissions). See `vroom/docs/pyxis-phase3-implementation.md` §7. |
 | **Nova** | App runtime host: manifest/origin/install/launch-composition layer above `appHost` (formerly conceptual "pyxis-hostd") | `echo/src/services/nova.rs` (in-process in echo-daemon, **not** a standalone `nova/` crate) | **Real** (~1,900 lines), registered in `echo/src/bin/daemon.rs` (`register_nova_handlers`). Does `manifest.webapp` discovery/validation, `pyxis://` origin mapping (`origins.map`), native-manifest generation, launch composition (delegates to `appHost`), install/uninstall (sha256 integrity + atomic swap), and Evo-visibility-driven suspend/resume. Built in-process rather than as the standalone daemon `nova-runtime-host-plan.md` §8 specifies (deliberate: reuses the one proven request-dispatch path; standalone-crate extraction is a tracked follow-up per the user's "wire in now, extract later" call). At **reload** it pre-generates each app's native `manifest.json` (a `setpriv`-wrapped `vela` launch that drops to geckouser + grants video/render groups) so `appHost.ListApps`/`LaunchApp` see the full app set. **Since 2026-07-25 it is also the ipk-app registry** (SDK/PDK spec §10): scans `/var/lib/pyxis/apps/*/appinfo.json` (was `/usr/pyxis/applications` before Alpha 7) (both `web` and `native` runtimes — native apps get a setpriv-wrapped direct-exec manifest, no vela/profile), writes derived manifests to the Nova-owned `/var/lib/pyxis/nova/native/` (AppHost's third scan root; never into the opkg-owned app dir), maps appinfo's §19 permission vocabulary onto the bridge capabilities (deny-by-default for unmapped ones), and refuses `Uninstall` for opkg-owned apps. Driven from devices by `pyxis-appctl` (rescan/list/info/launch/close/focus). **Every app launch is `pyxis-wlctx`, run as root, which makes the app's own Wayland socket (carrying the app id) and drops to the app user `pyxisapp` (uid 1001) itself** — see [Wayland trust classes](#wayland-trust-classes-evo). |
 | **gecko** | Gecko/Firefox integration + native bridge host process | `gecko/` (workspace member) | Native-messaging host (`native-host.rs`) is real and working. `gecko/src/gecko.rs`'s libxul-FFI-embedding scaffolding is **obsolete direction** — no maintained desktop libxul embedding API exists (GeckoView is Android-only, EmbedLite is Sailfish-only/stale). Superseded by the from-source custom-Gecko-build plan (see below); `gecko.rs` should be repurposed as launcher/supervisor, not an embedder. |
 | **Puppis** | Gecko native-app lifecycle management (launch/suspend/resume/terminate, resource tracking) | `puppis/` (workspace member) | Real (~730 lines), used by Rockhopper's daemon (`GeckoAppLauncher`). Extracted 2026-07-07 from the old `gaia` crate — `gaia` was a full legacy shell (its own actix-web HTTP/WebSocket server serving a static JS UI, long superseded by Bloom, plus several source files that turned out to be entirely orphaned — never even wired into its own module tree). Only `gecko_app_launcher.rs`, the one piece of `gaia` genuinely still in use, was kept; the rest (`ui_server.rs`, static assets, its own now-unused `node_modules/` JS build pipeline) was deleted rather than carried forward under a new name. `suspend_app`/`resume_app` (real webOS-style freeze/thaw logic) already live in this crate — still worth wiring into Nova/appHost per the roadmap below, just not discarded. |
@@ -735,8 +735,10 @@ port's Phase 3 can wrap it rather than rewrite it.
   material and accent tokens; remochi's theme-variable shadowing trap; a
   per-app accent in the manifests) is in `docs/internal/pyxis-identity-upstream.md`.
 - **Design calls made 2026-11-12**: remochi's scallop aligns with the waterdrop
-  where appropriate, apps keep the Button caps, and what the title bar *says*
-  is held for the Gecko port's branding. The frosted title bar and the lock
+  where appropriate, apps keep the Button caps. The title bar says the app's
+  name, then what is open (alpha 8): apps call `nameWindow(open)` from
+  `@pyxis/app-sdk/duyo`, which keeps an early name until the view is painted
+  (Evo takes the first title as "the view is up"). Suite: `alpha8-titles.txt`. The frosted title bar and the lock
   screen followed: [Frosted title bar and lock screen](#frosted-title-bar-and-lock-screen).
 - **The next image** carries all of it (binaries, Bloom and the eight apps, the
   test icons in `/usr/share/pyxis-test/`; the vela bridge needs no compile,
@@ -827,6 +829,137 @@ echo-cli and Bloom's dist pushed.
     vela, no shell came back within a minute on the 11-09 image, though
     pyxis-boot runs it under `supervise_daemon`. Unexplained; the lock suite
     prints it instead of asserting it.
+
+## Splash and reveal (Alpha 8, wave 1)
+
+Power-on to desktop is one picture: three spinner shapes on black, then the
+boot animation (`promo/pyxis_boot_animation.mp4`), drawn live and in time with
+Flow. **The film is the design; Evo's code is a copy of it.**
+
+- **Plymouth** draws them (`system/plymouth/`: `render.py` makes the PNGs,
+  `pyxis.script` the motion and the passphrase prompt), in the initrd and the
+  system. `pyxis-splash-handover.service` settles it on its last frame. The
+  `plymouth-quit*` units are masked: **Evo quits it** (`--retain-splash`),
+  after its own first frame is on screen.
+- **The computer maker's logo stays up** (2026-12-22), the shapes moving
+  beneath it, as the firmware drew it (`/sys/firmware/acpi/bgrt`).
+  `system/libexec/splash-firmware` runs before Plymouth in the initrd and
+  writes the logo's place into the theme script, which can load the picture
+  but not read a number; Evo reads the same files (`evo/src/anim/firmware.rs`)
+  and holds the same picture until the row and the logo fade together. The
+  placing rule is in both: a test compares them. No logo, one drawn turned,
+  or one bigger than the screen: the row stands in the middle, as before. The
+  passphrase question takes the middle, so the logo goes while it is up.
+  Shutdown has no logo.
+- **Evo** (`evo/src/shell/reveal.rs` the state, `anim/reveal.rs` the look)
+  holds that same frame until Bloom has said `evo.ShellReady` for both its
+  windows (`useShellReady.ts`). Then the row fades (240 ms) and the film plays
+  from its first click to 2.0 s: the orbit on Flow's twelve clicks, the light
+  on its chord at 580 ms, the row, rings, motes and wordmark. A last ring then
+  opens from the same point with the live desktop in it (900 ms) while the
+  chord rings on. Evo asks for the sound 45 ms before the film's first frame.
+  `anim/reveal.rs` `film` is `promo/export_video.py` `render_flow_layer` line
+  for line; after a change there, `python3 scripts/boot-film-golden.py`
+  records it again and the test `it_is_the_boot_animation` says what to
+  change. (`promo/timeline.js`, the page's live preview, has smaller sizes
+  than the film. The film is the one that counts.)
+  12 s after the shell's first buffer, or 40 s in all, it opens regardless.
+  The held picture reports no opaque region: a window counted as covered gets
+  one frame callback a second, and the shell's first paint would crawl. On the way
+  down the ring closes and the shapes draw back into the splash's row, on Echo's
+  `org.pyxis.power Closing {action}` (null = not after all).
+  `evo.GetRevealState`, `EVO_REVEAL=off`, `/run/pyxis/revealed` (uptime ms).
+- **See it**: `scripts/boot-film.py IMAGE OUTDIR [--shutdown]` films the VM
+  from outside. Two black gaps of about 0.1 s, at Evo's start and end, are
+  QEMU changing scanouts; the kernel makes no modeset there. Suite
+  `alpha8-boot.txt`. About 9.7 s to the desktop in the VM.
+- The boot menu is hidden (`timeout 0`): hold Space for it and for Recovery.
+- **Laptops**: i915, xe and amdgpu are modules with Debian's
+  `firmware-intel-graphics` and `firmware-amd-graphics` (non-free-firmware);
+  `plymouth.use-simpledrm` lets the splash start on the firmware's framebuffer
+  instead of waiting for them. Not yet seen on a real laptop.
+- **The kernel needs its RTC driver.** Without it the clock started at the
+  build date and NTP jumped it, and the health check, which then timed itself
+  by the wall clock, restarted healthy boots.
+- **The shell's profile is in memory** (a tmpfs `prepare-shell-profile` mounts,
+  2026-12-22, about 70 MB). It is wiped at every start, so on the disk every
+  boot was a first run and waited for Gecko's flushes: 20-25 s to the desktop
+  at `PYXIS_DISK_WRITE_IOPS=60`, 14.5 s since; 11.1 s on a quiet disk.
+- **Nothing waits for Echo to start drawing** (2026-12-22). Evo queues its
+  registration instead of waiting for the answer, and Nova gives all new apps
+  their uids in one save. One flushed save per app had held Echo's first
+  answer back by up to 3 s on a first start. Now 11.1 to 11.4 s, start after
+  start, and `alpha8-boot-time`'s 12 s holds.
+- **systemd stood still in every start** (2026-12-22): it handles
+  five mount changes, then none until a second has passed, and a start crossed
+  that in the initrd and twice after. `SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=100` on the kernel command
+  line (mkosi.conf and build-iso.sh) reaches PID 1 as its environment. 11.3 s to
+  the desktop before, 8.7 s after, on a quiet disk with flushes off.
+- **Runs that differ by seconds are the host's disk**: the same 5700 reads took
+  0.9 s in all on one start and 51 s on another. `alpha8-boot-time` prints a
+  `DISK` line; `PYXIS_DISK_CACHE=unsafe` takes the flushes out of a comparison.
+- **The shell's profile is `prepare-shell-profile`'s alone.** Nova also wrote
+  its `user.js` as Echo started; on a slow disk Nova wrote last and the
+  overlay came up opaque: a white desktop with working bars. Slow disks are
+  reproducible: `PYXIS_DISK_WRITE_IOPS=60 scripts/serial-test.py …`
+  (`PYXIS_DISK_IOPS` for reads too). It failed 3 boots of 4, now 0 of 4.
+
+## Sounds from Evo (Alpha 8)
+
+- **Window sounds** (`evo/src/shell/cues.rs`, setting
+  `pyxis.sound.windowSounds`, off by default) fire on the animation's own
+  moments. `evo.GetWindowSoundState`; suite `alpha8-window-sounds.txt`.
+- **Critical alerts flash the screen** (`evo/src/shell/flash.rs`, setting
+  `pyxis.sound.visualAlerts`): two soft amber pulses over everything, the lock
+  screen included, never more than one flash in 4 s (WCAG 2.3.1).
+  `evo.GetFlashState`; suite `alpha8-visual-alert.txt`.
+- The volume keys and slider tick once per change (`sound::volume_tick`).
+  Loudness is checked by `scripts/tests/test_sound_loudness.py`.
+
+## Words (Alpha 8)
+
+Everything Pyxis says to a person goes through one catalogue in the SDK
+(`pyxis-experience/packages/app-sdk/src/words.ts`). English is the key:
+`t('Open {name}', { name })`, `tn(count, { one, other })` for anything counted,
+`tx(...)` when a name is a node (bold in the privilege prompt), and in a view
+file the kind `pyxis.Sentence` (`{sentence, names}`): never two controls side by
+side around a name.
+
+- **A view file's text needs no call**: apps import `view` from
+  `@pyxis/app-sdk/duyo`, not from Duyo, and it looks up the keys listed in
+  `duyo/textKeys.json` as the view is declared. So `setWords(lang, words)` has
+  to run before an app's modules load (alpha 13 does that; today it is English
+  and costs nothing).
+- `npm run words` writes `words/en/<package>.json` (about 1,050 sentences);
+  `npm run lint` and CI fail when it is stale.
+- ESLint's `pyxis/words` (`scripts/eslint-words.js`, with an autofix) refuses a
+  literal a person would read, and `n === 1 ? … : …`. A font name or a log line
+  opts out with a reason in the disable comment.
+- Failures read "Could not …", never "Failed to …", and never name a setting's
+  key. Not covered yet: Echo's own error sentences (Rust), Recovery (Slint).
+
+## Vela's defaults (Alpha 8)
+
+`system/share/vela-defaults.js` is installed as
+`browser/defaults/preferences/00-pyxis.js` and applies to every vela profile
+(Gecko reads that folder in reverse order, so this name wins over firefox.js).
+It turns off Mozilla's experiments, studies, usage reports, sponsored tiles,
+region lookup, welcome and backup, and leaves Remote Settings on (revocations
+and blocklists). `PYXIS_NET_DUMP=file.pcap scripts/serial-test.py …` records
+everything the guest sends: use it, not the prefs, to say what vela contacts.
+
+Only the browser's profile gets DRM and call codecs, web push and the
+sign-in-page check (`browser_start_prefs`). Each profile still keeps its own
+~26 MB of certificate revocations (security data: leave it on; sharing one copy
+is open).
+
+Type: the image has `fonts-lato`; Evo's title bars use it, then DejaVu for a
+glyph it lacks, and `/etc/gtk-3.0/settings.ini` sets it for vela's toolbars.
+`sans-serif` on web pages is untouched.
+
+Focus: `identity.css` gives anything `:focus-visible` the
+`--mochi-focus-ring` outline and form controls the UI font, both at zero
+specificity, so a component's own style still wins.
 
 ## Global shortcuts (Evo)
 
@@ -1394,6 +1527,28 @@ module's API for later lanes is the header of `anim/mod.rs`).
   `MinimizeLanded` seen with `echo-cli watch` and landing between 75% and 95%,
   and prints the fps of four simultaneous minimizes with and without Lumen.
 
+## Window sounds (Evo)
+
+**Built 2026-12-21, alpha 8.** Optional (`pyxis.sound.windowSounds`, off by
+default, Settings → Sound). `evo/src/shell/cues.rs` fires them from the
+animations; its header has the timing table and what stays silent. Bloom used
+to, by comparing window lists; it keeps only the lock and battery cues
+(`useShellSounds.ts`).
+
+- Evo reads the setting with `settings.get` on every Echo connection and hears
+  `SettingChanged` after, so it follows the switch at once.
+- A window has one cue waiting at most, so a minimize turned round before it
+  lands is only heard coming back. The same cue within 120 ms is one sound.
+- A maximize's cue hangs on its geometry transition (`GeoTransition::cue`) and
+  plays when the client's new size lands. Use `begin_audible_transition` for a
+  change the user asked for, `begin_geometry_transition` for a fit.
+- `LEAD` (35 ms) is the player's delay, measured. Echo asks for a short
+  PipeWire buffer for `window-*` only (`sound.rs` `latency`).
+- `evo.GetWindowSoundState` (echo-cli) → `{enabled, played{}}`. Suite:
+  `scripts/serial-tests/alpha8-window-sounds.txt`. **To push a new Bloom, the
+  path is `/usr/share/pyxis/apps/org.pyxis.bloom/webroot`**: the old
+  `apps/bloom` path pushes without an error and changes nothing.
+
 ## Known code-level issues to track
 
 - `echo/src/services/appmanager.rs` was deleted in alpha 6: Nova supersedes it, and its unverified tarball-install path went with it (packages now need a detached signature, see `echo/src/services/package_sig.rs`).
@@ -1506,14 +1661,52 @@ module's API for later lanes is the header of `anim/mod.rs`).
   from source through a symlink, so on an image it can be pushed to
   `/usr/lib/pyxis-gecko/browser/chrome/browser/content/browser/browser-init.js`
   with no rebuild.
-- **Vela's start page** (2026-11-16): a static page the browser app ships
-  (`pyxis-experience/packages/apps/browser/public/start/`, the dashboard's
-  pinned sites, a DuckDuckGo box, a clock and a sky that follows the hour),
-  opened as `file:///usr/share/pyxis/apps/browser/webroot/start/index.html`
-  so the browser window gives it no bridge. Nova writes it into the browser
+- **Vela's start page** (2026-11-16, rebuilt 2026-12-22) is the whole browser
+  app: open tabs, bookmarks, history and search in remochi's components
+  (`pyxis-experience/packages/apps/browser/src/start/`; the rest of that `src/`
+  is an older launcher screen nothing loads). A `file://` page can't load a
+  module, so Vite builds it as one classic script (`vite.config.ts`). It opens
+  as `file:///usr/share/pyxis/apps/org.pyxis.browser/webroot/start/index.html`
+  and has no `window.pyxis`: **Vela gives that one address
+  `window.pyxisStart`** (`gecko/patches/pyxis/browser/actors/PyxisStart*.sys.mjs`,
+  registered in the DesktopActorRegistry patch only when `pyxis.newtab.url` is a
+  file; every message re-checked in the parent; refused in private windows), so
+  tabs and history never cross Echo. Nova writes the address into the browser
   profile's user.js only (`BROWSER_START_URL`, `browser_start_prefs`) as
   `browser.startup.homepage` and `pyxis.newtab.url`, which the
-  AboutNewTab.sys.mjs patch reads (Firefox has had no new-tab pref since 41).
+  AboutNewTab.sys.mjs patch reads. Suite `alpha8-start-page`.
+- **Vela's window wears Remochi's style** (2026-12-22): all of it is
+  `gecko/patches/pyxis/browser/themes/shared/pyxis-window.css`, hooked by one
+  `@import` in browser.css, so an ESR bump has no style diffs to resolve. Add
+  to that file, never to Firefox's. `browser/modules/PyxisWindow.sys.mjs` turns
+  it on (`pyxiswindow` on the root, browser profile only), hides the address bar over the start page
+  (`pyxisstart`; opacity, so Ctrl+L still reaches it), moves a new tab's
+  keyboard to the page's box while keeping letters typed early (Firefox drops
+  the first), and sets DuckDuckGo once per profile. Defaults (extensions
+  button only when needed, tab width) are in `system/share/vela-defaults.js`.
+  Tabs stack in DOM order, each over the one before; raising the selected one
+  cuts its neighbour's icon. Menus and full pages are alpha 10. Suite
+  `alpha8-vela-window`.
+- **Vela follows the desktop's look** (2026-12-22): `browser/modules/PyxisLook.sys.mjs`
+  reads `pyxis.theme`, the wallpaper settings, the clock's offset and the
+  location from Echo (`PyxisEcho`, exported by PyxisBridgeParent for browser
+  code only; all calls any app may make) and hears their signals. PyxisWindow
+  sets the window's colour scheme from it, and the start page gets it through
+  `pyxisStart.getLook()` and draws the SDK's own `DynamicWallpaper` and
+  `shellTint` ink. Auto is `PyxisSun.sys.mjs`, a copy of the SDK's rule that
+  Gecko can load; `start.test.ts` runs both and fails when they differ. The
+  last look is kept (pref `pyxis.look.last`; `sharedData` for the page) so a
+  start or new tab doesn't flash. Never read localStorage while the page
+  starts: it waits on the disk, and blanked the page for seconds. Private windows are dark, page included. A new
+  tab is in the theme from its first frame: PyxisWindow sets the start page
+  tab's own `prefersColorSchemeOverride` (cleared as a website starts to load,
+  so sites are told nothing new), `--tabpanel-background-color` covers the
+  panel, and the page has a `color-scheme` meta.
+- **A link opened while Vela runs goes through Nova** (2026-12-22): Nova keeps
+  it, emits `BrowserUrlsWaiting` (no address in it), and Vela takes it with
+  `nova.TakeBrowserUrls` (`AccessRule::App`, that app alone) and opens a tab
+  (`browser/modules/PyxisLinks.sys.mjs`). A second vela can't hand it over:
+  Gecko needs a D-Bus session bus for that, and it said "Close Vela".
 - **`CONFIG_USER_NS` and sound are on from alpha 5** (`scripts/build-kernel.sh`'s
   `ensure_y` list; the real kernel config is `scripts/.config` plus that list,
   **not** `mini/linux/.config`, which is an older kernel the image does not

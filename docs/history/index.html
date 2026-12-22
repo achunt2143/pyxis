@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pyxis release history</title>
+<link rel="icon" type="image/svg+xml" href="../pyxis-icon.svg">
 <meta name="description" content="Every Pyxis alpha, from the first boot to a desktop of its own.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap">
@@ -56,6 +57,8 @@ a { color: var(--blue); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 /* ---------- top ---------- */
+.logo { line-height: 0; }
+.logo .mark { width: min(420px, 100%); height: auto; margin-left: -30px; }
 header.top { padding-block: 56px 28px; display: grid; gap: 28px; }
 .brand { display: flex; align-items: center; gap: 14px; color: var(--quiet); font-size: 13px; letter-spacing: .32em; text-transform: uppercase; }
 .brand .shapes { display: inline-flex; gap: 6px; }
@@ -229,10 +232,14 @@ ul.came li::before { background: var(--yellow-fill); }
 <header class="top">
   <p class="crumb"><a href="../">Pyxis docs</a></p>
   <div class="brand">
-    <span class="shapes" aria-hidden="true"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg></span>
     Release history
   </div>
-  <h1>PYXIS</h1>
+  <h1 class="logo"><svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 398 230.8" role="img" aria-label="Pyxis">
+  <g transform="translate(19 16.25) scale(1.375)"><path d="M8 14H56L32 54Z" fill="#ffb80d" stroke="#5d4305" stroke-width="2" stroke-linejoin="round"/></g>
+  <g transform="translate(155 16.25) scale(1.375)"><rect x="11" y="11" width="42" height="42" rx="6" fill="#69cdff" stroke="#33647c" stroke-width="2" stroke-linejoin="round"/></g>
+  <g transform="translate(291 16.25) scale(1.375)"><circle cx="32" cy="32" r="22" fill="#ff4a4a" stroke="#a12c2c" stroke-width="2" stroke-linejoin="round"/></g>
+  <path fill="currentColor" d="M139.4 189.19Q140.98 189.19 142.24 188.75Q143.5 188.31 144.37 187.53Q145.25 186.75 145.71 185.68Q146.18 184.62 146.18 183.36Q146.18 180.59 144.48 179.1Q142.78 177.6 139.4 177.6L134.93 177.6L134.93 189.19L139.4 189.19ZM139.4 176.22Q143.63 176.22 145.78 178.08Q147.93 179.93 147.93 183.36Q147.93 184.94 147.34 186.27Q146.74 187.6 145.64 188.56Q144.53 189.52 142.95 190.05Q141.37 190.59 139.4 190.59L134.93 190.59L134.93 200.28L133.18 200.28L133.18 176.22L139.4 176.22ZM172.5 190.37L172.5 200.28L170.76 200.28L170.76 190.37L161.85 176.22L163.38 176.22Q163.62 176.22 163.78 176.33Q163.93 176.44 164.03 176.65L170.92 187.7Q171.14 188.09 171.32 188.45Q171.51 188.82 171.65 189.18Q171.78 188.82 171.95 188.45Q172.12 188.09 172.34 187.7L179.23 176.65Q179.31 176.46 179.48 176.34Q179.64 176.22 179.88 176.22L181.41 176.22L172.5 190.37ZM214.45 200.28L212.74 200.28Q212.5 200.28 212.36 200.13Q212.23 199.99 212.14 199.85L204.56 188.75Q204.49 189.01 204.32 189.26L196.88 199.85Q196.76 200.01 196.63 200.14Q196.5 200.28 196.3 200.28L194.66 200.28L203.37 187.94L195.06 176.22L196.77 176.22Q197.01 176.22 197.12 176.32Q197.23 176.43 197.32 176.56L204.63 187.09Q204.73 186.83 204.88 186.58L211.94 176.58Q212.02 176.43 212.15 176.32Q212.28 176.22 212.45 176.22L214.11 176.22L205.8 187.83L214.45 200.28ZM232.71 200.28L230.96 200.28L230.96 176.22L232.71 176.22L232.71 200.28ZM263.74 179.15Q263.58 179.44 263.29 179.44Q263.07 179.44 262.72 179.12Q262.38 178.81 261.78 178.42Q261.19 178.04 260.29 177.72Q259.4 177.4 258.09 177.4Q256.78 177.4 255.79 177.77Q254.79 178.14 254.12 178.79Q253.45 179.44 253.1 180.29Q252.75 181.14 252.75 182.07Q252.75 183.29 253.27 184.09Q253.79 184.89 254.64 185.45Q255.49 186.01 256.57 186.4Q257.65 186.78 258.79 187.15Q259.93 187.53 261.01 187.98Q262.09 188.43 262.94 189.11Q263.79 189.79 264.31 190.78Q264.82 191.78 264.82 193.26Q264.82 194.77 264.31 196.1Q263.79 197.44 262.8 198.42Q261.81 199.41 260.39 199.98Q258.96 200.55 257.12 200.55Q254.74 200.55 253.03 199.71Q251.31 198.87 250.02 197.4L250.49 196.66Q250.7 196.4 250.97 196.4Q251.12 196.4 251.36 196.61Q251.6 196.81 251.94 197.11Q252.28 197.4 252.75 197.75Q253.23 198.1 253.86 198.4Q254.49 198.7 255.3 198.9Q256.12 199.1 257.16 199.1Q258.58 199.1 259.71 198.67Q260.83 198.24 261.6 197.49Q262.38 196.74 262.78 195.71Q263.19 194.68 263.19 193.51Q263.19 192.24 262.67 191.41Q262.15 190.59 261.3 190.03Q260.45 189.48 259.38 189.11Q258.3 188.73 257.16 188.38Q256.02 188.02 254.94 187.58Q253.86 187.14 253.01 186.45Q252.16 185.76 251.64 184.73Q251.12 183.7 251.12 182.16Q251.12 180.95 251.58 179.83Q252.04 178.7 252.92 177.85Q253.81 176.99 255.11 176.47Q256.41 175.95 258.07 175.95Q259.94 175.95 261.43 176.55Q262.92 177.14 264.14 178.36L263.74 179.15Z"/>
+</svg></h1>
   <p class="lede">Six alphas, from a kernel that could start one terminal to a desktop with <em>its own</em> light, shape, motion and foundation. The screenshots were taken by booting each release's own disk image in November 2026.</p>
 </header>
 

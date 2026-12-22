@@ -6,4 +6,9 @@ except for Mozilla-derived Gecko/Firefox source files and patches located
 under gecko/patches/, which remain licensed under the Mozilla Public License
 Version 2.0 (MPL-2.0, see gecko/patches/LICENSE).
 
+System images include AMD and Intel graphics firmware from linux-firmware. It
+is redistributable but not free software, and keeps its makers' licences.
+
+The sounds in sounds/ are original to Pyxis and under the same licence.
+
 Third-party dependency licences are listed in THIRD_PARTY_NOTICES.md.

@@ -9,6 +9,7 @@ remain licensed under the Mozilla Public License Version 2.0 (MPL-2.0, see
 
 - **Mozilla Firefox / Gecko (Vela)**: MPL-2.0 (see `gecko/patches/LICENSE`).
 - **Debian 13 (Trixie) base packages**: GPL / LGPL / MIT / BSD / Apache-2.0 per Debian package copyright (`/usr/share/doc/*/copyright` on the image).
+- **AMD and Intel graphics firmware** (Debian `firmware-amd-graphics`, `firmware-intel-graphics`, from linux-firmware): redistributable binaries under their makers' licences, **not open source** (`/usr/share/doc/firmware-*/copyright` on the image).
 - **opkg 0.10.0**: GPL-2.0-or-later (Yocto Project).
 - **Mochi / Lato / DejaVu fonts**: SIL Open Font License 1.1 / Bitstream Vera / DejaVu license.
 

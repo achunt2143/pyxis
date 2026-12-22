@@ -376,62 +376,77 @@ on. The webOS samples block any public image until they're replaced.
 
 **A. Boot (D6)**
 
-- [ ] A hidden bootloader with a branded menu behind Esc.
-- [ ] A quiet kernel.
-- [ ] A Plymouth theme, with the passphrase prompt in the same look.
-- [ ] Evo picks up from the splash's last frame and reveals the desktop once
-      the shell has painted.
-- [ ] Shutdown and restart animations.
-- [ ] Time to desktop measured in CI, with a budget set from the first
+- [x] A hidden bootloader. Holding Space opens its menu, which lists Pyxis's
+      versions and Recovery by name. systemd-boot has no theme and does not
+      open on Esc, so the menu is plain; our own look needs our own build of
+      it, which belongs with Secure Boot signing (alpha 12).
+- [x] A quiet kernel.
+- [x] A Plymouth theme, with the passphrase prompt in the same look.
+- [x] The computer maker's logo stays on screen with our shapes moving
+      beneath it, until the boot animation starts.
+- [x] Evo picks up from the splash's last frame and, once the shell has
+      painted, plays the boot animation (`promo/`) in time with Flow and
+      opens the desktop out of it.
+- [x] Shutdown and restart animations.
+- [x] Time to desktop measured, with a budget set from the first
       measurement.
 
 **B. Sound (D7)**
 
-- [ ] The tier 1 set, as a freedesktop sound theme.
-- [ ] Settings → Sound gains alert volume, a start-up sound switch and visual
+- [x] The tier 1 files and desktop aliases ship in the
+      [Pyxis sound theme](sounds/README.md).
+- [x] Settings → Sound gains alert volume, a start-up sound switch and visual
       alerts.
-- [ ] The start-up sound is timed to the reveal.
-- [ ] The webOS files are deleted, and `pyxis-identity.md` §9 is rewritten
-      as rules.
+- [x] The first shell paint triggers the original Flow recording.
+- [x] Both image builders use only Pyxis renders. The sound rules live in
+      [the identity guide](docs/identity/pyxis-identity.md#9-sound).
+- [ ] Verify Flow timing against the reveal on reference hardware.
 
 **C. Brand assets and guidelines**
 
-- [ ] The logo, as a symbol and a wordmark.
-- [ ] The boot logo, as a vector plus raster sizes.
-- [ ] Bootloader and recovery art.
-- [ ] Still wallpapers for places with no WebGL: Plymouth, recovery and the
-      login screen's fallback.
-- [ ] Installer art, and the ISO's volume label and icon.
-- [ ] Templates for the docs and the site.
-- [ ] Usage rules added to `docs/identity/pyxis-identity.md`.
+- [x] The logo, as a symbol and a wordmark, drawn from the boot animation's
+      last picture ([`brand/`](brand/README.md)).
+- [x] The boot logo, as a vector plus raster sizes.
+- [x] Recovery art (the bootloader takes none, see A).
+- [x] Still wallpapers for places with no WebGL
+      ([`brand/wallpapers`](brand/README.md)). Recovery uses the night one; the
+      login screen (alpha 12) takes its fallback from the same set.
+- [x] Installer art, and the ISO's volume label and icon.
+- [x] A template for the docs and the site
+      ([`brand/templates/page.html`](brand/templates/page.html)).
+- [x] Usage rules in [the identity guide](docs/identity/pyxis-identity.md#14-the-logo).
 
 **D. The identity reaches the apps** (`docs/internal/pyxis-identity-upstream.md`)
 
-- [ ] An accent per app in manifests, `appinfo.json` and Nova (P2).
-- [ ] Apps' waterdrop icons from `waterdrop(size)` (P4).
-- [ ] What the title bar says, now that vela is branded (P6, held for this).
-- [ ] remochi's bracketed caps ("(OK)") fixed or replaced.
+- [x] An accent per app in manifests, `appinfo.json` and Nova (P2).
+- [x] Apps' waterdrop icons from `waterdrop(size)` (P4).
+- [x] What the title bar says (P6): the app's name, then what is open in it.
+- [x] Keep Remochi's [signature button caps](docs/identity/pyxis-identity.md#6-controls).
+      Verified spacing, press feedback and accessible names across the shell,
+      setup and apps, including long translated actions.
 - [ ] The rest of the bundled apps redesigned on Remochi's time line, as the
       Terminal (alpha 6) and Files (alpha 7) were. Each has a concept canvas
       and a plan in `pyxis-experience/docs/`:
       - Notes, Contacts and Tasks, as one family (`pim-makeover-plan.md`);
-      - the App Installer (`installer-makeover-plan.md`);
+      - the App Installer (`installer-makeover-plan.md`), done;
       - Settings, whose Sound section takes in B's new controls
         (`settings-makeover-plan.md`);
-      - vela (`vela-makeover-plan.md`), the largest. It uses only vela's own
-        Gecko ESR build (D9), with no custom or second engine: a privileged
-        chrome module in the existing patch queue reports tabs to Nova, and
-        nothing changes in the engine's C++.
+      - Vela (`vela-makeover-plan.md`), done: the plan's open tabs,
+        bookmarks, history and search are the browser window's own start page
+        (decided 2026-12-22), built from Remochi's components. Vela gives them
+        to that page alone, so they never cross the bus. The window around it
+        (tabs that overlap like RePanels, toolbar, address bar, suggestions)
+        wears Remochi's style from one sheet of ours.
 
 **E. Bloom on Duyo**, if Duyo's whole-tree re-render is fixed. If it isn't,
 keep it as a tracked dependency and don't block the alpha on it.
 
 **F. Words**
 
-- [ ] Review every UI string against identity §11 (Voice) and move it into a
+- [x] Review every UI string against identity §11 (Voice) and move it into a
       message catalogue (Duyo, Bloom and the SDK), with a lint against
       literal strings. Alpha 13 translates what this makes extractable.
-- [ ] From here on, every new shell surface can be reached by keyboard.
+- [x] From here on, every new shell surface can be reached by keyboard.
 
 ### Exit criteria
 
@@ -441,7 +456,9 @@ keep it as a tracked dependency and don't block the alpha on it.
 - Every sound in the image is ours, licensed in the tree and loudness-checked
   in CI. `system-sounds/` is gone.
 - Alert volume, the start-up sound switch and visual alerts each work.
-- The string lint passes in both repos, and no caption is bracketed.
+- The string lint passes in both repos. Remochi renders the bracketed caps
+  around translated button labels. Both caps stay visible at rest and on
+  press, and assistive technology announces the action once.
 
 ---
 
@@ -572,6 +589,9 @@ anything.
 - [ ] System Monitor.
 - [ ] Archive extraction in Files.
 - [ ] Help.
+- [ ] The rest of Vela in Remochi's style (alpha 8 did the main window): menus
+      and pop-ups, downloads, permission prompts, then the full pages
+      (settings, add-ons, errors, private window).
 
 **D. Window management**
 
@@ -954,6 +974,11 @@ beta 1.
 
 ## Workstream: sonic identity
 
+The following is the original brief. The [Alpha 8 sound inventory](sounds/README.md)
+documents the shipping cues and triggers. Flow and Error keep their
+original tuning and voicing throughout the day. Window motion is silent by
+default, with optional feedback in Settings → Sound.
+
 The visual identity gives sound its material. Title bars are frosted glass,
 the corner is a waterdrop, motion is light through a lens, and colour follows
 the sun. So the sound is **glass and water**: struck glass and soft mallets,
@@ -1144,9 +1169,8 @@ see what a thing does, such as Settings, Files, Recovery or the store.
 
 These block **any** public image, whichever release it is:
 
-1. **No webOS sounds in the image.** `create-rootfs.sh` stages
-   `system-sounds/` whenever it exists, so build public images without the
-   folder until alpha 8's set lands.
+1. **Only Pyxis sounds in the image.** Verify the rendered theme and its
+   provenance. Both image builders ignore the old `system-sounds/` folder.
 2. **Licences:** LICENSE files, licence fields and third-party notices,
    covering Gecko (MPL), the Debian packages, the fonts (check the Mochi
    fonts' licence), remochi and Duyo.
