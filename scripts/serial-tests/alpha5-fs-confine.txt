@@ -190,8 +190,9 @@ rm -f /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profi
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 18
-# "New note" is at the left of the bar along the window's bottom edge.
-read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; NBX=$((NX + 69)); NBY=$((NY + NH - 29)); echo "notes at $NX,$NY ${NW}x$NH; New note at $NBX,$NBY"
+# "New Note" is at the left of the list pane's bottom edge, past the places
+# (as wide as columnWidth in the SDK's duyo/panes.ts makes them).
+read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; NP=$(((NW - 380) / 2)); [ $NP -gt 320 ] && NP=320; [ $NP -lt 224 ] && NP=224; NBX=$((NX + NP + 72)); NBY=$((NY + NH - 33)); echo "notes at $NX,$NY ${NW}x$NH; New note at $NBX,$NBY"
 #!pointer click $NBX $NBY
 sleep 2
 #!shot fs-notes-new
