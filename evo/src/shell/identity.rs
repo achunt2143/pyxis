@@ -335,6 +335,9 @@ impl TitleLabel {
     }
 }
 
+/// A browser window with nothing open is captioned with this alone.
+const BROWSER_BRAND: &str = "Pyxis Vela";
+
 /// vela's title template taken off: a `pyxis://<id> - ` prefix and a
 /// ` — <brand>` suffix (`pyxis://notes - Groceries — Pyxis Vela` → `Groceries`,
 /// or ` — Vela` / legacy ` — Nightly`).  // brand-lint: allow
@@ -365,6 +368,7 @@ pub fn title_label(name: Option<&str>, title: &str) -> TitleLabel {
     let adds = !bare.is_empty()
         && !bare.eq_ignore_ascii_case("about:blank")
         && !doc.eq_ignore_ascii_case(name)
+        && !doc.eq_ignore_ascii_case(BROWSER_BRAND)
         && !doc.starts_with("pyxis://");
     TitleLabel { name: Some(name.to_string()), doc: adds.then(|| doc.to_string()), plain: String::new() }
 }
@@ -512,6 +516,7 @@ mod tests {
         assert_eq!(title_label(notes, "Groceries").doc.as_deref(), Some("Groceries"));
         assert_eq!(title_label(notes, "notes").doc, None, "the name again, in any case");
         assert_eq!(title_label(notes, "").doc, None);
+        assert_eq!(title_label(Some("Vela"), "Pyxis Vela").doc, None, "a new tab: the browser's name, once");
         assert_eq!(title_label(notes, "pyxis://notes/index.html").doc, None, "a bare address adds nothing");
         assert_eq!(title_label(notes, "about:blank").doc, None);
         assert_eq!(title_label(notes, "about:blank -").doc, None);

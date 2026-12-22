@@ -92,8 +92,10 @@ pub const CLEAR_PULL_FRACTION: f64 = 0.85;
 // geometry: maximize, fullscreen, fit to the work area.
 pub const GEOMETRY: Duration = ms(280);
 pub const GEOMETRY_ZETA: f64 = 1.0;
-/// Fraction of a geometry transition over which snapshot crossfades to live.
-pub const GEOMETRY_CROSSFADE: f64 = 0.4;
+/// Carry a single picture through fast travel. Hand off to the new layout
+/// over 50 ms near the end of the spring, before the settle glint.
+pub const GEOMETRY_HANDOFF: f64 = 0.55;
+pub const GEOMETRY_CROSSFADE: f64 = 0.18;
 
 // focus / lift.
 pub const FOCUS: Duration = ms(150);

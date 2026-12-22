@@ -746,7 +746,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
 
     /// The output's centre, output-logical: where Clear focuses from when
     /// Bloom never said.
-    fn output_centre(&self) -> Point<f64, Logical> {
+    pub(super) fn output_centre(&self) -> Point<f64, Logical> {
         self.space
             .outputs()
             .next()

@@ -48,7 +48,7 @@ use smithay::{
     utils::{IsAlive, Logical, Rectangle},
 };
 
-use super::WindowElement;
+use super::{cues, WindowElement};
 use crate::{
     anim::{
         self,
@@ -166,6 +166,12 @@ fn queue_landing(window: &WindowElement, due: Duration, phase: Landed) {
         l.retain(|x| &x.window != window);
         l.push(Landing { window: window.clone(), due, phase });
     });
+    // The sound goes with the ripple, and is replaced with it.
+    let cue = match phase {
+        Landed::Land => cues::Cue::Minimize,
+        Landed::Rise => cues::Cue::Restore,
+    };
+    cues::at(window, cue, due);
 }
 
 /// When `anim`, a run toward the icon, reaches the land point: its progress

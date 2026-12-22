@@ -990,11 +990,11 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
                     if let Err(e) = service.register() {
                         warn!("Failed to register Echo service: {}", e);
                     } else {
-                        info!("✓ Echo service registered with daemon");
+                        info!("Echo registration queued");
                         if let Err(e) = service.signal_ready() {
                             warn!("Failed to signal Echo ready: {}", e);
                         } else {
-                            info!("✓ Echo ready signal sent");
+                            info!("Echo ready signal queued");
                         }
                     }
                     Arc::new(RwLock::new(service))
@@ -1295,7 +1295,15 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
             });
 
             if self.space.outputs_for_element(window).contains(output) {
-                window.send_frame(output, time, throttle, surface_primary_scanout_output);
+                // While waiting for the first view and while drawing the
+                // Bloom snapshot, the underlying surface can look occluded
+                // to Smithay. Its usual 1 s throttle would stall Vela's
+                // first paint past the entrance, even on a warm launch.
+                let opening = window
+                    .with_animation(|a| a.kind == crate::anim::AnimKind::Open && a.bloom.is_some())
+                    .unwrap_or(false);
+                let interval = if opening { Some(Duration::ZERO) } else { throttle };
+                window.send_frame(output, time, interval, surface_primary_scanout_output);
                 if let Some(dmabuf_feedback) = dmabuf_feedback.as_ref() {
                     window.send_dmabuf_feedback(
                         output,
@@ -2075,8 +2083,10 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
         // First: a lock begins (and an unlock's Clear starts) before anything
         // else this pass touches the windows.
         self.lock_tick();
+        self.reveal_tick();
         self.switcher_tick();
         self.minimize_landed_tick();
+        self.cues_tick();
         self.busy_tick();
         self.frost_tick();
         self.serve_thumbnail_requests();
@@ -3319,12 +3329,29 @@ mod tests {
         assert_eq!(state.space.element_location(&doc1), Some((100, 120).into()));
 
         // Super+Up toggles maximize; Super+Down unmaximizes then minimizes.
+        // Each has its sound; the tiling above has none.
+        use crate::shell::cues::{self, Cue};
+        assert_eq!(cues::take_waiting_for_test(), [], "off until the setting says so");
+        cues::set_from_value(Some(&serde_json::json!(true)));
+        state.tile_focused_window(crate::shell::TileSide::Left);
+        state.tile_focused_window(crate::shell::TileSide::Left);
+        assert_eq!(cues::take_waiting_for_test(), []);
         state.toggle_maximize_focused_window();
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Maximize]);
         assert_eq!(state.workspace_manager.state(&doc1).map(|s| s.layout), Some(WindowLayout::Maximized));
         state.unmaximize_or_minimize_focused_window();
         assert_eq!(state.workspace_manager.state(&doc1).map(|s| s.layout), Some(WindowLayout::Floating));
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Unmaximize]);
         state.unmaximize_or_minimize_focused_window();
         assert!(state.is_window_minimized(&doc1));
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Minimize]);
+        state.unminimize_window(&doc1);
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Restore]);
+        // Show desktop sends two windows or more away on one sound.
+        state.show_desktop();
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Minimize]);
+        state.show_desktop();
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Restore]);
 
         // Restore doc1, test Alt+Grave only cycles same `app_id` ("com.wavea.docs", skipping `term`).
         state.focus_window(&doc2);
@@ -3346,7 +3373,9 @@ mod tests {
         crate::shell::recede::receded_for_test_push(doc2.clone());
         assert!(crate::shell::recede::receded_contains(&doc2));
         assert!(state.focus_history.contains(&doc2));
+        let _ = cues::take_waiting_for_test();
         state.remove_window_from_workspace(&doc2);
+        assert_eq!(cues::take_waiting_for_test(), [Cue::Close]);
         assert!(!crate::shell::recede::receded_contains(&doc2));
         assert!(!state.focus_history.contains(&doc2));
     }

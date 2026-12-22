@@ -272,7 +272,7 @@ impl WindowElement {
     /// the client hasn't set a title (so e.g. a web app that never set
     /// document.title still shows its id rather than a blank bar). Empty only
     /// when neither is set.
-    fn window_title(&self) -> String {
+    pub(crate) fn window_title(&self) -> String {
         match self.0.underlying_surface() {
             WindowSurface::Wayland(toplevel) => with_states(toplevel.wl_surface(), |states| {
                 states

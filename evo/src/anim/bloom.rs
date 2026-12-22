@@ -78,6 +78,10 @@ pub struct BloomLook {
 }
 
 impl BloomFx {
+    pub(super) fn restart(&mut self, now: Duration) {
+        self.start = now;
+    }
+
     /// `None` unless Bloom draws in these settings: in reduced mode the open
     /// is opacity only, and off is nothing.
     pub fn new(settings: &AnimationSettings, now: Duration, accent: [f32; 3], radius_to: Radii) -> Option<Self> {

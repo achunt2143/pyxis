@@ -8,14 +8,14 @@
 //! program of our own: one quad, and per pixel a *field*
 //!
 //! ```text
-//! f = 0.5 * noise + 0.5 * distance from the close button
+//! f = 0.20 * noise + 0.80 * distance from the close button
 //! noise = 0.88 * value noise (16 x 11 cells over the frame) + 0.12 * fine (64 x 44)
 //! ```
 //!
 //! A pixel is drawn while `f > threshold(p)`, the threshold running −0.10 →
 //! 1.02 with the progress, so nothing has gone at `p = 0` (f ≥ 0) and
 //! everything has at `p = 1` (f ≤ 1). Pixels with `f` within [`BAND`] above the
-//! threshold glow: mixed toward `accent·0.45 + white·0.55` by `k²`, `k` being 1
+//! threshold glow: mixed toward `accent·0.45 + white·0.55` by `0.40·k²`, `k` being 1
 //! at the burning edge. The noise is hash-based and computed in the fragment
 //! shader, so it costs one texture fetch per pixel. [`field`] here is the same
 //! sum, line for line, so the tests check what the shader does.
@@ -76,7 +76,7 @@ use super::{
 // === The spec's numbers ===
 
 /// Reference duration at scale 1.
-pub const DURATION: Duration = Duration::from_millis(380);
+pub const DURATION: Duration = Duration::from_millis(340);
 pub const SCALE_TO: f64 = 1.04;
 /// `easeOutCubic` as a bezier, for the scale.
 pub const SCALE_CURVE: CubicBezier = CubicBezier::new(0.33, 1.0, 0.68, 1.0);
@@ -84,7 +84,7 @@ pub const BLUR_PX: f64 = 2.5;
 pub const THRESHOLD_FROM: f64 = -0.10;
 pub const THRESHOLD_TO: f64 = 1.02;
 /// Width of the glowing band, in field units.
-pub const BAND: f64 = 0.06;
+pub const BAND: f64 = 0.035;
 /// Width of the anti-aliased step at the threshold, in field units (about a
 /// pixel of the noise's slope on a 1280 px frame).
 pub const AA: f64 = 0.008;
@@ -213,7 +213,7 @@ pub fn field(x: f64, y: f64, size: (f64, f64)) -> f64 {
         + FINE_WEIGHT * vnoise(x * FINE_CELLS.0, y * FINE_CELLS.1);
     let btn = button(size);
     let d = (((x - btn.0) * size.0).hypot((y - btn.1) * size.1) / distance_norm(size, btn)).min(1.0);
-    0.5 * n + 0.5 * d
+    0.20 * n + 0.80 * d
 }
 
 /// How much of a pixel with field `f` is still drawn at threshold `th`.
@@ -224,7 +224,7 @@ pub fn coverage(f: f64, th: f64) -> f64 {
 /// How far a pixel is mixed toward the glow colour.
 pub fn glow_weight(f: f64, th: f64) -> f64 {
     let k = (1.0 - (f - th) / BAND).clamp(0.0, 1.0);
-    k * k
+    0.40 * k * k
 }
 
 /// The glow colour for `accent` (straight RGB in 0..1).
@@ -347,14 +347,14 @@ float vnoise(vec2 x) {
 void main() {
     float n = 0.88 * vnoise(v_fp * vec2(16.0, 11.0)) + 0.12 * vnoise(v_fp * vec2(64.0, 44.0));
     float d = min(length((v_fp - u_btn) * u_px) / u_dnorm, 1.0);
-    float f = 0.5 * n + 0.5 * d;
+    float f = 0.20 * n + 0.80 * d;
     float cov = smoothstep(u_th, u_th + 0.008, f);
     if (cov <= 0.0) {
         discard;
     }
     vec4 c = texture2D(u_tex, v_uv, u_lod);
-    float k = clamp(1.0 - (f - u_th) / 0.06, 0.0, 1.0);
-    c.rgb = mix(c.rgb, u_glow * c.a, k * k);
+    float k = clamp(1.0 - (f - u_th) / 0.035, 0.0, 1.0);
+    c.rgb = mix(c.rgb, u_glow * c.a, 0.40 * k * k);
     gl_FragColor = c * (cov * u_alpha);
 }
 "#;
@@ -871,13 +871,13 @@ mod tests {
     }
 
     #[test]
-    fn the_band_is_six_percent_wide_and_brightest_at_the_edge() {
+    fn the_narrow_band_is_subtle_and_brightest_at_the_edge() {
         let th = 0.4;
-        assert_eq!(glow_weight(th, th), 1.0);
+        assert_eq!(glow_weight(th, th), 0.40);
         assert_eq!(glow_weight(th + BAND, th), 0.0);
-        assert!((glow_weight(th + BAND / 2.0, th) - 0.25).abs() < 1e-9, "k squared");
+        assert!((glow_weight(th + BAND / 2.0, th) - 0.10).abs() < 1e-9, "scaled k squared");
         assert_eq!(glow_weight(th + 0.2, th), 0.0);
-        assert_eq!(BAND, 0.06);
+        assert_eq!(BAND, 0.035);
         // Monotone toward the edge.
         let mut last = 0.0;
         for i in (0..=60).rev() {
@@ -940,7 +940,7 @@ mod tests {
             assert!(transform(None, ms(0), &s).is_none());
         }
         let slow = AnimationSettings { mode: Mode::Full, scale: 10.0 };
-        assert!(!transform(None, ms(0), &slow).unwrap().is_finished(ms(3799)));
+        assert!(!transform(None, ms(0), &slow).unwrap().is_finished(DURATION * 10 - ms(1)));
     }
 
     #[test]

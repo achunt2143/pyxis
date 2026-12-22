@@ -20,7 +20,7 @@
 //!    is the target. A spring (ζ = 1, about 280 ms) carries the *visible rect*
 //!    from the old frame to it. Both the snapshot and the live window are drawn
 //!    scaled to that rect: the snapshot opaque underneath, the live window
-//!    fading in on top of it over the first 40% (an under-layer fade, so
+//!    fading in on top of it from 55% to 73% (an under-layer fade, so
 //!    coverage never dips the way a symmetric crossfade's does), after which
 //!    the snapshot is freed.
 //!
@@ -65,7 +65,7 @@ use super::{
     transform::{wrap, wrap_all, Transformed, WindowTransform},
     window::{stats, ActiveGuard, AnimKind},
 };
-use crate::shell::{identity::Radii, WindowElement, WindowRenderElement};
+use crate::shell::{cues::{self, Cue}, identity::Radii, WindowElement, WindowRenderElement};
 
 type Rect = Rectangle<i32, Logical>;
 
@@ -271,7 +271,8 @@ impl GeoMotion {
         if secs <= 0.0 {
             return 1.0;
         }
-        (now.saturating_sub(at).as_secs_f64() / secs).clamp(0.0, 1.0)
+        let start = if self.motion { at + self.duration.mul_f64(spec::GEOMETRY_HANDOFF) } else { at };
+        (now.saturating_sub(start).as_secs_f64() / secs).clamp(0.0, 1.0)
     }
 
     /// The pose at `now`, with the window's current frame `live`; `None` once
@@ -337,6 +338,8 @@ impl GeoMotion {
 pub struct GeoTransition {
     pub motion: GeoMotion,
     snapshot: Option<Snapshot>,
+    /// The sound this makes when it starts to move (`shell::cues`), until it has.
+    pub cue: Option<Cue>,
     glint: GlintTrack,
     /// Where the snapshot's window rendered from (its buffer origin), global
     /// logical, when the snapshot was taken.
@@ -346,7 +349,7 @@ pub struct GeoTransition {
 
 impl GeoTransition {
     pub fn new(motion: GeoMotion, snapshot: Option<Snapshot>, render_origin: Point<i32, Logical>) -> Self {
-        Self { motion, snapshot, glint: GlintTrack::default(), render_origin, _guard: stats().begin(AnimKind::Geometry) }
+        Self { motion, snapshot, cue: None, glint: GlintTrack::default(), render_origin, _guard: stats().begin(AnimKind::Geometry) }
     }
 
     /// Swap in a fresh snapshot of the live window (see `GeoMotion::interrupt`).
@@ -471,6 +474,11 @@ where
         *running = None;
         return None;
     };
+    if !transition.motion.is_waiting() {
+        if let Some(cue) = transition.cue.take() {
+            cues::at(window, cue, now);
+        }
+    }
     // The snapshot is done with once the live window is fully in.
     if pose.snapshot.is_none() {
         transition.snapshot = None;
@@ -652,7 +660,7 @@ mod tests {
     }
 
     #[test]
-    fn the_crossfade_covers_the_first_forty_percent() {
+    fn the_snapshot_carries_fast_travel_then_hands_off_to_live() {
         let mut m = waiting(&full(), ms(0));
         m.pose(ms(10), NEW());
         let fade = spec::GEOMETRY.mul_f64(spec::GEOMETRY_CROSSFADE);
@@ -661,19 +669,21 @@ mod tests {
         let p0 = m.pose(landed, NEW()).unwrap();
         assert_eq!(p0.live.unwrap().1, 0.0);
         assert_eq!(p0.snapshot.unwrap().2, 1.0);
+        let handoff = landed + spec::GEOMETRY.mul_f64(spec::GEOMETRY_HANDOFF);
+        assert_eq!(m.pose(handoff, NEW()).unwrap().live.unwrap().1, 0.0);
         // Half way through the fade: live partly in, snapshot still opaque.
-        let mid = m.pose(landed + fade / 2, NEW()).unwrap();
+        let mid = m.pose(handoff + fade / 2, NEW()).unwrap();
         let a = mid.live.unwrap().1;
         assert!(a > 0.0 && a < 1.0);
         assert_eq!(mid.snapshot.unwrap().2, 1.0, "under-layer: coverage never dips");
         // Its end: live fully in and the snapshot is gone.
-        let end = m.pose(landed + fade, NEW()).unwrap();
+        let end = m.pose(handoff + fade, NEW()).unwrap();
         assert_eq!(end.live.unwrap().1, 1.0);
-        assert!(end.snapshot.is_none(), "snapshot freed at 40%");
+        assert!(end.snapshot.is_none(), "snapshot freed at handoff end");
         // And alpha only ever rises.
         let mut last = 0.0;
         for t in 0..=40 {
-            let at = landed + fade.mul_f64(t as f64 / 40.0);
+            let at = handoff + fade.mul_f64(t as f64 / 40.0);
             let a = m.pose(at, NEW()).unwrap().live.unwrap().1;
             assert!(a >= last);
             last = a;
@@ -772,6 +782,7 @@ mod tests {
         let slow = AnimationSettings { mode: Mode::Full, scale: 10.0 };
         let mut m = GeoMotion::start(&slow, ms(0), OLD(), true, None, NEW()).unwrap();
         let fade = spec::GEOMETRY.mul_f64(spec::GEOMETRY_CROSSFADE) * 10;
+        let fade = fade + spec::GEOMETRY.mul_f64(spec::GEOMETRY_HANDOFF) * 10;
         assert!(m.pose(fade - ms(1), NEW()).unwrap().snapshot.is_some());
         assert!(m.pose(fade, NEW()).unwrap().snapshot.is_none());
         assert!(m.pose(spec::GEOMETRY * 5, NEW()).is_some(), "the spring is slowed too");

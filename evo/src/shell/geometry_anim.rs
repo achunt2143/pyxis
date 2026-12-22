@@ -14,7 +14,7 @@ use smithay::{
     utils::{Logical, Rectangle, Size},
 };
 
-use super::WindowElement;
+use super::{cues::{self, Cue}, WindowElement};
 use crate::{
     anim::{
         self,
@@ -94,6 +94,27 @@ impl<BackendData: Backend> EvoState<BackendData> {
             return;
         };
         window.start_geometry(GeoTransition::new(motion, snapshot, location - geometry.loc));
+    }
+
+    /// `begin_geometry_transition` for a change the user asked for that has a
+    /// sound: `cue` is heard when the frame starts to move, or now if the
+    /// change is instant.
+    pub fn begin_audible_transition(
+        &mut self,
+        window: &WindowElement,
+        expected: Option<Size<i32, Logical>>,
+        cue: Cue,
+    ) {
+        self.begin_geometry_transition(window, expected);
+        if window.with_geometry(|t| t.cue = Some(cue)).is_none()
+            // Not `placement_pending`: an app born maximized (Files) is still
+            // that when it is first restored, which is instant and was asked for.
+            && window.has_opened()
+            && self.animation_eligible(window)
+            && self.is_window_mapped(window)
+        {
+            cues::at(window, cue, anim::now());
+        }
     }
 
     fn snapshot_of(&mut self, window: &WindowElement) -> Option<Snapshot> {

@@ -32,7 +32,7 @@ use crate::{
     state::{Backend, EvoState},
 };
 
-use super::{
+use super::{cues::Cue,
     element::{FullscreenOutputName, TileState},
     placement::{default_restore_frame_rect, PreFullscreen, PreFullscreenState},
     OldGeometry, PointerMoveSurfaceGrab, PointerResizeSurfaceGrab, ResizeData, ResizeEdge,
@@ -591,7 +591,7 @@ impl<BackendData: Backend> XdgShellHandler for EvoState<BackendData> {
         // Draw the frame growing out of the old one: the snapshot is taken
         // here, before anything below changes the window.
         if layout != WindowLayout::Maximized {
-            self.begin_geometry_transition(&window, Some(geometry.size));
+            self.begin_audible_transition(&window, Some(geometry.size), Cue::Maximize);
         }
 
         // Remember pre-maximize geometry so unmaximize_request can put the
@@ -657,7 +657,7 @@ impl<BackendData: Backend> XdgShellHandler for EvoState<BackendData> {
             .state(&window)
             .is_some_and(|s| s.layout == WindowLayout::Maximized)
         {
-            self.begin_geometry_transition(&window, None);
+            self.begin_audible_transition(&window, None, Cue::Unmaximize);
         }
         let restored = window
             .user_data()

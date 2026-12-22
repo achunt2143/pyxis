@@ -377,7 +377,9 @@ void main() {
             float roundness = clamp(dot(u_radius, vec4(0.25)) / max(min(u_half.x, u_half.y), 1.0), 0.0, 1.0);
             float m = min(u_half.x, u_half.y);
             float hl = 1.0 - smoothstep(0.0, 0.95 * m, length(v_local + vec2(0.32, 0.38) * u_half));
-            vec3 orb = u_accent * (0.72 + 0.5 * lu) + vec3(0.32 * hl * roundness);
+            // Preserve a little of the window's luminance, with a diffuse
+            // highlight that stays below the dock icon's lightest ink.
+            vec3 orb = u_accent * (0.70 + 0.34 * lu) + vec3(0.12 * hl * roundness);
             c = mix(c, vec4(min(orb, vec3(1.0)), 1.0), u_tint);
         }
         body = c * cov;

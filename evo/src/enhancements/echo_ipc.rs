@@ -528,12 +528,6 @@ enum EchoCommand {
 /// out of step, or someone is misbehaving.
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 
-/// How long the compositor thread will wait on an Echo reply (`request`).
-/// Before this, every call waited forever, on the thread that draws the
-/// desktop. So an Echo daemon that never answered would have frozen the
-/// screen, not just IPC.
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// A request the broker sent and has not had the reply to yet, keyed in the
 /// broker by its message_id. The reply is matched by `reply_to`, which is how
 /// echo-daemon correlates the calls it forwards to Evo.
@@ -545,6 +539,9 @@ enum PendingReply {
     /// A call made with `notify`: the failure is reported here, since the
     /// caller has gone.
     Notify(String),
+    /// A setting Evo follows (window sounds, visual alerts), asked for on
+    /// every connection: where its value goes.
+    Setting(&'static str, fn(Option<&Value>)),
 }
 
 impl PendingReply {
@@ -578,6 +575,13 @@ impl PendingReply {
                     warn!("Signal {} failed: {:?}", name, reply.body);
                 }
             }
+            PendingReply::Setting(key, apply) => {
+                if ok {
+                    apply(reply.body.get("value"));
+                } else {
+                    warn!("could not read {key}: {:?}", reply.body);
+                }
+            }
             PendingReply::Notify(what) => {
                 if ok {
                     debug!("✓ {} done", what);
@@ -600,7 +604,7 @@ impl PendingReply {
                 let _ = tx.send(Err(lost()));
             }
             PendingReply::Notify(what) => warn!("{} lost: Echo connection dropped first", what),
-            PendingReply::Register(None) | PendingReply::Signal(_) => {}
+            PendingReply::Register(None) | PendingReply::Signal(_) | PendingReply::Setting(..) => {}
         }
     }
 }
@@ -747,28 +751,6 @@ impl GeckoEchoService {
     // SYNC PUBLIC API (for use in Evo)
     // ========================================================================
 
-    /// Send a request to the broker, and wait (at most REQUEST_TIMEOUT)
-    /// for its reply. This runs on the compositor thread, so the wait is
-    /// bounded.
-    fn request<T>(
-        &self,
-        cmd: EchoCommand,
-        reply: tokio::sync::oneshot::Receiver<Result<T>>,
-        what: &str,
-    ) -> Result<T> {
-        self.runtime_handle.block_on(async {
-            self.command_tx
-                .send(cmd)
-                .await
-                .map_err(|e| anyhow!("Command channel error: {}", e))?;
-            match tokio::time::timeout(REQUEST_TIMEOUT, reply).await {
-                Ok(Ok(result)) => result,
-                Ok(Err(_)) => Err(anyhow!("{} got no reply: the broker dropped it", what)),
-                Err(_) => Err(anyhow!("{} timed out after {:?}", what, REQUEST_TIMEOUT)),
-            }
-        })
-    }
-
     /// Queue a signal and return at once. A signal needs no answer, and it
     /// used to block the compositor thread on the broker's reply just the
     /// same. Every focus change emits one, and so every click did.
@@ -794,12 +776,23 @@ impl GeckoEchoService {
             .map_err(|e| anyhow!("{} not queued: {}", what, e))
     }
 
-    /// Register service with Echo bus (SYNC). The broker remembers the
-    /// interface and registers it again after any reconnect.
+    /// Register the service with Echo. Queued, not waited for: Echo may still
+    /// be starting, and the screen must not wait for it. The broker remembers
+    /// the interface and registers it again after any reconnect.
     pub fn register(&self) -> Result<()> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let interface = self.create_service_interface();
-        self.request(EchoCommand::Register { interface, reply: tx }, rx, "RegisterService")
+        self.command_tx
+            .try_send(EchoCommand::Register { interface, reply: tx })
+            .map_err(|e| anyhow!("RegisterService not queued: {}", e))?;
+        self.runtime_handle.spawn(async move {
+            match rx.await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => warn!("RegisterService: {}", e),
+                Err(_) => warn!("RegisterService got no reply: the broker dropped it"),
+            }
+        });
+        Ok(())
     }
 
     /// Signal that Gecko is ready (SYNC)
@@ -924,6 +917,19 @@ impl GeckoEchoService {
                 json!({}),
             ),
             "session.lock",
+        )
+    }
+
+    /// Play one of the system sounds, by name. Not waited on (`shell/cues.rs`).
+    pub fn play_sound_remote(&self, name: &str) -> Result<()> {
+        self.notify(
+            EchoMessage::method_call(
+                "org.pyxis.sound".to_string(),
+                "org.pyxis.sound".to_string(),
+                "play".to_string(),
+                json!({ "name": name }),
+            ),
+            "sound.play",
         )
     }
 
@@ -1227,6 +1233,26 @@ impl GeckoEchoService {
                     }
                 }
 
+                // Changes arrive as signals (`handle_signal`); this is where
+                // the settings Evo follows stand now.
+                {
+                    use crate::shell::{cues, flash};
+                    let followed: [(&'static str, fn(Option<&Value>)); 2] =
+                        [(cues::SETTING, cues::set_from_value), (flash::SETTING, flash::set_from_value)];
+                    for (key, apply) in followed {
+                        let message = EchoMessage::method_call(
+                            cues::SETTINGS_IFACE.to_string(),
+                            cues::SETTINGS_IFACE.to_string(),
+                            "get".to_string(),
+                            json!({ "key": key }),
+                        );
+                        let id = message.header.message_id.clone();
+                        if Self::send_echo_message(&mut write_half, &message).await.is_ok() {
+                            pending.insert(id, PendingReply::Setting(key, apply));
+                        }
+                    }
+                }
+
                 // A connection after the first means echo-daemon restarted
                 // (or dropped us), and appHost's surface bindings went with
                 // it. The broker keeps no window list: it asks the
@@ -1333,9 +1359,21 @@ impl GeckoEchoService {
     /// A signal off the bus. Echo sends every connection every signal, so
     /// this is where Evo hears `org.pyxis.session` `LockChanged`: the one
     /// way the screen locks from Echo and, with a mac that verifies, unlocks
-    /// (shell/lock.rs). Any other signal is not Evo's business.
+    /// (shell/lock.rs), and `org.pyxis.settings` `SettingChanged`, for window
+    /// sounds (shell/cues.rs) and the critical-alert flash (shell/flash.rs). Any other signal is not Evo's business.
     fn handle_signal(msg: &EchoMessage) {
-        use crate::shell::lock;
+        use crate::shell::{cues, flash, lock, reveal};
+        // The machine is going down (shell/reveal.rs).
+        if msg.header.interface == reveal::POWER_IFACE && msg.header.method == reveal::SIGNAL_CLOSING {
+            reveal::on_closing(&msg.body);
+        }
+        if msg.header.interface == cues::SETTINGS_IFACE && msg.header.method == cues::SIGNAL_SETTING_CHANGED {
+            cues::on_setting_changed(&msg.body);
+            flash::on_setting_changed(&msg.body);
+        }
+        if msg.header.interface == flash::NOTIFICATION_IFACE && msg.header.method == flash::SIGNAL_SHOWN {
+            flash::on_notification(&msg.body);
+        }
         if msg.header.interface == lock::SESSION_IFACE && msg.header.method == lock::SIGNAL_LOCK_CHANGED {
             let line = lock::on_lock_changed(&msg.body);
             if line.contains("refused") || line.contains("ignored") {
@@ -1791,6 +1829,23 @@ impl GeckoEchoService {
             // For the suites (echo-cli only, no bridge entry): whether the
             // screen is locked and what the lock has seen and drawn.
             "GetLockState" => EchoMessage::method_return(message_id, crate::shell::lock::state_json()),
+
+            // Bloom's desktop or overlay has painted: the splash's picture
+            // may open (shell/reveal.rs).
+            "ShellReady" => match crate::shell::reveal::shell_ready(&msg.body) {
+                Ok(body) => EchoMessage::method_return(message_id, body),
+                Err(e) => {
+                    warn!("{e}");
+                    EchoMessage::method_error(message_id, &e)
+                }
+            },
+            // For the suites; echo-cli only (no bridge entry).
+            "GetRevealState" => EchoMessage::method_return(message_id, crate::shell::reveal::state_json()),
+
+            // Window sounds: whether the setting is on and what has been
+            // played. For the suites; echo-cli only (no bridge entry).
+            "GetWindowSoundState" => EchoMessage::method_return(message_id, crate::shell::cues::state_json()),
+            "GetFlashState" => EchoMessage::method_return(message_id, crate::shell::flash::state_json()),
 
             // Lumen on or off (off, every effect draws its plain fallback:
             // genie-lite for minimize), and whether its program built, how
@@ -2279,6 +2334,26 @@ impl GeckoEchoService {
                     output_args: vec![ArgumentDefinition { name: "ok".to_string(), arg_type: "b".to_string() }],
                 },
                 MethodDefinition {
+                    name: "ShellReady".to_string(),
+                    input_args: vec![ArgumentDefinition { name: "surface".to_string(), arg_type: "s".to_string() }],
+                    output_args: vec![ArgumentDefinition { name: "ok".to_string(), arg_type: "b".to_string() }],
+                },
+                MethodDefinition {
+                    name: "GetRevealState".to_string(),
+                    input_args: vec![],
+                    output_args: vec![ArgumentDefinition { name: "stage".to_string(), arg_type: "s".to_string() }],
+                },
+                MethodDefinition {
+                    name: "GetWindowSoundState".to_string(),
+                    input_args: vec![],
+                    output_args: vec![ArgumentDefinition { name: "enabled".to_string(), arg_type: "b".to_string() }],
+                },
+                MethodDefinition {
+                    name: "GetFlashState".to_string(),
+                    input_args: vec![],
+                    output_args: vec![ArgumentDefinition { name: "enabled".to_string(), arg_type: "b".to_string() }],
+                },
+                MethodDefinition {
                     name: "GetLumenState".to_string(),
                     input_args: vec![],
                     output_args: vec![ArgumentDefinition { name: "program".to_string(), arg_type: "s".to_string() }],
@@ -2726,6 +2801,16 @@ mod tests {
         serde_json::from_slice(&buf).unwrap()
     }
 
+    /// Every connection asks where the settings Evo follows stand.
+    async fn expect_setting_reads(stream: &mut UnixStream) {
+        for key in ["pyxis.sound.windowSounds", "pyxis.sound.visualAlerts"] {
+            let ask = read_frame(stream).await;
+            assert_eq!(ask["header"]["interface"], "org.pyxis.settings");
+            assert_eq!(ask["header"]["method"], "get");
+            assert_eq!(ask["body"]["key"], key);
+        }
+    }
+
     fn frame(message_type: &str, fields: Value) -> Value {
         let mut header = json!({
             "message_id": Uuid::new_v4().to_string(),
@@ -2776,6 +2861,7 @@ mod tests {
         let hello = read_frame(&mut daemon).await;
         assert_eq!(hello["header"]["message_type"], "HANDSHAKE");
         write_frame(&mut daemon, &frame("METHOD_RETURN", json!({}))).await;
+        expect_setting_reads(&mut daemon).await;
 
         let interface: ServiceInterface = serde_json::from_value(json!({
             "name": "org.pyxis.evo", "methods": [], "signals": [], "properties": []
@@ -2819,6 +2905,7 @@ mod tests {
         // compositor thread to replay them, and only after a *re*connect.
         assert!(rebind.swap(false, Ordering::AcqRel), "no rebind request after reconnect");
         assert_eq!(again["body"]["name"], "org.pyxis.evo");
+        expect_setting_reads(&mut daemon).await;
     }
 
     /// The broker hears `LockChanged` off the bus: a lock locks, a forged
@@ -2922,6 +3009,7 @@ mod tests {
             let (mut daemon, _) = listener.accept().await.unwrap();
             assert_eq!(read_frame(&mut daemon).await["header"]["message_type"], "HANDSHAKE");
             write_frame(&mut daemon, &frame("METHOD_RETURN", json!({}))).await;
+            expect_setting_reads(&mut daemon).await;
 
             // A ListWindows call, written as its length and first half...
             let list = frame("METHOD_CALL", json!({ "destination": "org.pyxis.evo", "interface": "org.pyxis.evo", "method": "ListWindows" }));

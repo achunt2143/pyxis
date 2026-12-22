@@ -28,7 +28,7 @@ use tracing::{error, trace, warn};
 
 use crate::{focus::KeyboardFocusTarget, state::Backend, EvoState};
 
-use super::{
+use super::{cues::Cue,
     element::{FullscreenOutputName, TileState},
     grabs::{client_size, ResizeEdge},
     placement::{default_restore_frame_rect, PreFullscreen, PreFullscreenState},
@@ -475,7 +475,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
         // floating geometry instead of the half-screen frame.
         let pre_tile = elem.user_data().get::<TileState>().and_then(TileState::take);
         if layout != WindowLayout::Maximized {
-            self.begin_geometry_transition(&elem, Some(geometry.size));
+            self.begin_audible_transition(&elem, Some(geometry.size), Cue::Maximize);
             let restore_geo = pre_tile
                 .map(|t| t.restore_geo)
                 .or_else(|| self.window_frame(&elem));
@@ -510,7 +510,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
             .is_some_and(|s| s.layout == WindowLayout::Maximized)
         {
             // (Not the saved size: reading `OldGeometry` takes it.)
-            self.begin_geometry_transition(&elem, None);
+            self.begin_audible_transition(&elem, None, Cue::Unmaximize);
         }
         if let Err(err) = window.set_maximized(false) {
             warn!("X11 unmaximize_request_x11: set_maximized(false) failed: {:?}", err);

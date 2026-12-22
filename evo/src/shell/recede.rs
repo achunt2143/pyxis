@@ -38,7 +38,7 @@ use smithay::{
     utils::{IsAlive, Rectangle},
 };
 
-use super::WindowElement;
+use super::{cues, WindowElement};
 use crate::{
     anim::{
         self,
@@ -186,6 +186,10 @@ impl<BackendData: Backend> EvoState<BackendData> {
     fn recede_desktop(&mut self, windows: Vec<WindowElement>) {
         let delays = stagger_delays(windows.len(), &anim::settings());
         let order: Vec<u32> = windows.iter().filter_map(|w| self.window_id_for(w)).collect();
+        // One sound for the lot.
+        if let Some(front) = windows.first() {
+            cues::at(front, cues::Cue::Minimize, anim::now());
+        }
         // Ghosts are drawn newest on top and leave the Space at once, so they
         // keep the stack's order only if they are made back to front. The
         // delays still go front-most first.
@@ -211,6 +215,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
             order.extend(self.window_id_for(window));
         }
         if let Some(front) = windows.first() {
+            cues::at(front, cues::Cue::Restore, anim::now());
             self.focus_window(front);
         }
         tracing::info!("show desktop: {} window(s) emerged", windows.len());

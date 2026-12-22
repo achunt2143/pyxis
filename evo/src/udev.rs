@@ -278,6 +278,7 @@ impl Backend for UdevData {
 }
 
 pub fn run_udev() {
+    crate::shell::reveal::begin();
     let mut event_loop = EventLoop::try_new().unwrap();
     let display = Display::new().unwrap();
     let mut display_handle = display.handle();
@@ -839,7 +840,9 @@ impl EvoState<UdevData> {
 
         let fd = DrmDeviceFd::new(DeviceFd::from(fd));
 
-        let (drm, notifier) = DrmDevice::new(fd.clone(), true).map_err(DeviceAddError::DrmDevice)?;
+        // The splash's last frame is still being shown: leave it there until
+        // ours replaces it.
+        let (drm, notifier) = DrmDevice::new(fd.clone(), !crate::shell::reveal::splash_is_up()).map_err(DeviceAddError::DrmDevice)?;
         let gbm = GbmDevice::new(fd).map_err(DeviceAddError::GbmDevice)?;
 
         let registration_token = self
@@ -1432,6 +1435,7 @@ impl EvoState<UdevData> {
 
         let schedule_render = match submit_result {
             Ok(user_data) => {
+                crate::shell::reveal::note_frame_shown();
                 if let Some(mut feedback) = user_data.flatten() {
                     feedback.presented(clock, Refresh::fixed(frame_duration), seq as u64, flags);
                 }

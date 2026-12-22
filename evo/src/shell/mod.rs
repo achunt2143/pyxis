@@ -49,8 +49,10 @@ mod element;
 mod grabs;
 mod animation;
 mod geometry_anim;
+pub mod cues;
 pub(crate) mod busy;
 pub mod first_paint;
+pub(crate) mod flash;
 pub(crate) mod frost;
 pub(crate) mod identity;
 pub(crate) mod lock;
@@ -58,6 +60,7 @@ pub(crate) mod minimize;
 pub(crate) mod overlay;
 pub(crate) mod placement;
 pub(crate) mod recede;
+pub mod reveal;
 pub(crate) mod switcher;
 pub(crate) mod thumbnails;
 pub(crate) mod ssd;
@@ -192,6 +195,7 @@ impl<BackendData: Backend> CompositorHandler for EvoState<BackendData> {
                         .unwrap_or(false)
                 {
                     first_paint::note_shell_commit();
+                    reveal::note_shell_commit();
                 }
                 let mapped = self.is_window_mapped(&window);
                 if window.placement_pending() && mapped {

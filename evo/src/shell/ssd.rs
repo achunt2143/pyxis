@@ -23,7 +23,7 @@ use smithay::{
     utils::{Logical, Point, Serial, Transform},
     wayland::shell::xdg::XdgShellHandler,
 };
-use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
+use ab_glyph::{point, Font, GlyphId, FontVec, PxScale, ScaleFont};
 use std::cell::{RefCell, RefMut};
 use std::sync::OnceLock;
 use tracing::{debug, info, warn};
@@ -63,14 +63,18 @@ const BORDER_COLOR: [f32; 4] = [0.0, 0.0, 0.0, 0.55];
 const BORDER_ALPHA_U8: u8 = 140;
 
 // === TITLE (item #9: show the app name in the title bar) ===
-const TITLE_PX: f32 = 13.0;
+/// The type size (the em), as CSS counts it.
+const TITLE_PX: f32 = 13.5;
 const TITLE_PAD_LEFT: u32 = 10;
 const TITLE_GAP_BEFORE_BUTTONS: u32 = 10;
 /// Between the icon and the name, and around the dot before the document.
 const ICON_GAP: u32 = 8;
-/// Fonts shipped by create-rootfs.sh's `fonts-dejavu-core` package.
-const DEJAVU_SANS_PATH: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-const DEJAVU_SANS_BOLD_PATH: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+/// The system's own type (`fonts-lato`), then `fonts-dejavu-core` for what
+/// Lato has no glyph for.
+const REGULAR: [&str; 2] =
+    ["/usr/share/fonts/truetype/lato/Lato-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
+const BOLD: [&str; 2] =
+    ["/usr/share/fonts/truetype/lato/Lato-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
 
 fn load_font(path: &str) -> Option<FontVec> {
     match std::fs::read(path) {
@@ -88,18 +92,63 @@ fn load_font(path: &str) -> Option<FontVec> {
     }
 }
 
+/// `TITLE_PX` for `font`: ab_glyph scales by line height, which differs from
+/// one font to the next at the same type size.
+fn title_scale(font: &FontVec) -> PxScale {
+    let em = font.units_per_em().unwrap_or(1000.0);
+    PxScale::from(TITLE_PX * font.height_unscaled() / em)
+}
+
+/// The fonts a label is set in, first choice first; never empty.
+struct Face(Vec<FontVec>);
+
+impl Face {
+    fn load(paths: &[&str]) -> Option<Self> {
+        let fonts: Vec<_> = paths.iter().filter_map(|p| load_font(p)).collect();
+        (!fonts.is_empty()).then_some(Self(fonts))
+    }
+
+    /// The first font with a glyph for `c`, else the first font.
+    fn index_for(&self, c: char) -> usize {
+        self.0.iter().position(|f| f.glyph_id(c).0 != 0).unwrap_or(0)
+    }
+
+    /// Every glyph of `text` as (font, glyph, its left edge, its advance).
+    fn lay_out(&self, text: &str) -> Vec<(&FontVec, GlyphId, f32, f32)> {
+        let mut caret = 0.0;
+        let mut prev = None;
+        let mut out = Vec::with_capacity(text.len());
+        for c in text.chars() {
+            let i = self.index_for(c);
+            let font = &self.0[i];
+            let scaled = font.as_scaled(title_scale(font));
+            let gid = font.glyph_id(c);
+            if let Some((pi, pg)) = prev {
+                if pi == i {
+                    caret += scaled.kern(pg, gid);
+                }
+            }
+            let advance = scaled.h_advance(gid);
+            out.push((font, gid, caret, advance));
+            caret += advance;
+            prev = Some((i, gid));
+        }
+        out
+    }
+}
+
 /// The title-bar font, loaded once from the rootfs. `None` (missing/unparseable
 /// font) degrades to a title bar without text rather than failing — Evo must
 /// never panic over a cosmetic decoration.
-fn title_font() -> Option<&'static FontVec> {
-    static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
-    FONT.get_or_init(|| load_font(DEJAVU_SANS_PATH)).as_ref()
+fn title_font() -> Option<&'static Face> {
+    static FONT: OnceLock<Option<Face>> = OnceLock::new();
+    FONT.get_or_init(|| Face::load(&REGULAR)).as_ref()
 }
 
 /// The app name's font: bold, or the regular one when bold is missing.
-fn name_font() -> Option<&'static FontVec> {
-    static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
-    FONT.get_or_init(|| load_font(DEJAVU_SANS_BOLD_PATH)).as_ref().or_else(title_font)
+fn name_font() -> Option<&'static Face> {
+    static FONT: OnceLock<Option<Face>> = OnceLock::new();
+    FONT.get_or_init(|| Face::load(&BOLD)).as_ref().or_else(title_font)
 }
 
 /// Writes one BGRA8888-in-memory pixel (matching `Fourcc::Argb8888`'s byte
@@ -133,23 +182,17 @@ fn blend_pixel(buf: &mut [u8], stride: u32, x: u32, y: u32, rgba: [u8; 4], cover
 /// Draws `text` into `buf` (`stride`×`height`) from `x`, vertically centred,
 /// stopping before a glyph would cross `max_x` (trailing glyphs are dropped
 /// rather than squeezed). Returns where the caret ended.
-fn draw_text(buf: &mut [u8], stride: u32, height: u32, x: f32, text: &str, font: &FontVec, rgba: [u8; 4], max_x: u32) -> f32 {
-    let scale = PxScale::from(TITLE_PX);
-    let scaled = font.as_scaled(scale);
+fn draw_text(buf: &mut [u8], stride: u32, height: u32, x: f32, text: &str, face: &Face, rgba: [u8; 4], max_x: u32) -> f32 {
+    let scaled = face.0[0].as_scaled(title_scale(&face.0[0]));
     let line_h = scaled.ascent() - scaled.descent();
     let baseline = ((height as f32 - line_h) / 2.0 + scaled.ascent()).round();
-    let mut caret = x;
-    let mut prev = None;
-    for c in text.chars() {
-        let gid = font.glyph_id(c);
-        if let Some(p) = prev {
-            caret += scaled.kern(p, gid);
-        }
-        let advance = scaled.h_advance(gid);
+    let mut end = x;
+    for (font, gid, left, advance) in face.lay_out(text) {
+        let caret = x + left;
         if (caret + advance).ceil() as u32 > max_x {
             break;
         }
-        if let Some(outline) = font.outline_glyph(gid.with_scale_and_position(scale, point(caret, baseline))) {
+        if let Some(outline) = font.outline_glyph(gid.with_scale_and_position(title_scale(font), point(caret, baseline))) {
             let bounds = outline.px_bounds();
             outline.draw(|gx, gy, coverage| {
                 let px = bounds.min.x as i32 + gx as i32;
@@ -159,26 +202,14 @@ fn draw_text(buf: &mut [u8], stride: u32, height: u32, x: f32, text: &str, font:
                 }
             });
         }
-        caret += advance;
-        prev = Some(gid);
+        end = caret + advance;
     }
-    caret
+    end
 }
 
-/// The width `text` takes in `font`, px.
-fn text_width(text: &str, font: &FontVec) -> f32 {
-    let scaled = font.as_scaled(PxScale::from(TITLE_PX));
-    let mut w = 0.0;
-    let mut prev = None;
-    for c in text.chars() {
-        let gid = font.glyph_id(c);
-        if let Some(p) = prev {
-            w += scaled.kern(p, gid);
-        }
-        w += scaled.h_advance(gid);
-        prev = Some(gid);
-    }
-    w
+/// The width `text` takes in `face`, px.
+fn text_width(text: &str, face: &Face) -> f32 {
+    face.lay_out(text).last().map_or(0.0, |(_, _, left, advance)| left + advance)
 }
 
 /// What the title bar's label shows, and in what colours.
@@ -384,6 +415,14 @@ fn shape_sdf(shape: Shape, p: (f32, f32)) -> f32 {
         }
         Shape::Triangle => triangle_sdf(p, (9.0, 11.5), (23.0, 11.5), (16.0, 23.0)),
     }
+}
+
+/// `shape_sdf` about the shape's own centre: what the splash and the reveal
+/// draw bigger (`anim::reveal`), and are tested against.
+#[cfg(test)]
+pub(crate) fn control_distance(shape: Shape, p: (f64, f64)) -> f64 {
+    let c = shape_center(shape);
+    shape_sdf(shape, (p.0 as f32 + c.0, p.1 as f32 + c.1)) as f64
 }
 
 /// The point a shape turns and scales about: the centre of its box.

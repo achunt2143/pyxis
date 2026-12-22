@@ -1,7 +1,9 @@
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::{
     backend::renderer::{
         damage::{Error as OutputDamageTrackerError, OutputDamageTracker, RenderOutputResult},
         element::{
+            solid::SolidColorRenderElement,
             surface::WaylandSurfaceRenderElement,
             utils::{
                 ConstrainAlign, ConstrainScaleBehavior, CropRenderElement, RelocateRenderElement,
@@ -32,6 +34,7 @@ use crate::{
         shader::{self, GlesAccess, Programs, ShadowElement}, geometry,
         depth, genie, warp,
         glint::GlintElement,
+        reveal::RevealElement,
         bloom,
         shader::GlowElement,
         ghosts::{self, DrawnGhost, GhostElement},
@@ -82,6 +85,11 @@ smithay::backend::renderer::element::render_elements! {
     Glint=GlintElement,
     // Lumen's Bloom glow beneath an opening window (see `anim::bloom`).
     Glow=GlowElement,
+    // The splash's picture, the boot animation and the ring the desktop opens in.
+    Reveal=RevealElement,
+    Wordmark=MemoryRenderBufferRenderElement<R>,
+    // The screen flash for a critical alert (see `shell::flash`).
+    Flash=SolidColorRenderElement,
 }
 
 impl<R: Renderer + ImportAll + ImportMem + GlesAccess, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
@@ -98,6 +106,9 @@ impl<R: Renderer + ImportAll + ImportMem + GlesAccess, E: RenderElement<R> + std
             Self::Shadow(arg0) => f.debug_tuple("Shadow").field(arg0).finish(),
             Self::Glint(arg0) => f.debug_tuple("Glint").field(arg0).finish(),
             Self::Glow(arg0) => f.debug_tuple("Glow").field(arg0).finish(),
+            Self::Reveal(arg0) => f.debug_tuple("Reveal").field(arg0).finish(),
+            Self::Wordmark(_) => f.write_str("Wordmark"),
+            Self::Flash(arg0) => f.debug_tuple("Flash").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
         }
     }
@@ -269,6 +280,15 @@ where
         // desktop at that place, in whatever coordinates it is later drawn
         // (a pose, a snapshot).
         window.set_frost_anchor(physical_origin + SpaceElement::geometry(&window.0).loc.to_physical_precise_round(scale));
+        // Keep delivering frame callbacks to the mapped client while it
+        // paints. An address-only Vela title belongs to the loading page.
+        if window.with_animation(|a| a.defer_view(now, || {
+            let title = window.window_title();
+            let doc = crate::shell::identity::strip_template(&title);
+            title.starts_with("pyxis://") && !doc.is_empty() && !doc.starts_with("pyxis://")
+        })).unwrap_or(false) {
+            continue;
+        }
         let pose = window.animation_transform(now, frame);
         // Another kind of animation has the window (open, minimize): it wins,
         // and the geometry transition is moot.
@@ -402,8 +422,52 @@ fn window_shadow(
     Some(window.shadow_element(programs, params))
 }
 
+/// Everything on `output`, front to back: the desktop as it stands, and over
+/// it, while the system starts or stops, the splash's picture. A critical
+/// alert's flash goes over everything, the lock screen included.
 #[profiling::function]
 pub fn output_elements<R>(
+    output: &Output,
+    space: &Space<WindowElement>,
+    custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,
+    renderer: &mut R,
+    show_window_preview: bool,
+) -> (Vec<OutputRenderElements<R, WindowRenderElement<R>>>, Color32F)
+where
+    R: Renderer + ImportAll + ImportMem + GlesAccess,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let (mut elements, clear) = desktop_elements(output, space, custom_elements, renderer, show_window_preview);
+    if shell::reveal::live() {
+        match (anim::reveal::program(renderer), output.current_mode()) {
+            (Some(program), Some(mode)) => {
+                let screen = output.current_transform().transform_size(mode.size);
+                if let Some(look) = shell::reveal::look(screen) {
+                    let logo = anim::reveal::logo(renderer, &look, screen);
+                    let over = anim::reveal::elements(&program, &look, screen, logo.as_ref().map(|(_, row)| *row));
+                    let behind = over.len() - 1;
+                    elements.splice(0..0, over.into_iter().map(OutputRenderElements::Reveal));
+                    if let Some((logo, _)) = logo {
+                        elements.insert(behind, OutputRenderElements::Wordmark(logo));
+                    }
+                    if let Some(word) = anim::reveal::wordmark(renderer, &look, screen) {
+                        elements.insert(0, OutputRenderElements::Wordmark(word));
+                    }
+                }
+            }
+            (None, _) => shell::reveal::give_up(),
+            _ => {}
+        }
+    }
+    if let Some(mode) = output.current_mode() {
+        let screen = output.current_transform().transform_size(mode.size);
+        elements.splice(0..0, shell::flash::element(screen).map(OutputRenderElements::Flash));
+    }
+    (elements, clear)
+}
+
+#[profiling::function]
+fn desktop_elements<R>(
     output: &Output,
     space: &Space<WindowElement>,
     custom_elements: impl IntoIterator<Item = CustomRenderElements<R>>,

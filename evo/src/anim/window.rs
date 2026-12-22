@@ -324,6 +324,9 @@ pub struct WindowAnim {
     /// The picture the lock's Veil is drawn from through Lumen (see
     /// `anim::veil`); the `TransformAnim` is its fade.
     pub veil: Option<Box<super::veil::VeilFx>>,
+    // Built-in Vela clients publish their document title after mounting the
+    // first view. This only paces the reveal, never binding or identity.
+    awaiting_view: Option<(AnimationSettings, Duration)>,
     _guard: ActiveGuard,
 }
 
@@ -333,7 +336,30 @@ impl WindowAnim {
     }
 
     pub fn with_stats(stats: &Arc<AnimStats>, kind: AnimKind, anim: TransformAnim) -> Self {
-        Self { kind, anim, warp: None, bloom: None, recede: None, veil: None, _guard: stats.begin(kind) }
+        Self { kind, anim, warp: None, bloom: None, recede: None, veil: None, awaiting_view: None, _guard: stats.begin(kind) }
+    }
+
+    pub fn wait_for_view(&mut self, settings: AnimationSettings, now: Duration) {
+        self.awaiting_view = Some((settings, now + Duration::from_millis(850)));
+    }
+
+    pub fn waiting_for_view(&self) -> bool {
+        self.awaiting_view.is_some()
+    }
+
+    /// Start the spring and focus pull together, even if Vela spent longer
+    /// than the whole entrance loading. A failed page still becomes visible.
+    pub fn defer_view(&mut self, now: Duration, ready: impl FnOnce() -> bool) -> bool {
+        let Some((settings, deadline)) = self.awaiting_view else { return false };
+        if now < deadline && !ready() {
+            return true;
+        }
+        self.awaiting_view = None;
+        if let Some(fx) = &mut self.bloom {
+            fx.restart(now);
+            self.anim = TransformAnim::bloom(&settings, now).expect("enabled entrance");
+        }
+        false
     }
 
     /// Draw this animation as a genie warp of `warp`'s snapshot.
@@ -374,6 +400,23 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn first_view_wait_is_bounded_and_does_not_spend_the_entrance() {
+        for ready in [true, false] {
+            let settings = full();
+            let mut a = WindowAnim::with_stats(&AnimStats::new(), AnimKind::Open,
+                TransformAnim::bloom(&settings, ms(0)).unwrap())
+                .with_bloom(super::super::bloom::BloomFx::new(&settings, ms(0), [0.0; 3],
+                    crate::shell::identity::Radii::FRAME));
+            a.wait_for_view(settings, ms(0));
+            assert!(a.defer_view(ms(450), || false));
+            let start = if ready { ms(500) } else { ms(850) };
+            assert!(!a.defer_view(start, || ready));
+            assert_eq!(a.sample(start, frame()).unwrap().alpha, 0.0);
+            assert_eq!(a.bloom.unwrap().look(start).progress, 0.0);
+        }
     }
 
     fn frame() -> Rectangle<i32, Logical> {

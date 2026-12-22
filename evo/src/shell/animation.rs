@@ -20,7 +20,7 @@ use smithay::{
 };
 use smithay::desktop::space::SpaceElement;
 
-use super::{placement::is_bindable_app_id, WindowElement};
+use super::{cues, placement::is_bindable_app_id, WindowElement};
 use crate::{
     anim::{
         self,
@@ -73,7 +73,16 @@ impl<BackendData: Backend> EvoState<BackendData> {
         if bloom::available() {
             if let Some(open) = TransformAnim::bloom(&settings, now) {
                 let fx = BloomFx::new(&settings, now, self.bloom_accent(window), window.frame_radii());
-                window.start_animation(WindowAnim::new(AnimKind::Open, open).with_bloom(fx));
+                let mut entrance = WindowAnim::new(AnimKind::Open, open).with_bloom(fx);
+                // Only these bundled Duyo clients opt in. Native windows,
+                // other apps and reduced/off modes retain immediate display.
+                if entrance.bloom.is_some() && matches!(window.app_id().as_deref(),
+                    Some("org.pyxis.files" | "org.pyxis.notes" |
+                         "org.pyxis.contacts" | "org.pyxis.tasks" | "org.pyxis.settings" |
+                         "org.pyxis.terminal" | "org.pyxis.installer")) {
+                    entrance.wait_for_view(settings, now);
+                }
+                window.start_animation(entrance);
             }
             return;
         }
@@ -97,8 +106,8 @@ impl<BackendData: Backend> EvoState<BackendData> {
         }
         // The window may be unmapped again (a client that hides and shows).
         window.set_opened(false);
-        let settings = anim::settings();
-        if !settings.enabled() {
+        if window.with_animation(|a| a.waiting_for_view()).unwrap_or(false) {
+            window.cancel_animation();
             return;
         }
         let has_buffer = window
@@ -106,6 +115,11 @@ impl<BackendData: Backend> EvoState<BackendData> {
             .and_then(|s| with_renderer_surface_state(&s, |state| state.buffer().is_some()))
             .unwrap_or(false);
         if !has_buffer || !self.is_window_mapped(window) {
+            return;
+        }
+        cues::at(window, cues::Cue::Close, anim::now());
+        let settings = anim::settings();
+        if !settings.enabled() {
             return;
         }
         let Some(location) = self.space.element_location(window) else {
