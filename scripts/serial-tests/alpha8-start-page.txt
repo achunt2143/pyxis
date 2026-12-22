@@ -1,0 +1,51 @@
+# Alpha 8: Vela's start page knows the open tabs, bookmarks and history.
+#
+#   scripts/serial-test.py --memory 4096 --script scripts/serial-tests/alpha8-start-page.txt
+#
+# The data goes from Vela to that one page (gecko/patches/pyxis/browser/actors/
+# PyxisStart*.sys.mjs), so the proof is on screen: a row for an open tab, whose
+# click shows that tab, which the window's title then names. Two pages come
+# from a little perl server; the shots are for looking at.
+export XDG_RUNTIME_DIR=/run/user/1000; stty cols 200
+evo() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+visit() { echo-cli call org.pyxis.nova OpenExternalBrowser --interface org.pyxis.nova --args "{\"url\":\"$1\"}" | grep -c sessionId; }
+label() { evo ListWindows | grep -o '"title_label": "[^"]*"' | grep -v org.pyxis.bloom | sed 's/.*: //'; }
+named() { i=0; while [ $i -lt 60 ]; do label | grep -q "$1" && break; sleep 0.5; i=$((i+1)); done; label; }
+i=0; while [ $i -lt 40 ] && [ ! -e /run/pyxis/revealed ]; do sleep 1; i=$((i+1)); done; echo "desktop after ${i}s"
+perl -MIO::Socket::INET -e '$SIG{PIPE}="IGNORE"; my $s=IO::Socket::INET->new(LocalAddr=>"127.0.0.1",LocalPort=>8080,Listen=>5,ReuseAddr=>1) or die; while(my $c=$s->accept){ my $r=<$c>; while(my $l=<$c>){last if $l=~/^\r?$/} my ($p)=$r=~m{ /(\w*)}; my $b="<title>Page $p</title><h1>Page $p</h1>"; print $c "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: ".length($b)."\r\n\r\n$b"; close $c }' > /dev/null 2>&1 & sleep 1; echo served
+visit http://localhost:8080/one
+#!must Page one
+named "Page one"
+WID=$(evo ListWindows | tr -d '\n' | grep -o '{[^{}]*"org.pyxis.browser"[^{}]*}' | grep -o '"window_id": [0-9]*' | grep -o '[0-9]*' | head -1); echo "window $WID"
+evo MaximizeWindow "{\"window_id\":$WID}" | grep -c success; sleep 2
+#!key ctrl t
+#!must START-PAGE
+named '^"Vela"$' | grep -x '"Vela"' && echo START-PAGE
+sleep 2
+# No click: a new tab's keyboard goes to the page's own search box.
+#!type localhost:8080/two
+sleep 1
+#!shot start-typed
+#!key ret
+#!must Page two
+named "Page two"
+#!key ctrl t
+#!must START-PAGE
+named '^"Vela"$' | grep -x '"Vela"' && echo START-PAGE
+sleep 2
+#!shot start-tabs
+#!pointer click 200 476
+sleep 1
+#!shot start-bookmarks
+#!pointer click 200 528
+sleep 1
+#!shot start-history
+#!pointer click 200 614
+#!must Page one
+named "Page one"
+sleep 1
+#!shot start-switched
+#!must ONLY-THE-BROWSER
+grep -l pyxis.newtab.url /var/lib/pyxis/profiles/*/user.js | grep -v org.pyxis.browser | grep . || echo ONLY-THE-BROWSER
+#!must NO-PAGE-ERRORS
+cat /var/log/echo.log | grep -iE 'PyxisStart|start\.js' | head -5 | grep . || echo NO-PAGE-ERRORS

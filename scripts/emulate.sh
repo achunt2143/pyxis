@@ -213,7 +213,7 @@ main() {
         -no-reboot \
         -usb \
         -device usb-tablet \
-        -rtc base=localtime,driftfix=slew
+        -rtc base=utc,driftfix=slew
 }
 
 main "$@"

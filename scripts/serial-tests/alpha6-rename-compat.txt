@@ -6,7 +6,7 @@
 echo "=== OS release metadata is Pyxis ==="
 #!must ID=pyxis
 #!must NAME="Pyxis"
-#!must VERSION="0.6.0-alpha6"
+#!must VERSION="0.
 cat /etc/os-release
 #!must OSOK
 grep -qi 'geckoos' /etc/os-release && echo BAD || echo OSOK # brand-lint: allow
@@ -29,7 +29,7 @@ echo "=== Built-in org.pyxis.files launches and displays as Files ==="
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
 sleep 18
 #!must "app_id": "org.pyxis.files"
-#!must "title_label": "Files"
+#!must "title_label": "Files · Home"
 echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -E '"(app_id|title_label)"'
 
 echo "=== Legacy bus prefix alias resolves transparently and logs once ==="

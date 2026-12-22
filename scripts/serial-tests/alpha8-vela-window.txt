@@ -1,0 +1,87 @@
+# Alpha 8: Vela's window in Remochi's style, following the desktop's theme and
+# wallpaper.
+#
+#   scripts/serial-test.py --memory 4096 --script scripts/serial-tests/alpha8-vela-window.txt
+#
+# The theme is dark before Vela starts, so most shots show the dark half
+# (alpha8-start-page has the light one). Theme and wallpaper are then changed
+# under the open window, and judged by the pixels of its toolbar, of the start
+# page's front pane and of the sky beside it. The rest is asserted by where typing lands: a new tab's goes to the start page, Ctrl+L brings the
+# address bar back over it, and letters typed as a tab opens are all kept.
+export XDG_RUNTIME_DIR=/run/user/1000; stty cols 200
+evo() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+visit() { echo-cli call org.pyxis.nova OpenExternalBrowser --interface org.pyxis.nova --args "{\"url\":\"$1\"}" | grep -c sessionId; }
+label() { evo ListWindows | grep -o '"title_label": "[^"]*"' | grep -v org.pyxis.bloom | sed 's/.*: //'; }
+named() { i=0; while [ $i -lt 60 ]; do label | grep -q "$1" && break; sleep 0.5; i=$((i+1)); done; label; }
+set_() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c successful; }
+px() { WAYLAND_DISPLAY=wayland-0 grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | tr -s ' ' | sed 's/^ //'; }
+look() { echo "toolbar $(px 640 145) pane $(px 900 640) sky $(px 40 500)"; }
+tone() { set -- $(px $1 $2); [ $(($1+$2+$3)) -lt 330 ] && echo dark || echo light; }
+i=0; while [ $i -lt 40 ] && [ ! -e /run/pyxis/revealed ]; do sleep 1; i=$((i+1)); done; echo "desktop after ${i}s"
+perl -MIO::Socket::INET -e '$SIG{PIPE}="IGNORE"; my $s=IO::Socket::INET->new(LocalAddr=>"127.0.0.1",LocalPort=>8080,Listen=>5,ReuseAddr=>1) or die; while(my $c=$s->accept){ my $r=<$c>; while(my $l=<$c>){last if $l=~/^\r?$/} my ($p)=$r=~m{ /(\w*)}; my $b="<title>Page $p</title><h1>Page $p</h1>"; print $c "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: ".length($b)."\r\n\r\n$b"; close $c }' > /dev/null 2>&1 & sleep 1; echo served
+set_ pyxis.theme '"dark"'
+visit http://localhost:8080/one
+#!must Page one
+named "Page one"
+WID=$(evo ListWindows | tr -d '\n' | grep -o '{[^{}]*"org.pyxis.browser"[^{}]*}' | grep -o '"window_id": [0-9]*' | grep -o '[0-9]*' | head -1); echo "window $WID"
+evo MaximizeWindow "{\"window_id\":$WID}" | grep -c success; sleep 2
+#!shot window-page
+#!key ctrl t
+#!type localhost:8080/quick
+#!key ret
+#!must Page quick
+named "Page quick"
+#!key ctrl t
+# In dark, no frame of an opening tab is white, however slow the page is.
+#!must NEVER-WHITE
+W=0; for n in $(seq 1 25); do set -- $(px 900 640); [ $(($1+$2+$3)) -gt 700 ] && W=$((W+1)); sleep 0.1; done; [ $W = 0 ] && echo NEVER-WHITE || echo "white in $W of 25"
+named '^"Vela"$'
+sleep 2
+#!shot window-start
+look; SKY=$(px 40 500)
+#!must LOOK dark dark
+echo "LOOK $(tone 640 145) $(tone 900 640)"
+set_ pyxis.wallpaper '"forest"'; sleep 3; look
+#!must SKY-FOLLOWS
+[ "$(px 40 500)" != "$SKY" ] && [ "$(tone 900 640)" = dark ] && echo SKY-FOLLOWS
+#!shot window-forest
+set_ pyxis.theme '"light"'; sleep 3; look
+#!must LOOK light light
+echo "LOOK $(tone 640 145) $(tone 900 640)"
+#!shot window-light
+set_ pyxis.wallpaper '"daylight"'; set_ pyxis.theme '"dark"'; sleep 3; look
+#!must LOOK dark dark
+echo "LOOK $(tone 640 145) $(tone 900 640)"
+#!key ctrl l
+sleep 1
+#!type page
+sleep 1
+#!shot window-suggestions
+#!key ctrl a
+#!type localhost:8080/three
+#!key ret
+#!must Page three
+named "Page three"
+sleep 1
+#!shot window-tabs
+# A link from another app, with Vela already open: a new tab in this window. It
+# used to start a second Vela, which only said "Close Vela".
+visit http://localhost:8080/linked
+#!must Page linked
+#!must-not Close
+named "Page linked"
+#!must ONE-VELA
+N=$(evo ListWindows | grep -c '"app_id": "org.pyxis.browser"'); [ "$N" = 1 ] && echo ONE-VELA || echo "$N windows"
+# Two at once, both opened.
+visit http://localhost:8080/first; visit http://localhost:8080/second
+#!must Page second
+named "Page second"
+#!key ctrl shift tab
+#!must Page first
+named "Page first"
+sleep 1
+#!shot window-links
+#!must NO-WINDOW-ERRORS
+grep -iE 'pyxis: search engine|PyxisWindow|PyxisLook|PyxisLinks|PyxisSun' /var/log/echo.log | head -5 | grep . || echo NO-WINDOW-ERRORS
+#!must SEARCH-SET
+grep -h pyxis.search.defaultSet /var/lib/pyxis/profiles/org.pyxis.browser/prefs.js | grep -q true && echo SEARCH-SET

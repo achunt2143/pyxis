@@ -42,7 +42,8 @@ routed() { grep -ac "Routing message to $1" /var/log/echo.log; }
 orects() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"rects":\[[^]]*\]' | grep -o '{[^{}]*}' | while read -r r; do f() { echo "$r" | grep -o "\"$1\":-\?[0-9]*" | cut -d: -f2; }; echo "$(f x) $(f y) $(f width) $(f height)"; done; }
 # "x y w h" of the bar (full width, at the top) and of the dock (low on the screen).
 barbox() { orects | awk '$1 == 0 && $2 == 0 && $3 >= 1200 && $4 <= 80 { print; exit }'; }
-dockbox() { orects | awk '$2 > 600 && $3 > 100 && $4 > 40 { print; exit }'; }
+# Full width, so a toast above the bar is never taken for it.
+dockbox() { orects | awk '$2 > 600 && $3 > 1000 && $4 > 40 { print; exit }'; }
 
 echo "=== the shell runs with its overlay (restarted if pyxis-boot predates it) ==="
 if pgrep -af -- '--pyxis-app bloom' | grep -q -- '--pyxis-overlay' || [ ! -f /usr/share/pyxis/apps/bloom/webroot/overlay.html ]; then echo overlay-already-up; else pkill -f -- '--pyxis-app bloom'; sleep 3; printf 'user_pref("mozilla.widget.use-argb-visuals", true);\nuser_pref("browser.tabs.allow_transparent_browser", true);\n' >> /var/lib/pyxis/profiles/org.pyxis.bloom/user.js; setsid /usr/bin/setpriv --reuid=1000 --regid=1000 --groups video,render /usr/bin/env MOZ_ENABLE_WAYLAND=1 PYXIS_APP_ID=bloom PYXIS_PROFILE_DIR=/var/lib/pyxis/profiles/org.pyxis.bloom PYXIS_DISPLAY_MODE=fullscreen XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland MOZ_GTK_TITLEBAR_DECORATION=none GTK_CSD=0 HOME=/home/geckouser /usr/lib/pyxis-gecko/vela --kiosk --profile /var/lib/pyxis/profiles/org.pyxis.bloom --pyxis-app bloom --app-entry index.html --pyxis-overlay overlay.html >> /var/log/vela.log 2>&1 < /dev/null & sleep 25; echo restarted-with-overlay; fi
@@ -135,10 +136,10 @@ QSX=$((BX + BW - 60)); BARY=$((BY + BH / 2)); echo "status cluster $QSX,$BARY"
 #!pointer click $QSX $BARY
 sleep 3
 PANELT=$((BY + BH + 8)); PANELR=$((BX + BW - 14))
-# The volume slider's line is 295 px down; its track runs from 318 to 62 px
+# The volume slider's line is 184 px down; its track runs from 328 to 32 px
 # left of the panel's edge. The drag must start on the thumb, which is at
 # 40 % (set just above) of the track.
-SLY=$((PANELT + 295)); SLX0=$((PANELR - 216)); SLX1=$((PANELR - 62)); echo "volume slider thumb $SLX0 -> $SLX1 at $SLY"
+SLY=$((PANELT + 184)); SLX0=$((PANELR - 210)); SLX1=$((PANELR - 40)); echo "volume slider thumb $SLX0 -> $SLX1 at $SLY"
 #!pointer drag $SLX0 $SLY $SLX1 $SLY
 sleep 3
 #!shot bridge-volume
@@ -152,9 +153,9 @@ v=$(setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DIR=/run/us
 echo "=== and a setting (settings.set, settings:write) ==="
 #!must "success": true
 echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args '{"key":"pyxis.dnd","value":false}' | grep success
-# Do Not Disturb is a toggle tile; its switch sits 56 px in from the panel's
-# right, 88 px below its top.
-DNDX=$((PANELR - 56)); DNDY=$((PANELT + 88)); echo "DND switch $DNDX,$DNDY"
+# Do Not Disturb sits in the first switch row, 50 px in from the panel's
+# right, 305 px below its top.
+DNDX=$((PANELR - 50)); DNDY=$((PANELT + 363)); echo "DND switch $DNDX,$DNDY"
 #!pointer click $DNDX $DNDY
 sleep 3
 #!shot bridge-dnd
@@ -184,6 +185,8 @@ echo "=== the Terminal app opens its shell (terminal, privileged) ==="
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.terminal"}' | grep -E 'sessionId|Error'
 sleep 18
+#!shot bridge-terminal
+pgrep -a vela | cut -c1-120; grep -a 'PYXIS-DIAG\|JavaScript error' /var/log/echo.log | tail -6 | cut -c1-200
 #!must Routing message to org.pyxis.terminal (Open)
 grep -a -m1 'Routing message to org.pyxis.terminal (Open)' /var/log/echo.log
 

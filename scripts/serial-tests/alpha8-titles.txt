@@ -1,0 +1,27 @@
+# Alpha 8: what the title bar says (P6), and no window asks Mozilla for experiments.
+#
+#   scripts/serial-test.py --memory 4096 --script scripts/serial-tests/alpha8-titles.txt
+#
+# The bar and the overview's cards read "<app> · <what is open>": the app's
+# name from the shell, the rest from the page's own title.
+export XDG_RUNTIME_DIR=/run/user/1000; stty cols 200
+evo() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+label() { evo ListWindows | grep -o '"title_label": "[^"]*"' | sed 's/.*: //' | grep -v 'org.pyxis.bloom' | sort | paste -sd' '; } # the shell has no bar
+open() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"org.pyxis.$1\"}" | grep -c sessionId; i=0; while [ $i -lt 40 ]; do label | grep -q "\"$2" && break; sleep 1; i=$((i+1)); done; echo "$1 named after ${i}s"; }
+i=0; while [ $i -lt 40 ] && [ ! -e /run/pyxis/revealed ]; do sleep 1; i=$((i+1)); done; echo "desktop after ${i}s"
+#!must files named
+open files "Files · "
+#!must notes named
+open notes Notes
+#!must settings named
+open settings "Settings · "
+sleep 4
+#!must "Files · Home"
+#!must "Notes"
+#!must "Settings · Appearance"
+#!must-not Vela
+label
+#!shot titles
+echo shot
+#!must EXPERIMENTS-NOT-ASKED-FOR
+cat /var/log/vela.log /var/log/echo.log | grep -iE 'nimbus|RSLoader' | head -5; cat /var/log/vela.log /var/log/echo.log | grep -qiE 'nimbus|RSLoader' || echo EXPERIMENTS-NOT-ASKED-FOR

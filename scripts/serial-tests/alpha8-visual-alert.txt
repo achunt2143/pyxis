@@ -1,0 +1,44 @@
+# Alpha 8: the screen flashes for a critical notification when
+# pyxis.sound.visualAlerts is on (evo/src/shell/flash.rs), and only then.
+#
+#   scripts/serial-test.py --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-visual-alert.txt
+#
+# Counts come from evo.GetFlashState. The flash lasts 1.2 s, too short to
+# catch with a screenshot by hand, so the shot is taken with motion reduced
+# (one slow pulse of 1.4 s) while a second alert is prepared.
+
+ev() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+flash() { ev GetFlashState | awk '/"flashes"/ { gsub(/[",:]/, ""); f = $2 } /"enabled"/ { gsub(/[",:]/, ""); e = $2 } END { print e, f }'; }
+setting() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"pyxis.$1\",\"value\":$2}" | grep -c '"success": true'; }
+note() { echo-cli call org.pyxis.notification show --interface org.pyxis.notification --args "{\"title\":\"Battery very low\",\"options\":{\"urgency\":\"$1\"}}" > /dev/null; sleep .3; }
+# The mean colour of the screen, as "R G B".
+mean() { grim -t ppm - | tail -c 3072000 | od -An -v -tu1 -w3 | awk 'NR % 97 == 0 { r += $1; g += $2; b += $3; n++ } END { printf "%d %d %d\n", r / n, g / n, b / n }'; }
+echo "=== off by default ==="
+note critical
+#!must OFF false 0
+echo "OFF $(flash)"
+echo "=== on: critical flashes, the rest do not, a burst is one ==="
+#!must 1
+setting sound.visualAlerts true; sleep .5
+note normal; note low
+#!must ORDINARY true 0
+echo "ORDINARY $(flash)"
+note critical; note critical; note critical
+#!must BURST true 1
+echo "BURST $(flash)"
+sleep 4; note critical
+#!must LATER true 2
+echo "LATER $(flash)"
+echo "=== it is on the screen, and gone after ==="
+ev SetAnimationSettings '{"mode":"reduced"}' > /dev/null; sleep 5
+A=$(mean); note critical; sleep .2; grim /tmp/flash.png; B=$(mean); sleep 3; C=$(mean); ev SetAnimationSettings '{"mode":"full"}' > /dev/null; echo "mean before=[$A] during=[$B] after=[$C]"
+#!must FLASH-SEEN
+set -- $A $B $C; [ $(( $4 - $6 - $1 + $3 )) -gt 12 ] && echo FLASH''-SEEN
+#!must FLASH-GONE
+D=$(( $7 - $1 )); [ ${D#-} -lt 8 ] && echo FLASH''-GONE
+echo "=== the lock screen too ==="
+#!must LOCKED true
+echo-cli call org.pyxis.session lock --interface org.pyxis.session > /dev/null; sleep 2; echo "LOCKED $(ev GetLockState | grep -q '"locked": true' && echo true)"
+sleep 2; note critical
+#!must ON-LOCK true 4
+echo "ON-LOCK $(flash)"

@@ -190,12 +190,15 @@ rm -f /var/lib/pyxis/profiles/org.pyxis.notes/xulstore.json /var/lib/pyxis/profi
 #!must sessionId
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 sleep 18
-# "+ Note" sits 75 px in from the window's right edge, below the header.
-read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; NBX=$((NX + NW - 75)); NBY=$((NY + 71)); echo "notes at $NX,$NY ${NW}x$NH; + Note at $NBX,$NBY"
+# "New note" is at the left of the bar along the window's bottom edge.
+read NX NY NW NH NID <<< "$(geom org.pyxis.notes)"; NBX=$((NX + 69)); NBY=$((NY + NH - 29)); echo "notes at $NX,$NY ${NW}x$NH; New note at $NBX,$NBY"
 #!pointer click $NBX $NBY
-sleep 3
+sleep 2
 #!shot fs-notes-new
-# A new note autosaves within half a second: appStorage's writeFile, in
+# An untouched note is not stored. The caret is in the body: write something.
+#!type milk
+sleep 3
+# A written note autosaves within half a second: appStorage's writeFile, in
 # the app's own storage.
 #!must NOTE-SAVED
 grep -q '"notes": \[' /var/lib/pyxis/data/org.pyxis.notes/notes.json 2>/dev/null && grep -q '"id"' /var/lib/pyxis/data/org.pyxis.notes/notes.json && echo NOTE-SAVED || ls -la /var/lib/pyxis/data/org.pyxis.notes

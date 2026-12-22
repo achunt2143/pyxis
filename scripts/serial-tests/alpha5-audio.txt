@@ -22,9 +22,12 @@ pgrep -a wireplumber | head -1
 #!must on PipeWire
 setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DIR=/run/user/1000 pactl info | grep -i "server name"
 
-echo "=== the boot sound (pyxis-boot plays it through the sound service) ==="
-#!must "success": true
-cat /var/log/boot-sound.log
+echo "=== the boot sound after the first desktop frame ==="
+# Serial login may win the race with Bloom. Include the full phrase in the capture.
+for i in $(seq 1 90); do [ -e /run/pyxis/revealed ] && break; sleep .5; done
+sleep 6
+#!must desktop_ms
+cat /run/pyxis/revealed
 #!must-not silent
 #!listen audio-boot
 
@@ -53,7 +56,15 @@ echo-cli call org.pyxis.audio setVolume --interface org.pyxis.audio --args '{"vo
 setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DIR=/run/user/1000 wpctl get-volume @DEFAULT_AUDIO_SINK@
 #!must "outputs"
 echo-cli call org.pyxis.audio listOutputs --interface org.pyxis.audio --args '{}' | grep '"outputs"'
-echo-cli call org.pyxis.audio setVolume --interface org.pyxis.audio --args '{"volume":75}' > /dev/null
+
+echo "=== the volume ticks once at its new level, however often it was set ==="
+sleep 2
+#!listen audio-volume-before
+#!must VOLUME-SET
+for v in 50 55 60 65 70 75; do echo-cli call org.pyxis.audio setVolume --interface org.pyxis.audio --args "{\"volume\":$v}" > /dev/null; done; echo VOLUME''-SET
+sleep 2
+#!must-not silent
+#!listen audio-volume-tick
 
 echo "=== Do Not Disturb silences a normal notification ==="
 #!must "success": true

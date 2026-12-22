@@ -59,7 +59,7 @@ lfr() { lst | grep -o '"frames":{[^}]*}' | grep -o "\"$1\":[0-9]*" | cut -d: -f2
 lwait() { i=0; while [ $i -lt $3 ]; do [ "$(lf $1)" = "$2" ] && { echo "LOCK-$1=$2"; return 0; }; sleep 0.1; i=$((i + 1)); done; echo "LOCK-$1-NOT-$2 ($(lst))"; return 1; }
 sstate() { echo-cli call org.pyxis.session getState --interface org.pyxis.session --args '{}' | tr -d ' \n'; }
 sflag() { sstate | grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
-unlock() { echo-cli call org.pyxis.session unlock --interface org.pyxis.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; }
+unlock() { echo-cli call org.pyxis.session unlock --interface org.pyxis.session --args "{\"password\":\"$1\"}" | tr -d ' \n'; echo; }
 ostate() { evo GetOverlayState | tr -d ' \n'; }
 geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
 focused() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(focused|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["focused"]; exit } on = 0 }'; }

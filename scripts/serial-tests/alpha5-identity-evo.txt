@@ -76,6 +76,7 @@ echo "=== a real app: its name, vela's template stripped ==="
 echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.notes"}' | grep -E 'sessionId|Error'
 i=0; while [ $i -lt 40 ] && [ -z "$(wid org.pyxis.notes)" ]; do sleep 1; i=$((i + 1)); done; sleep 8; idle; echo "notes window $(wid org.pyxis.notes) after ${i}s"
 #!must TITLE-LABEL Notes
+#!must-not Vela
 echo "TITLE-LABEL $(wf org.pyxis.notes title_label)"
 #!must-not pyxis://
 echo "label: $(wf org.pyxis.notes title_label)"
@@ -141,7 +142,7 @@ echo shot
 setid /tmp/ident-none.json
 sleep 1
 #!must-not TITLE-STILL-NAMED
-L=$(wf org.pyxis.notes title_label); echo "plain label: $L"; test "$L" = Notes && echo TITLE-STILL-NAMED || echo TITLE-PLAIN
+L=$(wf org.pyxis.notes title_label); echo "plain label: $L"; case "$L" in Notes*) true;; *) false;; esac && echo TITLE-STILL-NAMED || echo TITLE-PLAIN
 #!shot identity-plain
 echo shot
 setid /tmp/ident-light.json | grep -c ok

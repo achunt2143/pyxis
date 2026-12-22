@@ -323,7 +323,7 @@ def image_cmdline(image: Path) -> str:
             capture_output=True, text=True).stdout
         tags = dict(line.split("=", 1) for line in probe.splitlines() if "=" in line)
         if tags.get("TYPE") == "ext4" and tags.get("UUID"):
-            return f"root=UUID={tags['UUID']} rw console=ttyS0,115200 console=tty0 loglevel=7"
+            return f"root=UUID={tags['UUID']} rw console=ttyS0,115200 console=tty0 loglevel=7 splash plymouth.ignore-serial-consoles plymouth.use-simpledrm"
     sys.exit(f"--kernel: no ext4 root partition found in {image}")
 
 
@@ -518,6 +518,16 @@ class Guest:
                 check=True, stdout=subprocess.DEVNULL,
             )
             drive = f"file={self.disk},format=qcow2,media=disk,if=none,id=root"
+            # A slow disk (a tired laptop's, a USB stick's), in operations a
+            # second: PYXIS_DISK_IOPS for all, PYXIS_DISK_WRITE_IOPS for
+            # writes. Bugs in the order the shell starts in show up here.
+            for name, kind in (("PYXIS_DISK_IOPS", "total"), ("PYXIS_DISK_WRITE_IOPS", "write")):
+                if os.environ.get(name):
+                    drive += f",throttling.iops-{kind}={int(os.environ[name])}"
+            # PYXIS_DISK_CACHE=unsafe: flushes return at once, so what is left
+            # is the boot itself and not this computer's disk.
+            if os.environ.get("PYXIS_DISK_CACHE"):
+                drive += f",cache={os.environ['PYXIS_DISK_CACHE']}"
         else:
             drive = f"file={image},format=raw,media=disk,if=none,id=root"
 
@@ -613,12 +623,16 @@ class Guest:
             "-device", "virtio-tablet-pci",
             "-netdev", "user,id=net0",
             "-device", "e1000,netdev=net0",
+            # Everything the guest sends and receives, for whoever asks what a
+            # boot talks to: PYXIS_NET_DUMP=file.pcap.
+            *(["-object", f"filter-dump,id=netdump,netdev=net0,file={os.environ['PYXIS_NET_DUMP']}"]
+              if os.environ.get("PYXIS_NET_DUMP") else []),
             *sound,
             "-serial", "stdio",
             "-monitor", "none",
             "-qmp", f"unix:{self.qmp_path},server=on,wait=off",
             "-no-reboot",
-            "-rtc", "base=localtime,driftfix=slew",
+            "-rtc", "base=utc,driftfix=slew",
         ]
         if kernel:
             if image is None:
@@ -634,6 +648,9 @@ class Guest:
         # Questions the guest asks before its shell exists (--boot-answer),
         # and a line that ends the run early (--boot-watch).
         self.boot_answers: list[tuple[str, str]] = []
+        # Seconds to say nothing on the serial line after power-on: a passphrase
+        # prompt there takes the shell probe below for an answer.
+        self.boot_quiet = 0.0
         self.boot_watch: str | None = None
         self.boot_watched = False
 
@@ -669,6 +686,8 @@ class Guest:
             print(f"[boot] \033[32m✓ saw {self.boot_watch!r}\033[0m")
             self.boot_watched = True
             return
+        if self.boot_quiet:
+            self.child.expect([pexpect.TIMEOUT, pexpect.EOF], timeout=self.boot_quiet)
         # Nothing the boot scripts print reaches ttyS0 (see docstring), so
         # there is no banner to wait for. Poke the shell until it answers.
         deadline = time.time() + timeout

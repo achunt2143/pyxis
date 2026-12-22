@@ -48,15 +48,14 @@ sleep 20
 read SX SY SW SH SID <<< "$(geom org.pyxis.settings)"; CX=$SX; CY=$((SY + 32)); echo "settings: $SX,$SY ${SW}x$SH id=$SID content at $CX,$CY"
 #!must SETTINGS-UP
 test -n "$SID" -a "$SW" = 1280 && echo SETTINGS-UP || echo "SETTINGS-NOT-MAXIMIZED $SX,$SY ${SW}x$SH"
-AX=$((CX + 131)); AY=$((CY + 147)); echo "appearance $AX,$AY"
+AX=$((CX + 131)); AY=$((CY + 116)); echo "appearance $AX,$AY"
 #!pointer click $AX $AY
 sleep 2
 
 echo "=== a wallpaper picked in Settings reaches the shell, live ==="
-# Measured on device with the Settings app that has the "Launch bar" group
-# (2026-11-12) above the wallpapers: on an image whose Settings predates it,
-# Sunset sat 130 px higher (+628, +300).
-WX=$((CX + 636)); WY=$((CY + 430)); echo "sunset thumbnail $WX,$WY"
+# Measured on device with the alpha 8 Settings (2026-12-22): Sunset's own radio,
+# under its picture.
+WX=$((CX + 767)); WY=$((CY + 483)); echo "sunset thumbnail $WX,$WY"
 #!pointer click $WX $WY
 #!must SETTINGS-WROTE
 waitset pyxis.wallpaper sunset 10 SETTINGS-WROTE
@@ -65,7 +64,7 @@ waitlog "PYXIS-WALLPAPER-SETTING wallpaper=sunset" 10 SHELL-HEARD-SETTINGS "SHEL
 grep -a "PYXIS-WALLPAPER-SETTING" /var/log/vela.log | tail -2
 
 echo "=== the theme, both ways ==="
-DX=$((CX + 761)); DY=$((CY + 142)); echo "dark $DX,$DY"
+DX=$((CX + 675)); DY=$((CY + 178)); echo "dark $DX,$DY"
 #!pointer click $DX $DY
 #!must THEME-DARK
 waitset pyxis.theme dark 10 THEME-DARK
@@ -82,7 +81,7 @@ sleep 3
 echo "=== the time zone, from Settings' Date & Time page ==="
 #!must timezone
 tcall getClock
-TX=$((CX + 131)); TY=$((CY + 347)); echo "date and time $TX,$TY"
+TX=$((CX + 131)); TY=$((CY + 352)); echo "date and time $TX,$TY"
 #!pointer click $TX $TY
 sleep 2
 ( echo-cli watch --signal TimezoneChanged --seconds 25 > /var/tmp/tz-signal.log 2>&1 & ) ; sleep 1
@@ -125,7 +124,7 @@ sleep 3
 #!shot settings-live-topbar
 
 echo "=== About reads the real system ==="
-BX=$((CX + 131)); BY=$((CY + 447)); echo "about $BX,$BY"
+BX=$((CX + 131)); BY=$((CY + 587)); echo "about $BX,$BY"
 #!pointer click $BX $BY
 sleep 3
 #!must-not uniform

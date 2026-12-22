@@ -1,0 +1,101 @@
+# The splash, the reveal and the machine's clock (alpha 8).
+#
+#   scripts/serial-test.py --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-boot.txt
+#
+# What the boot looks like frame by frame is scripts/boot-film.py's to show;
+# this checks how it ended, then plays the shutdown's half without shutting
+# down: Echo's `Closing` signal, sent by hand, and taken back.
+#
+# Run it once more with PYXIS_DISK_WRITE_IOPS=60 in the environment: the parts
+# of the session start in another order on a slow disk.
+R() { echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo; }
+M() { echo-cli call org.pyxis.evo SetAnimationSettings --interface org.pyxis.evo --args "$1"; }
+C() { echo-cli emit org.pyxis.power Closing --data "$1"; }
+stage() { for i in $(seq 1 60); do R | grep -q "\"stage\": \"$1\"" && { echo "STAGE-$1"; return; }; sleep .1; done; echo "STAGE-NOT-$1"; R; }
+
+echo "=== the splash gave way to the desktop, once the shell was ready ==="
+#!must STAGE-done
+for i in $(seq 1 200); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; stage done
+#!must "why": "ready"
+R
+#!must desktop_ms
+#!must-not null
+cat /run/pyxis/revealed
+#!must reveal shader compiled
+grep "reveal" /var/log/evo.log
+#!must PLYMOUTH-GONE
+pgrep plymouthd || [ -e /run/plymouth/pid ] || echo PLYMOUTH''-GONE
+#!must quiet splash
+cat /proc/cmdline
+#!must-not failed
+systemctl --failed --no-legend --plain | sed 's/$/ failed/'
+
+echo "=== the shell's preferences are the start script's, so the overlay is clear ==="
+#!must OVERLAY-CLEAR
+P=/var/lib/pyxis/profiles/org.pyxis.bloom/user.js; grep -q argb-visuals $P && grep -q allow_transparent_browser $P && echo OVERLAY''-CLEAR
+
+echo "=== the machine's own clock ==="
+#!must rtc_cmos
+cat /sys/class/rtc/rtc0/name
+#!must CLOCK-AGREES
+n=$(date +%s); r=$(cat /sys/class/rtc/rtc0/since_epoch); d=$((n - r)); [ ${d#-} -le 3 ] && echo CLOCK''-AGREES || echo "off by $d s"
+#!must setting system clock
+dmesg | grep -i "setting system clock"
+#!must ok after
+journalctl -b -u pyxis-health-check --no-pager | grep "ok after"
+
+grep -h PYXIS-WALLPAPER /var/log/vela.log | tail -5
+#!shot boot-ready
+
+echo "=== going down: the ring closes on the shapes and stays there ==="
+#!must "scale"
+M '{"mode":"full","scale":4}' | tr -d '\n'
+C '{"action":"shutdown"}' > /dev/null
+sleep 2.2
+#!shot boot-closing
+#!must STAGE-closing
+stage closing
+sleep 5
+#!shot boot-closed
+echo "=== and comes back if the machine did not go down ==="
+C '{"action":null}' > /dev/null
+#!must STAGE-opening
+stage opening
+sleep 1.4
+#!shot boot-return
+sleep 1.2
+#!shot boot-opening
+sleep 4
+#!must STAGE-done
+stage done
+#!shot boot-open
+grep -h PYXIS-WALLPAPER /var/log/vela.log | tail -5
+
+echo "=== nothing is left animating ==="
+#!must "active": 0
+echo-cli call org.pyxis.evo GetAnimationState --interface org.pyxis.evo | grep '"active"'
+
+echo "=== reduced fades, off cuts ==="
+M '{"mode":"reduced","scale":1}' > /dev/null
+C '{"action":"reboot"}' > /dev/null
+sleep .6
+#!must STAGE-closing
+stage closing
+C '{"action":null}' > /dev/null
+sleep .4
+#!must STAGE-done
+stage done
+M '{"mode":"off"}' > /dev/null
+C '{"action":"reboot"}' > /dev/null
+sleep .2
+C '{"action":null}' > /dev/null
+#!must STAGE-done
+stage done
+M '{"mode":"full","scale":1}' > /dev/null
+
+echo "=== a restarted Evo goes straight to the desktop ==="
+systemctl restart pyxis-evo.service; sleep 8
+#!must STAGE-done
+stage done
+#!must "ready_ms": null
+R

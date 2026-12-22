@@ -1,0 +1,95 @@
+# Alpha 8: window sounds, fired by Evo in time with its own animations.
+#
+#   scripts/serial-test.py --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-window-sounds.txt
+#
+# On an image older than evo/src/shell/cues.rs, push the parts:
+#   --push target/release/evo:/usr/bin/evo --push target/release/echo-daemon:/usr/bin/echo-daemon
+#   --push ../pyxis-experience/dist:/usr/share/pyxis/apps/org.pyxis.bloom/webroot
+# (an older Bloom plays window sounds too, so every cue would double).
+#
+# Counts come from evo.GetWindowSoundState; #!listen checks they are heard.
+
+ev() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+# "close minimize restore maximize unmaximize" played so far.
+snd() { ev GetWindowSoundState | awk '/"window-/ { gsub(/[",:]/, ""); v[$1] = $2 } END { print v["window-close"], v["window-minimize"], v["window-restore"], v["window-maximize"], v["window-unmaximize"] }'; }
+wid() { ev ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+act() { ev "$1" "{\"window_id\":$2}" > /dev/null; }
+setting() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"pyxis.$1\",\"value\":$2}" | grep -c '"success": true'; }
+launch() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"org.pyxis.$1\"}" > /dev/null; for i in $(seq 1 120); do W=$(wid org.pyxis.$1); [ -n "$W" ] && break; sleep .5; done; sleep 4; echo "$1=$W"; }
+echo "=== off by default: nothing is counted or heard ==="
+#!must files=
+launch files; F=$W
+# Files opens maximized: float it, so that maximizing it is a change.
+act UnmaximizeWindow $F; sleep 3
+#!listen ws-settle
+act MinimizeWindow $F; sleep 1.5; act RestoreWindow $F; sleep 1.5
+#!must OFF 0 0 0 0 0
+echo "OFF $(snd)"
+#!must silent
+#!listen ws-off
+echo "=== on, without a restart: one sound a gesture ==="
+#!must 1
+setting sound.windowSounds true; sleep .5
+act MinimizeWindow $F; sleep 1.5
+#!must MIN 0 1 0 0 0
+echo "MIN $(snd)"
+#!must-not silent
+#!listen ws-minimize
+act RestoreWindow $F; sleep 1.5
+#!must RES 0 1 1 0 0
+echo "RES $(snd)"
+#!must-not silent
+#!listen ws-restore
+act MaximizeWindow $F; sleep 2
+#!must MAX 0 1 1 1 0
+echo "MAX $(snd)"
+#!must-not silent
+#!listen ws-maximize
+act UnmaximizeWindow $F; sleep 2
+#!must UNMAX 0 1 1 1 1
+echo "UNMAX $(snd)"
+#!must-not silent
+#!listen ws-unmaximize
+echo "=== a minimize turned round before it lands is only heard coming back ==="
+ev SetAnimationSettings '{"scale":8}' > /dev/null; act MinimizeWindow $F; sleep .4; act RestoreWindow $F; sleep 7; ev SetAnimationSettings '{"scale":1}' > /dev/null
+#!must TURN 0 1 2 1 1
+echo "TURN $(snd)"
+echo "=== with animation off the sound goes with the change ==="
+ev SetAnimationSettings '{"mode":"off"}' > /dev/null; act MinimizeWindow $F; sleep .6; act RestoreWindow $F; sleep .6; act MaximizeWindow $F; sleep .6; act UnmaximizeWindow $F; sleep 1.5; ev SetAnimationSettings '{"mode":"full"}' > /dev/null
+#!must INSTANT 0 2 3 2 2
+echo "INSTANT $(snd)"
+echo "=== show desktop: two windows, one sound each way ==="
+#!must notes=
+launch notes; N=$W
+#!must OPEN 0 2 3 2 2
+echo "OPEN $(snd)"
+#!key meta_l d
+sleep 2
+#!must AWAY 0 3 3 2 2
+echo "AWAY $(snd)"
+#!key meta_l d
+sleep 2
+#!must BACK 0 3 4 2 2
+echo "BACK $(snd)"
+echo "=== a close is heard; Do Not Disturb silences them ==="
+#!listen ws-before-close
+act CloseWindow $N; sleep 2
+#!must CLOSE 1 3 4 2 2
+echo "CLOSE $(snd)"
+#!must-not silent
+#!listen ws-close
+#!must 1
+setting dnd true
+act MinimizeWindow $F; sleep 1.5
+#!must silent
+#!listen ws-dnd
+#!must 1
+setting dnd false
+echo "=== off again, at once ==="
+#!must 1
+setting sound.windowSounds false; sleep .5
+act RestoreWindow $F; sleep 1.5
+#!must OFFAGAIN 1 4 4 2 2
+echo "OFFAGAIN $(snd)"
+#!must silent
+#!listen ws-off-again
