@@ -25,6 +25,8 @@ user_pref("browser.sessionstore.max_resumed_crashes", 0);
 // a start-up crash, and past 3 a chromeless vela exits at once, for good.
 user_pref("toolkit.startup.max_resumed_crashes", -1);
 user_pref("browser.startup.page", 0);
+// Avoid building a hidden about:newtab alongside the first app frames.
+user_pref("browser.newtab.preload", false);
 // No WebExtensions in a single-purpose profile. Its hidden background-page
 // host (chrome://extensions/content/dummy.xhtml) maps as a real Wayland
 // toplevel here, with no pyxisApp stamp, so it reaches Evo as vela's default
@@ -43,3 +45,13 @@ user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
 user_pref("datareporting.healthreport.uploadEnabled", false);
 user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+// The profile is in memory and lasts one run (prepare-shell-profile), so
+// nothing is cached to it twice. The shell loads only Pyxis's own pages, so it
+// has no use for the lists of dangerous websites; the browser keeps them.
+user_pref("browser.cache.disk.enable", false);
+user_pref("browser.safebrowsing.malware.enabled", false);
+user_pref("browser.safebrowsing.phishing.enabled", false);
+user_pref("browser.safebrowsing.downloads.enabled", false);
+user_pref("browser.safebrowsing.blockedURIs.enabled", false);
+user_pref("browser.safebrowsing.provider.mozilla.updateURL", "");
+user_pref("browser.pagethumbnails.capturing_disabled", true);

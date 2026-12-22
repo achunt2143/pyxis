@@ -71,7 +71,7 @@ done
 
 # Pyxis-only source files: carried verbatim, not as diffs (no upstream side).
 for rel in $(cd "$GECKO" && git status --porcelain | awk '/^\?\?/{print $2}' \
-              | grep -E '^(netwerk/protocol/pyxis/|toolkit/actors/Pyxis)' ); do
+              | grep -E '^(netwerk/protocol/pyxis/|(toolkit|browser)/actors/Pyxis|browser/modules/Pyxis|browser/themes/shared/pyxis-)' ); do
   if [ -d "$GECKO/$rel" ]; then
     files=$(cd "$GECKO/$rel" && find . -type f | sed "s|^\./|$rel|")
   else

@@ -1,0 +1,22 @@
+Loads Vela's window style. This line is all Firefox's style sheets need to know
+about it: everything else is in browser/themes/shared/pyxis-window.css.
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/browser/themes/linux/browser.css b/browser/themes/linux/browser.css
+index 5a088e3..53a775d 100644
+--- a/browser/themes/linux/browser.css
++++ b/browser/themes/linux/browser.css
+@@ -4,6 +4,7 @@
+ 
+ @import url("chrome://browser/skin/browser-shared.css");
+ @import url("chrome://browser/skin/contextmenu.css");
++@import url("chrome://browser/skin/pyxis-window.css"); /* PYXIS */
+ 
+ /**
+  * We still want to do some of the tweaks that browser-colors does, like

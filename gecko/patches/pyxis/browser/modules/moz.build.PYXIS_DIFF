@@ -1,0 +1,24 @@
+Ships Pyxis{Links,Look,Sun,Window}.sys.mjs (see browser/base/content/browser-init.js's note).
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/browser/modules/moz.build b/browser/modules/moz.build
+index 5660bf5..a94b0e4 100644
+--- a/browser/modules/moz.build
++++ b/browser/modules/moz.build
+@@ -134,6 +134,10 @@ EXTRA_JS_MODULES += [
+     "PermissionUI.sys.mjs",
+     "PopupAndRedirectBlockerObserver.sys.mjs",
+     "ProcessHangMonitor.sys.mjs",
++    "PyxisLinks.sys.mjs",
++    "PyxisLook.sys.mjs",
++    "PyxisSun.sys.mjs",
++    "PyxisWindow.sys.mjs",
+     "ReducedProtectionNotification.sys.mjs",
+     "Sanitizer.sys.mjs",
+     "SelectionChangedMenulist.sys.mjs",

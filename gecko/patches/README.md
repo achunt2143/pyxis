@@ -28,6 +28,9 @@ git checkout 5836a062726f715fda621338a17b51aff30d0a8c -b central-work   # see ge
 # 1. Pyxis-only sources (no upstream side, so not diffs)
 cp -r /path/to/geckos/gecko/patches/pyxis/netwerk/protocol/pyxis netwerk/protocol/
 cp /path/to/geckos/gecko/patches/pyxis/toolkit/actors/Pyxis*.sys.mjs toolkit/actors/
+cp /path/to/geckos/gecko/patches/pyxis/browser/actors/Pyxis*.sys.mjs browser/actors/
+cp /path/to/geckos/gecko/patches/pyxis/browser/modules/Pyxis*.sys.mjs browser/modules/
+cp /path/to/geckos/gecko/patches/pyxis/browser/themes/shared/pyxis-*.css browser/themes/shared/
 
 # 2. Modified upstream files
 find /path/to/geckos/gecko/patches/pyxis -name '*.PYXIS_DIFF' -print0 \

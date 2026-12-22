@@ -1,0 +1,45 @@
+Registers PyxisStart (browser/actors/PyxisStart{Child,Parent}.sys.mjs), which
+hands Vela's start page the open tabs, bookmarks and history it shows. Added
+2026-12-22 with the redesigned page. It is registered only in a profile that
+sets `pyxis.newtab.url`, for exactly that address: the browser's. The data
+stays in the browser; nothing goes over Echo, so no permission exists for it.
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
+index 2cf8537..26a9d58 100644
+--- a/browser/components/DesktopActorRegistry.sys.mjs
++++ b/browser/components/DesktopActorRegistry.sys.mjs
+@@ -873,6 +873,27 @@ let JSWINDOWACTORS = {
+   },
+ };
+ 
++// PYXIS: Vela's start page shows the open tabs, bookmarks and history. Only
++// the browser's profile sets this pref (Nova), so no app window, the shell
++// included, ever has the actor, and it matches that one page.
++const pyxisStartURL = Services.prefs.getStringPref("pyxis.newtab.url", "");
++if (pyxisStartURL.startsWith("file:///")) {
++  JSWINDOWACTORS.PyxisStart = {
++    parent: {
++      esModuleURI: "resource:///actors/PyxisStartParent.sys.mjs",
++    },
++    child: {
++      esModuleURI: "resource:///actors/PyxisStartChild.sys.mjs",
++      events: {
++        DOMDocElementInserted: {},
++      },
++    },
++    matches: [pyxisStartURL],
++    remoteTypes: ["file"],
++    messageManagerGroups: ["browsers"],
++  };
++}
++
+ export let DesktopActorRegistry = {
+   init() {
+     ActorManagerParent.addJSProcessActors(JSPROCESSACTORS);

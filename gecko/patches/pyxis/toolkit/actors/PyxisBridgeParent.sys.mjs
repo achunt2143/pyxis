@@ -829,6 +829,13 @@ function dispatchSignalToSubscribers(message) {
     }
   }
   applyEvoVisibilityToActors(service, eventName, message.body);
+  for (const listener of gChromeListeners) {
+    try {
+      listener(service, eventName, message.body);
+    } catch (e) {
+      console.error(`[PyxisBridge] ${service}.${eventName} listener:`, e);
+    }
+  }
   for (const actor of gLiveActors) {
     // A document that is going away can throw here. That must not cost the
     // others the signal, or escape into _onInputReady, which would take it
@@ -848,6 +855,16 @@ function dispatchSignalToSubscribers(message) {
 // signal has to arrive on SOME connection, and every actor needs a shot at
 // matching it against its own subscriptions (see dispatchSignalToSubscribers
 // above), which only works cleanly with a shared connection.
+// Vela's own window (browser/modules/PyxisLook.sys.mjs), which follows the
+// desktop's theme. Browser code only: no page can reach this, and Echo checks
+// these calls against the app this process runs as, like any other.
+const gChromeListeners = new Set();
+export const PyxisEcho = {
+  call: (service, method, params) =>
+    getEchoConnection().callMethod(service, method, params),
+  listen: listener => gChromeListeners.add(listener),
+};
+
 let gEchoConnection = null;
 function getEchoConnection() {
   if (!gEchoConnection) {
@@ -1159,6 +1176,8 @@ const BRIDGE_CAPABILITIES = {
     SetOverlayRegion: "windows:manage",
     SetOverlayFocus: "windows:manage",
     SetWorkArea: "windows:manage",
+    // The shell has painted: Evo opens the splash into the desktop.
+    ShellReady: "windows:manage",
     // Where each running app's dock icon is, so a window minimizes into it
     // and restores out of it. The shell's dock reports it.
     SetMinimizeTargets: "windows:manage",

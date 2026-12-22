@@ -57,6 +57,11 @@ preventDefault: Ctrl+N in Notes opened a full Firefox window inside the app.
 editMenuKeys (copy/paste/undo) is untouched. The external browser window has no
 pyxisApp key and keeps them all.
 
+2026-12-22: the browser's own window (never an app's or the shell's) gets
+Remochi's style. Two calls only, into browser/modules/PyxisWindow.sys.mjs, one
+before the first paint and one once the tabs exist; the look itself is
+browser/themes/shared/pyxis-window.css.
+
 ════════════════════════════════════════════════════════════════════════
 The unified diff below is generated from the checkout and is applied with
   git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
@@ -65,7 +70,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
-index 0091b91320..ec75221542 100644
+index 0091b91..c0ba9e0 100644
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
 @@ -184,6 +184,8 @@ var gBrowserInit = {
@@ -125,10 +130,22 @@ index 0091b91320..ec75221542 100644
        if (extraOptions.hasKey("ai-window")) {
          document.documentElement.setAttribute("ai-window", true);
        }
-@@ -214,6 +257,16 @@ var gBrowserInit = {
+@@ -214,6 +257,28 @@ var gBrowserInit = {
        }
      }
  
++    // PYXIS: the browser's window in Remochi's style (PyxisWindow.sys.mjs).
++    // Only its profile has this pref.
++    if (
++      !hasPyxisApp &&
++      Services.prefs.getStringPref("pyxis.newtab.url", "")
++    ) {
++      this._pyxisWindow = ChromeUtils.importESModule(
++        "resource:///modules/PyxisWindow.sys.mjs"
++      ).PyxisWindow;
++      this._pyxisWindow.init(window);
++    }
++
 +    if (!hasPyxisApp) {
 +      let envWindowClass = Services.env.get("PYXIS_WINDOW_CLASS")?.trim();
 +      if (envWindowClass) {
@@ -142,10 +159,13 @@ index 0091b91320..ec75221542 100644
      // Run menubar initialization first, to avoid CustomTitlebar code picking
      // up mutations from it and causing a reflow.
      BrowserUtils.callModulesFromCategory(
-@@ -690,6 +743,77 @@ var gBrowserInit = {
+@@ -690,6 +755,80 @@ var gBrowserInit = {
        }
      }
  
++    // PYXIS: day and night, and one search box on the start page.
++    this._pyxisWindow?.start(window);
++
 +    // PYXIS: the desktop shell (Bloom, PYXIS_DISPLAY_MODE=fullscreen) must
 +    // open chromeless. Setting `window.fullScreen` HERE -- from the window's
 +    // own delayed startup, exactly where/when kiosk mode does it above -- is

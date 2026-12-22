@@ -1,0 +1,32 @@
+Diff against the upstream file toolkit/components/nimbus/ExperimentAPI.sys.mjs.
+
+Turns Firefox Labs off, so no Pyxis window asks Mozilla for experiments.
+system/share/vela-defaults.js switches rollouts, studies and usage reports
+off by pref, but `enabled` is "labs OR rollouts OR studies", and Labs has no
+pref: only an enterprise policy, which would make the browser say it is
+managed by an organisation. So the shell and every app still fetched the
+nimbus-desktop-experiments and nimbus-secure-experiments collections as they
+started. The Labs page in the browser's settings goes with it.
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/toolkit/components/nimbus/ExperimentAPI.sys.mjs b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
+index e4041d5..516049e 100644
+--- a/toolkit/components/nimbus/ExperimentAPI.sys.mjs
++++ b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
+@@ -505,7 +505,9 @@ export const ExperimentAPI = new (class {
+   }
+ 
+   get labsEnabled() {
+-    return Services.policies.isAllowed("FirefoxLabs");
++    // PYXIS: with rollouts and studies off, Labs alone kept the loader
++    // fetching Mozilla's experiment recipes in every window's process.
++    return false;
+   }
+ 
+   get rolloutsEnabled() {

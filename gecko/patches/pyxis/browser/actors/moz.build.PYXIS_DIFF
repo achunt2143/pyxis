@@ -1,0 +1,24 @@
+Ships the two PyxisStart actor files (see DesktopActorRegistry.sys.mjs's note).
+Without these lines they never reach dist/bin/browser/actors, and the start
+page falls back to its fixed sites with no error.
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/browser/actors/moz.build b/browser/actors/moz.build
+index 9036589..4e6cd6f 100644
+--- a/browser/actors/moz.build
++++ b/browser/actors/moz.build
+@@ -130,6 +130,8 @@ FINAL_TARGET_FILES.actors += [
+     "PointerLockChild.sys.mjs",
+     "PointerLockParent.sys.mjs",
+     "PromptParent.sys.mjs",
++    "PyxisStartChild.sys.mjs",
++    "PyxisStartParent.sys.mjs",
+     "RefreshBlockerChild.sys.mjs",
+     "RefreshBlockerParent.sys.mjs",
+     "ScreenshotsComponentChild.sys.mjs",
