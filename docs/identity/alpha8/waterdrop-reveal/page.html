@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two boot animations</title>
+<style>
+:root { color-scheme: dark; --ink: #ece9e3; --quiet: #a5a29c; --line: #ffffff24; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0c12; color: var(--ink); font: 400 16px/1.5 Lato, system-ui, sans-serif; }
+main { max-width: 1500px; margin: 0 auto; padding: 32px 24px 48px; }
+h1 { font-weight: 300; font-size: 28px; letter-spacing: .04em; margin: 0 0 20px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
+figure { margin: 0; min-width: 0; }
+.stage { position: relative; aspect-ratio: 16 / 10; background: #000; overflow: hidden; border-radius: 16px 4px 16px 16px; outline: 1px solid var(--line); }
+.stage img, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage .word { inset: auto; }
+.stage .desk { object-fit: cover; }
+figcaption { padding-top: 12px; }
+figcaption b { font-weight: 700; }
+figcaption span { display: block; color: var(--quiet); font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 24px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
+button { font: inherit; color: var(--ink); background: #ffffff14; border: 1px solid var(--line); border-radius: 12px 3px 12px 12px; padding: 9px 16px; min-height: 44px; cursor: pointer; }
+button.main { background: #69cdff; color: #0b1c26; border-color: transparent; font-weight: 700; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #69cdff; outline-offset: 2px; }
+label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.scrub { flex: 1 1 260px; }
+input[type=range] { flex: 1; min-width: 120px; accent-color: #69cdff; }
+select { font: inherit; background: #171922; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+output { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
+#err { color: #ff8a8a; }
+</style>
+</head>
+<body>
+<main>
+<h1>Two boot animations</h1>
+<div class="pair">
+<figure><div class="stage" id="a"></div><figcaption><b>The boot animation</b><span>Yours, from promo/. What Pyxis boots with now.</span></figcaption></figure>
+<figure><div class="stage" id="b"></div><figcaption><b>The waterdrop</b><span>Mine. Three shapes gather on the clicks and the drop opens on the chord.</span></figcaption></figure>
+</div>
+<div class="bar">
+<button class="main" id="both">Play both</button>
+<button id="onlya">Play yours</button>
+<button id="onlyb">Play the waterdrop</button>
+<label>Speed <select id="speed"><option value="1">Full, with sound</option><option value="0.5">Half, silent</option><option value="0.2">Fifth, silent</option></select></label>
+<label class="scrub">Time <input type="range" id="at" min="-0.8" max="3.4" step="0.01" value="-0.8" aria-label="Time in seconds"></label>
+<output id="t">-0.80 s</output>
+</div>
+<p id="err" role="alert"></p>
+</main>
+<script>
+const W = 1280, H = 800, LEAD = 0.24, CURTAIN = 2, OPEN = 0.9
+const $ = (id) => document.getElementById(id)
+const clamp = (x) => Math.min(Math.max(x, 0), 1)
+const smooth = (x) => ((x = clamp(x)), x * x * (3 - 2 * x))
+const bezier = (x1, y1, x2, y2) => (x) => {
+  const f = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+  let lo = 0, hi = 1
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; f(x1, x2, m) < x ? (lo = m) : (hi = m) }
+  return f(y1, y2, (lo + hi) / 2)
+}
+const ROWS = __ROWS__
+
+function stage(id, shader) {
+  const box = $(id)
+  const desk = Object.assign(new Image(), { src: '__DESK__', className: 'desk', alt: '' })
+  const canvas = Object.assign(document.createElement('canvas'), { width: W * 1.5, height: H * 1.5 })
+  box.append(desk, canvas)
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true })
+  if (!gl) { $('err').textContent = 'This browser has no WebGL, so the animations cannot be drawn.'; return { box, desk, draw() {} } }
+  const make = (kind, src) => {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, src); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) $('err').textContent = gl.getShaderInfoLog(s)
+    return s
+  }
+  const p = gl.createProgram()
+  gl.attachShader(p, make(gl.VERTEX_SHADER, 'attribute vec2 a; varying vec2 v_coords; void main() { v_coords = a; gl_Position = vec4(a.x * 2. - 1., 1. - a.y * 2., 0., 1.); }'))
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, shader))
+  gl.linkProgram(p); gl.useProgram(p)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
+  const a = gl.getAttribLocation(p, 'a')
+  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0)
+  const draw = (told) => {
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    if (!told) return
+    const w = canvas.width, h = canvas.height
+    for (const [n, v] of Object.entries({ ...told, alpha: [1], size: [w, h], origin: [-w / 2, -h / 2], screen: [w, h] }))
+      gl[`uniform${v.length}fv`](gl.getUniformLocation(p, n), v)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+  return { box, desk, draw }
+}
+// The desktop's focus pull (evo/src/anim/clear.rs), from when it starts to open.
+function pull(desk, t) {
+  const k = 1 - (1 - clamp(t / (0.9 * 0.85))) ** 3
+  desk.style.filter = k < 1 ? `blur(${(1 - k) * 14 * desk.clientWidth / W}px)` : ''
+  desk.style.transform = `scale(${1.04 - 0.04 * k})`
+}
+
+// The splash's row, drawn by the waterdrop's shader for both.
+const COLOUR = { circle: 0, square: 1, triangle: 2 }
+function pose(slot, phase) {
+  const k = ((((phase + (2 - slot + 0.1 * (1 - slot)) / 3) % 1) + 1) % 1) * 3
+  const kind = Math.min(Math.floor(k), 2), u = k - Math.floor(k)
+  let alpha = 1, scale = 1, turn = 0
+  if (u < 0.16) { alpha = smooth(u / 0.16); scale = 0.7 + 0.3 * alpha }
+  else if (u >= 0.4 && u < 0.84) { const s = smooth((u - 0.4) / 0.44); scale = 1 - 0.2 * s; turn = -12 * s }
+  else if (u >= 0.84) { const s = smooth((u - 0.84) / 0.16); alpha = 1 - s; scale = 0.8 - 0.1 * s; turn = -12 - 8 * s }
+  return { kind, x: (slot - 1) * 48, alpha, scale, turn }
+}
+const phaseAt = (waited) => 0.28 / 3 + waited / 1.8
+const drop = __DROP__
+const film = stage('a', __FILM__), row = stage('a', drop), water = stage('b', drop)
+row.desk.remove()
+const word = Object.assign(new Image(), { src: '__WORD__', className: 'word', alt: '' })
+film.box.append(word)
+const UNIT = 1.5
+const told = (pieces, ground, more) => ({
+  unit: [UNIT], ground, kinds: pieces.map((p) => p.kind), half_drop: [23], stroke: [2],
+  merge: [0], drop_: [0], open: [0], fill: [1], ...more,
+  ...Object.fromEntries(pieces.map((p, i) => [`piece${i}`, [p.x * UNIT, p.alpha, Math.max(p.scale, 0.05), (p.turn * Math.PI) / 180]])),
+})
+const CLICKS = [0, 0.09, 0.17, 0.24, 0.3, 0.35, 0.4, 0.44, 0.48, 0.52, 0.56, 0.6]
+const openCurve = bezier(0.5, 0, 0.12, 1)
+const NAVY = [16 / 255, 18 / 255, 40 / 255]
+
+// t: seconds from Flow's first click. Both wait on the row before it.
+function drawFilm(t) {
+  const wait = t + LEAD
+  const pieces = [0, 1, 2].map((s) => pose(s, phaseAt(Math.min(wait, 0) + 0.8)))
+  const k = smooth(wait / LEAD)
+  pieces.forEach((p) => { p.alpha *= 1 - k; p.scale *= 1 - 0.3 * k })
+  row.draw(t < 0 ? told(pieces, [0, 0, 0]) : null)
+  const i = Math.min(Math.max(t, 0) * 60, ROWS.length - 1), a = ROWS[Math.floor(i)], b = ROWS[Math.ceil(i)], f = i - Math.floor(i)
+  const now = {}
+  for (const n in a) now[n] = a[n].map((v, j) => v + (b[n][j] - v) * f)
+  now.unit = [(W * 1.5) / 1920]
+  if (t < CURTAIN + OPEN) film.draw(now); else film.draw(null)
+  const w = Math.max(t - 1, 0), fade = 1 - smooth((t - CURTAIN) / 0.7)
+  const y = 112 - 16 * (1 - (1 - clamp(w / 0.95)) ** 3)
+  word.style.opacity = smooth(w / 0.85) * 0.85 * fade
+  // The wordmark's file is in the film's px, 12 of them clear each side.
+  const s = 100 / 1920
+  Object.assign(word.style, { width: `${WORD_W * s}%`, left: '50%', top: '50%', height: 'auto',
+    transform: `translate(-50%, calc(-50% + ${(y / 1920) * film.box.clientWidth}px))` })
+  pull(film.desk, t - CURTAIN)
+}
+const WORD_W = 155.65
+function drawWater(t) {
+  const start = phaseAt(Math.min(t, 0) + 0.8)
+  const pieces = [0, 1, 2].map((s) => pose(s, start))
+  if (t < 0) return void (water.draw(told(pieces, NAVY)), pull(water.desk, 0))
+  const g = clamp(t / 0.58), whole = smooth(t / 0.16), near = 1 - g ** 2.4
+  pieces.forEach((p, slot) => {
+    p.alpha += (1 - p.alpha) * whole; p.scale += (1 - p.scale) * whole; p.turn *= 1 - whole; p.x *= near
+    const kick = CLICKS.reduce((sum, c, i) => (i % 3 === slot && t >= c ? sum + Math.exp(-(t - c) / 0.07) : sum), 0)
+    p.scale += 0.12 * Math.min(kick, 1) * whole
+  })
+  const o = clamp((t - 0.58) / 0.9)
+  water.draw(o >= 1 ? null : told(pieces, NAVY, { merge: [smooth((g - 0.62) / 0.24)], drop_: [smooth((g - 0.78) / 0.22)], open: [openCurve(o)], fill: [1 - smooth(o / 0.4)] }))
+  pull(water.desk, t - 0.58)
+}
+
+const END = 3.4, START = -0.8
+let run = null, audio = null, sound = null, source = null
+const show = (t, which = 'ab') => {
+  if (which.includes('a')) drawFilm(t)
+  if (which.includes('b')) drawWater(t)
+  $('at').value = t; $('t').textContent = `${t.toFixed(2)} s`
+}
+function stop() { if (run) cancelAnimationFrame(run); run = null; try { source?.stop() } catch {} source = null }
+let turn = 0
+async function play(which) {
+  stop()
+  const mine = ++turn, speed = +$('speed').value
+  let clock
+  if (speed === 1) {
+    try {
+      audio ??= new AudioContext()
+      await audio.resume()
+      sound ??= await audio.decodeAudioData(await (await fetch('__FLOW__')).arrayBuffer())
+      if (mine !== turn) return
+      // The MP3 has silence in front that the recording has not: start at its
+      // first sound, which is the first click.
+      const x = sound.getChannelData(0); let i = 0
+      while (i < x.length && Math.abs(x[i]) < 0.004) i++
+      source = audio.createBufferSource(); source.buffer = sound; source.connect(audio.destination)
+      const zero = audio.currentTime + 0.1 - START
+      source.start(zero, i / sound.sampleRate)
+      const late = audio.outputLatency || 0
+      clock = () => audio.currentTime - late - zero
+    } catch (e) { $('err').textContent = `No sound: ${e.message}` }
+  }
+  if (!clock) { const from = performance.now(); clock = () => START + ((performance.now() - from) / 1000) * speed }
+  const tick = () => {
+    const t = Math.min(Math.max(clock(), START), END)
+    show(t, which)
+    run = t < END ? requestAnimationFrame(tick) : null
+  }
+  tick()
+}
+$('both').onclick = () => play('ab')
+$('onlya').onclick = () => play('a')
+$('onlyb').onclick = () => play('b')
+$('at').oninput = () => { turn++; stop(); show(+$('at').value) }
+const first = () => show(+(new URLSearchParams(location.hash.slice(1)).get('t') ?? START))
+word.decode().catch(() => {}).then(first)
+addEventListener('resize', () => run || show(+$('at').value))
+</script>
+</body>
+</html>

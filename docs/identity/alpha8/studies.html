@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyxis · First impressions · Interaction studies</title>
+<style>
+@font-face{font-family:Mochi;src:url(../../../promo/fonts/Lato-Regular.woff)}
+@font-face{font-family:Mochi;src:url(../../../promo/fonts/Lato-Light.woff);font-weight:300}
+@font-face{font-family:Mochi;src:url(../../../promo/fonts/Lato-BoldItalic.woff);font-weight:700;font-style:italic}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f3;color:#1c2634;font:16px/1.5 Mochi,sans-serif;--muted:#515e6d;--rule:#c8cdd2;--blue:#235e88;--sheet:#f5f5f5;--ink:#282d32;--hint:#4d5862;--edge:#cacfd3;--selected:#dcebf4;--sky:#69cdff;--foot:#28658c}
+body.night{background:#171b22;color:#f8f8fa;--muted:#c3cbd7;--rule:#47505e;--blue:#89d3ff;--sheet:#35393e;--ink:#f6f6f5;--hint:#c9d0d6;--edge:#596169;--selected:#264b61;--foot:#93d9ff}
+main{margin:auto;width:min(1180px,92%);padding-bottom:44px}
+header,nav,.tabs,.foot,.bar,.cluster,.label,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+header,.bar,.foot,.label{justify-content:space-between}
+header{padding:23px 0;border-bottom:1px solid var(--rule)}
+.mark{display:inline-flex;align-items:center;gap:6px}
+.mark i{display:block;width:12px;height:12px;border:1px solid #33647c;background:#69cdff}
+.mark i:first-child{border-radius:50%;background:#ff4a4a;border-color:#a12c2c}
+.mark i:last-child{clip-path:polygon(0 0,100% 0,50% 100%);background:#ffb80d}
+.label,.tag,.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:bold}
+a,button{color:inherit}
+a{text-underline-offset:4px}
+button{font:inherit;border:0;background:transparent;padding:7px 0;cursor:pointer}
+button:hover,a:hover{color:var(--blue)}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+h1,h2,p{margin:0}
+h1{font-weight:300;font-size:clamp(34px,4.1vw,58px);line-height:1.1;letter-spacing:-.025em}
+.intro{padding:26px 0 18px}
+.intro p{margin-top:12px;color:var(--muted);max-width:86ch}
+nav{border-bottom:1px solid var(--rule);gap:28px;margin-bottom:26px}
+nav button,.tabs button{min-height:44px;position:relative}
+button[aria-pressed=true]{font-style:italic;font-weight:700;color:var(--blue)}
+button[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--blue)}
+.composition{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:clamp(20px,3.2vw,52px)}
+aside{padding-top:55px}
+aside h2{font-size:27px;line-height:1.17;font-weight:300}
+aside p{margin-top:14px;color:var(--muted);font-size:15px}
+aside .tag{display:block;margin:24px 0 4px;color:var(--blue)}
+aside .tag+p{margin-top:5px}
+.bar{font-size:14px;margin-bottom:12px}
+.eyebrow{font-size:11px;color:var(--muted)}
+.stage{border-radius:16px 4px 16px 16px;overflow:hidden;box-shadow:0 14px 34px #00173713,0 0 0 1px #17253520;display:grid;min-height:462px;background:var(--sheet);color:var(--ink);container-type:inline-size}
+.stage img{width:100%;align-self:center;display:block}
+[hidden]{display:none!important}
+.sheet{display:grid;grid-template-columns:32% 1fr;min-height:465px}
+.pane{min-width:0;display:flex;flex-direction:column;padding:32px 32px 16px}
+.curve{border-top-left-radius:45px;border-left:1px solid var(--edge);background:var(--sheet)}
+.head{font:300 34px/1.14 Mochi,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}
+.sub{color:var(--hint);font-size:14px;margin:10px 0 22px}
+.row{margin:0 -32px;padding:10px 32px;display:flex;flex-direction:column;gap:3px}
+.row span,.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.row.current{box-shadow:inset 3px 0 var(--foot);background:var(--selected)}
+.row small,.foot small{font-size:14px;color:var(--hint)}
+.row small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.verb{color:var(--foot);font-size:17px}
+.caps{display:inline-flex;align-items:center;justify-content:center;gap:2px;font-family:Mochi,sans-serif;font-weight:700;font-style:italic;line-height:1.2;min-height:44px;max-width:100%;padding:0 4px;letter-spacing:.02em}
+.caps .ends{font:normal 700 1.7em/1 Mochi,sans-serif;letter-spacing:0}
+.caps .copy{position:relative;margin-top:.2em;min-width:0;overflow-wrap:anywhere}
+button.caps .copy::after{content:"";position:absolute;inset:auto 0 -4px;height:3px;background:var(--sky);border-radius:2px;transform:scaleX(0)}
+button.caps:active .copy::after{transform:scaleX(1)}
+@media(prefers-reduced-motion:no-preference){
+ button.caps,button.caps .ends,button.caps .copy::after{transition:transform 220ms ease}
+ button.caps:active{transform:scale(1.05)}
+ button.caps:active .ends:first-child{transform:translateX(-4px)}
+ button.caps:active .ends:last-child{transform:translateX(4px)}
+}
+.caps:focus-visible{outline-offset:4px}
+.actions{justify-content:flex-end;max-width:100%}
+.group{display:inline-flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.variants .caps{font-size:16px}
+.variants{gap:10px}
+
+.foot{margin-top:auto;padding-top:18px;min-height:54px}
+textarea{width:100%;flex:1;min-height:195px;resize:none;background:none;border:0;color:var(--ink);font:18px/1.6 Mochi,sans-serif;padding:0;outline-offset:5px}
+textarea::placeholder{color:var(--hint)}
+#noteTitle{min-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#save{font-size:14px;color:var(--hint)}
+#save.error{color:var(--ink);border-bottom:2px solid #e46860;padding:5px 0}
+#failure{font-size:14px;color:var(--blue);text-decoration:underline;text-underline-offset:4px}
+#failure:disabled{opacity:.6;cursor:default}
+.explain{margin:16px 0;color:var(--muted);font-size:14px}
+.warn{color:#9f3028}
+.night .warn{color:#ffaca5}
+.confirm{padding:36px clamp(20px,6cqw,58px) 24px;display:flex;flex-direction:column;min-height:470px}
+.confirm .label{letter-spacing:.06em;margin:30px 0 5px;color:var(--hint)}
+.confirm h3{font-size:24px;margin:0 0 4px;line-height:1.3;font-weight:400}
+.confirm .sub{margin:3px 0 10px}
+.field{border:2px solid var(--foot);border-radius:24px;max-width:420px;margin:8px 0 18px;padding:9px 18px}
+.confirm .foot{border-top:1px solid var(--edge)}
+.duyo{background:#1d1e20;color:#fafafa;display:flex;flex-direction:column;min-height:480px;font-size:14px}
+.duyo .tools,.duyo .mode{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:13px 20px;border-bottom:1px solid #444548}
+.tools span,.mode span{color:#d0d2d6}
+.duyo .tools b{font:300 21px Mochi;letter-spacing:.07em}
+.tools b+span{margin-left:auto}
+.mode .sel{box-shadow:0 2px var(--sky);font-weight:700;font-style:italic}
+.mode .zoom{margin-left:auto}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 212px;flex:1}
+.inspector{background:#2c2e31;padding:20px}
+.inspector small{display:block;margin:20px 0 4px;color:#d3d5da}
+.inspector div{padding:5px 0;border-bottom:1px solid #676a6e}
+.canvas{background:#111315;padding:30px;display:grid;place-items:center}
+.selectedBox{border:2px solid var(--sky);position:relative;background:#222326;padding:26px;width:100%}
+.selectedBox code{position:absolute;left:-2px;bottom:100%;background:#69cdff;color:#172535;padding:3px 7px;font-size:12px}
+.variants{display:flex;flex-wrap:wrap;font:bold italic 16px Mochi;margin:13px 0 32px}
+.variants:last-child{margin-bottom:0}
+.variants em{color:#96dfad}.variants strong{color:#ff9b95}.variants b{color:#77ceff}
+@container(max-width:670px){
+ .sheet{grid-template-columns:1fr}
+ .pane{padding:24px 20px 14px}
+ .sheet .pane:first-child{padding-bottom:16px}
+ .sheet .pane:first-child .head,.sheet .pane:first-child .sub,.sheet .pane:first-child .row:not(.current),.sheet .pane:first-child .foot{display:none}
+ .row{margin:0 -20px;padding:10px 20px}
+ .curve{border-top:1px solid var(--edge)}
+ .work{grid-template-columns:1fr}.inspector{display:none}
+ .mode .zoom{margin-left:0}.canvas{padding:38px 16px 18px}
+ .head{font-size:28px}
+}
+@media(max-width:920px){.composition{grid-template-columns:1fr}aside{padding-top:0;max-width:65ch}.stage{min-height:0}.intro{padding-top:24px}}
+@media(max-width:540px){header,nav,.bar{gap:10px}nav button{font-size:14px}.intro p{font-size:15px}.bar{margin-bottom:16px}header .cluster{gap:9px;font-size:13px}header{padding:12px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="cluster"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="tag">Pyxis &nbsp; / &nbsp; Alpha 8</span></div>
+<div class="cluster"><a href="README.md">Design audit</a><a href="evidence.md">Evidence</a><button id="theme">Dark study</button></div>
+</header>
+<div class="intro">
+<h1>First impressions</h1>
+<p>Three moments where a small detail changes the experience. Compare the captured interface with the proposed study. Only the Notes draft is editable. Changes stay in this preview.</p>
+</div>
+<nav aria-label="Design study">
+<button data-study="notes">Notes</button>
+<button data-study="setup">Install Pyxis</button>
+<button data-study="duyo">Duyo Designer</button>
+</nav>
+<div class="composition">
+<div>
+<div class="bar"><div class="tabs"><button id="before">Current capture</button><button id="after">Proposed</button></div><span class="eyebrow" id="context"></span></div>
+<div class="stage">
+<img id="capture" hidden alt="">
+<section id="notes" class="sheet" hidden>
+<div class="pane">
+<div class="head">All notes</div><div class="sub">3 notes</div>
+<div class="row current"><span id="rowTitle">A day by the water</span><small id="snippet">Meet Ada by the ferry at nine.</small></div>
+<div class="row"><span>Garden plans</span><small>Move the rosemary outside.</small></div>
+<div class="row"><span>Things to read</span><small>The Summer Book</small></div>
+<div class="foot"><span class="verb caps">New note</span></div>
+</div>
+<div class="pane curve">
+<div class="head" id="noteTitle">December 14</div>
+<div class="sub">Personal &nbsp; · &nbsp; Just now</div>
+<textarea id="draft" aria-label="Example note, stored only in this preview" placeholder="Start writing…" spellcheck="false">A day by the water
+Meet Ada by the ferry at nine.
+
+Bring the blue sketchbook and two pencils.</textarea>
+<div class="foot"><span class="verb caps">Note ⌄</span><span id="save" role="status">Saved</span><button id="retry" class="verb caps" hidden>Retry</button></div>
+</div>
+</section>
+<section id="setup" class="confirm" hidden>
+<div class="head">Review</div><div class="sub">Install Pyxis &nbsp; · &nbsp; Step 7 of 7</div>
+<div class="label">Destination</div>
+<h3>Unnamed disk</h3><div class="sub">26 GB &nbsp; · &nbsp; VIRTIO &nbsp; · &nbsp; /dev/vda</div>
+<p class="warn">Installing Pyxis will erase everything on this disk.</p>
+<div class="label">Type “Unnamed disk” to confirm</div>
+<div class="field">Unnamed disk</div>
+<p class="sub">Encryption on &nbsp; · &nbsp; Ada &nbsp; · &nbsp; English &nbsp; · &nbsp; US keyboard &nbsp; · &nbsp; New York</p>
+<div class="foot"><span class="caps">Cancel</span><div class="actions"><span class="caps">Back</span><span class="verb warn caps">Erase disk and install</span></div></div>
+</section>
+<section class="duyo" id="duyo" hidden>
+<div class="tools"><b>DESIGNER</b><span class="caps">duyo-sampler ⌄</span><span>Saved</span></div>
+<div class="mode"><span class="caps">Files</span><b>Buttons.view.json</b><span class="zoom caps">Inspector</span></div>
+<div class="mode"><span class="caps"><span class="group"><i class="sel">Design</i><span>Code</span><span>JSON</span><span>Run</span></span></span><span class="zoom">Remochi dark ⌄</span><span>Fit ⌄</span></div>
+<div class="work">
+<div class="canvas"><div class="selectedBox"><code>Sampler.Buttons</code>
+Button variants<div class="variants"><span class="caps">Normal</span><em class="caps">Affirmative</em><strong class="caps">Warning</strong><b class="caps">Blue</b></div>
+View selector<div class="variants"><span class="caps"><span class="group"><span class="sel">Grid</span><span>List</span><span>Cards</span></span></span></div>
+</div></div>
+<div class="inspector"><b>Properties</b><small>View name</small><div>Sampler.Buttons</div><small>Based on</small><div>Sampler.Section</div><small>Content</small><div>Buttons</div></div>
+</div>
+</section>
+</div>
+<div class="bar" style="margin-top:12px"><span class="explain" id="caption"></span><button id="failure">Simulate a failed save</button></div>
+</div>
+<aside aria-live="polite"><h2 id="title"></h2><p id="reason"></p><span class="tag">The detail</span><p id="detail"></p><span class="tag">Check it</span><p id="check"></p></aside>
+</div>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+// The caps belong to the control. Keep the label independent of punctuation.
+for(const control of document.querySelectorAll('.caps')){
+ const end=mark=>{
+  const cap=document.createElement('span');
+  cap.className='ends';
+  cap.setAttribute('aria-hidden','true');
+  cap.textContent=mark;
+  return cap;
+ };
+ const label=document.createElement('span');
+ label.className='copy';
+ label.append(...control.childNodes);
+ control.replaceChildren(end('('),label,end(')'));
+}
+const studies={
+ notes:['noteedit','A new note in the development build','Write on the first keystroke.','The editor currently opens beside a selected empty note. Focus stays on the creation button. The proposed state shows the same task after a few lines of writing.','One 32 px inset joins the heading, text and foot. The first line names the note until the writer chooses a title. A save failure occupies the same place as a successful save.','Edit the first line. Simulate a failed save, keep typing and retry. Hold Retry to see the caps spread. The text stays in place.','Edit the example. Save feedback is simulated in memory.'],
+ setup:['setup','Live installation review in the VM','Name the irreversible action.','The current wizard says Finish. The same button also completes first boot, a different and much less consequential operation.','Keep a single disk name, capacity and identifier together. The capped button names the consequence. The confirmation and all existing validation stay in place.','Read just the warning and the final verb. Can you say which drive will be erased? On first boot the verb becomes Create account.','Static review study with illustrative device and account details.'],
+ duyo:['main-designersm','Duyo Designer with a short canvas','Give the preview room.','At 1024 × 480 two sidebars and several lines of controls leave a narrow strip for the work itself.','Fold Files away before reducing the preview. Separate the document from the editing mode. Use dark ink on the cyan tag so the selected kind remains readable.','Look for Sampler.Buttons on the canvas and in Properties. At narrow widths Inspector becomes a disclosure. Keep the same selection on return.','Static layout study · Duyo follows its own release cadence.']
+};
+let key='notes',prior=false,dark=false,failed=false,timer;
+function show(){
+ const [file,alt,title,reason,detail,check,caption]=studies[key];
+ document.querySelectorAll('[data-study]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.study===key));
+ for(const k of Object.keys(studies))el(k).hidden=prior||k!==key;
+ el('capture').hidden=!prior;
+ el('capture').src='evidence/'+file+'.png';el('capture').alt=alt;
+ el('before').setAttribute('aria-pressed',prior);el('after').setAttribute('aria-pressed',!prior);
+ el('theme').hidden=prior||key==='duyo';el('theme').textContent=dark?'Light study':'Dark study';
+ el('context').textContent=prior?'Original image':key==='duyo'?'Independent study':'Alpha 8 study';
+ el('caption').textContent=prior?alt:caption;
+ el('failure').hidden=prior||key!=='notes';
+ Object.entries({title,reason,detail,check}).forEach(([k,v])=>el(k).textContent=v);
+}
+function route(){const h=location.hash.slice(1);key=Object.hasOwn(studies,h)?h:'notes';prior=false;show()}
+document.querySelectorAll('[data-study]').forEach(b=>b.onclick=()=>{history.replaceState(null,'','#'+b.dataset.study);route()});
+el('theme').onclick=()=>{dark=!dark;document.body.classList.toggle('night',dark);show()};
+el('before').onclick=()=>{prior=true;show()};el('after').onclick=()=>{prior=false;show()};
+function feedback(){
+ clearTimeout(timer);el('retry').hidden=!failed;el('failure').disabled=failed;
+ el('save').classList.toggle('error',failed);
+ el('save').textContent=failed?'Not saved. Try again.':'Saving…';
+ if(!failed)timer=setTimeout(()=>el('save').textContent='Saved',650);
+}
+el('draft').oninput=()=>{
+ const lines=el('draft').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+ el('rowTitle').textContent=lines[0]||'New note';
+ el('snippet').textContent=lines[1]||'Just now';
+ feedback();
+};
+el('failure').onclick=()=>{failed=true;feedback();el('retry').focus()};
+el('retry').onclick=()=>{failed=false;feedback();el('draft').focus()};
+window.addEventListener('hashchange',route);route();
+</script>
+</body></html>

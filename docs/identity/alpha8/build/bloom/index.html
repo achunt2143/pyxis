@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloom · Pyxis Alpha 8</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--quiet:#bdc6d7;--blue:#8ad5ff;--line:#344056}
+body{margin:0 auto;max-width:1080px;padding:28px clamp(16px,4vw,44px) 64px;background:#0e1321;color:#eff4fa;font:16px/1.55 Prelude,Lato,system-ui,sans-serif}
+a{color:var(--blue);text-underline-offset:4px}
+header,nav{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+header{justify-content:space-between}
+figcaption{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:12px;color:var(--quiet);margin-bottom:12px}
+h1,h2{font-weight:300;line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(40px,6vw,68px);margin:40px 0 0}
+h2{font-size:clamp(28px,4vw,38px);margin:0}
+p{max-width:69ch;color:var(--quiet);margin:12px 0 24px}
+nav a{color:inherit;text-decoration:none}
+nav a:hover{text-decoration:underline}
+section,footer{margin-top:38px;border-top:1px solid var(--line);padding-top:28px}
+.pair{display:grid;gap:28px;grid-template-columns:1fr 1fr}
+figure{margin:0;text-align:center;min-width:0}
+img{display:block;max-width:100%;height:auto;margin:auto}
+.wide{border-radius:22px 5px 22px 22px}
+figure+figure figcaption{color:var(--blue)}
+details{margin-top:20px}summary{cursor:pointer;color:var(--blue);margin-bottom:16px}
+@media(max-width:690px){.pair{grid-template-columns:1fr}}
+</style>
+<header><a href="../index.html">← Alpha 8 gallery</a><a href="http://localhost:5173/">Open local Bloom ↗</a></header>
+<main>
+<h1>Bloom</h1>
+<p>Pyxis Alpha 8 · 18 December 2026</p>
+<nav aria-label="Shell surfaces"><a href="#quick">Quick settings</a><a href="#apps">Apps</a><a href="#type">Just Type</a><a href="#dock">Dock</a><a href="#alerts">Alerts</a><a href="#cards">Cards</a><a href="#compact">Narrow screens</a></nav>
+<section id="quick"><h2>Quick settings</h2>
+<p>Volume and brightness each get a full track. Lock stays one press away. Power opens the four session actions. The battery percentage preference lives in Settings under System.</p>
+<div class="pair">
+<figure><figcaption>Before</figcaption><img src="before-quick.png" alt="Four tiles above sliders and five session buttons"></figure>
+<figure><figcaption>Alpha 8</figcaption><img src="now-light.png" alt="Wi-Fi, volume, brightness, two switches and a Lock and Power row"></figure>
+</div>
+<details><summary>See the full desktop</summary><img class="wide" src="now-quick.jpg" alt="Desktop with Quick settings"></details>
+</section>
+<section id="apps"><h2>Apps</h2>
+<p>Apps sort by name. When a package shares a name with a built-in app, a small caption identifies the source. Try the arrow keys while resizing the drawer.</p>
+<div class="pair">
+<figure><figcaption>Before</figcaption><img src="before-matte.png" alt="Launcher with gradient fills and bright rims"></figure>
+<figure><figcaption>Matte finish</figcaption><img src="now-drawer.png" alt="Alphabetical grid, underlined category and two labelled Notes apps"></figure>
+</div>
+</section>
+<details><summary>See earlier launchers</summary><img src="before-apps.png" alt="Two Notes icons and a row of category pills"><img src="old-apps.png" alt="Previous launcher glyphs"></details>
+<details><summary>Window title icons</summary>
+<p>Bloom sends these 40 px PNGs to Evo. The first nine are built in. The last is a sample app with its own accent and no artwork.</p>
+<img src="title-icons.png" alt="Nine built-in icons and one package symbol"></details>
+<section id="type"><h2>Just Type</h2>
+<p>Type “note” on the desktop. The highlighted row tells you what Enter does. Search keeps the typed text available if a save fails. The Terminal shortcut opens a window without running a command.</p>
+<div class="pair">
+<figure><figcaption>Before</figcaption><img src="before-search.png" alt="Results with repeating query text and type badges"></figure>
+<figure><figcaption>Alpha 8</figcaption><img src="now-results.png" alt="The selected Notes app says Open. Creation and search actions follow."></figure>
+</div>
+</section>
+<section id="dock"><h2>Dock</h2>
+<p>The four pinned apps keep their order and sit directly on the wallpaper’s edge. Apps is a grid of four drops. Cards is a pair of overlapping windows. A matte finish softens the color of each tile. The line under a running app keeps its full accent.</p>
+<div id="dock-compare">
+<figure><figcaption>Before</figcaption><img src="dock-before-matte.png" alt="Saturated app tiles with colored rims"></figure>
+<br>
+<figure><figcaption>Matte finish</figcaption><img src="dock-matte.png" alt="The same four apps with quieter colors and soft edges"></figure>
+<br>
+<figure><figcaption>At night</figcaption><img src="dock-matte-night.png" alt="Matte tiles on the dark Daylight wallpaper"></figure>
+</div>
+<details><summary>Earlier Alpha 8 passes</summary>
+<figure><figcaption>First Alpha 8 pass</figcaption><img src="old-dock.png" alt="Glossy frame around the pinned apps"></figure>
+<br>
+<figure><figcaption>Revised</figcaption><img src="refreshed-dock.png" alt="Four centered app drops with larger glyphs, Apps and Cards at left"></figure>
+</details>
+<details><summary>Compare with the original desktop</summary>
+<figure><figcaption>Before</figcaption><img src="before-desktop-bar.png" alt="Dock with a second Notes pin"></figure><br>
+<figure><figcaption>Alpha 8</figcaption><img src="now-desktop-bar.png" alt="Centered pinned apps on the edge"></figure>
+</details>
+<details><summary>See the full desktop</summary><img class="wide" src="now-desktop.jpg" alt="Desktop with Dock"></details>
+</section>
+<section id="alerts"><h2>One notification, two moments</h2>
+<p>The count updates on arrival. The chip waits until the toast finishes leaving. Open the count to see the full history.</p>
+<div class="pair">
+<figure><figcaption>On arrival</figcaption><img src="toast.png" alt="Contact notification above a count of one"></figure>
+<figure><figcaption>After the toast closes</figcaption><img src="chip.png" alt="A compact notification chip beside the same count"></figure>
+</div>
+</section>
+<section id="cards"><h2>Cards</h2>
+<p>Point at the lower edge of a preview. The highlight stays inside the card, leaving the click target in place. Close buttons have 32 px targets. Close All and the empty overview’s Apps action use the Remochi button caps.</p>
+<img class="wide" src="matte-cards.png" alt="Files selected beside Notes in the card switcher">
+<p>When windows overflow, roll the wheel, drag horizontally or use the arrows. Home and End jump to the first and last cards. The selected card stays visible when the desktop shrinks.</p>
+<img class="wide" src="checkdeck-crowd.png" alt="Vela fully visible at the end of four windows, with the previous page button available">
+<details><summary>See the row after resizing to 390 px</summary><img class="wide" src="checkdeck-slim.png" alt="Files selected after a resize"></details>
+</section>
+<section id="compact"><h2>At 390 pixels</h2>
+<p>The drawer fits three columns. The dock keeps the count and gives the remaining space to the pinned apps. In Power, Escape closes the options and returns focus to Power.</p>
+<div class="pair">
+<figure><figcaption>Applications</figcaption><img src="now-narrow.png" alt="Three columns and four visible pinned apps"></figure>
+<figure><figcaption>Power expanded</figcaption><img src="now-power.png" alt="Dark quick settings showing Sleep, Log Out, Restart and Shut Down"></figure>
+</div>
+</section>
+</main>
+<footer>Captured in Chromium and Firefox with development data. Headless Vela also exercised wheel scrolling, focus and closing a card. The preview uses simulated windows and services. The local link requires the Bloom development server.</footer>
+</html>

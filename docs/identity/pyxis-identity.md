@@ -1,16 +1,13 @@
 # Pyxis identity
 
-What Pyxis looks, moves and sounds like. This is the one place a designer
-should start. It states the decisions and gives the real values, each with the
-file it comes from, so the document can be kept in sync with the code.
+Pyxis should feel calm when you are reading and alive when you touch it.
+You should recognise an app across the room, find your place in a list at
+a glance and know what will happen before you press a word.
 
-Written 2026-11-16 from the code as built. Where this document and the code
-disagree, the code is right and this file is stale; fix the file. Where a
-plan document disagrees with the code (the visual identity plan quotes an
-80% / 75% material mix, the code mixes 91% / 88%), this file follows the code.
-
-Companion: `/home/andrew/Development/remochi/IDENTITY.md` (the UI library the
-apps are built from, and how it sits inside this identity).
+Start with [the feel of a screen](#the-feel-of-a-screen) and [compare light and dark examples](alpha8/build/feel/index.html). The sections below
+give the proportions, colours and behaviour that support it. The
+[design studies](alpha8/studies.html) and [shell gallery](alpha8/build/bloom/index.html)
+show how the same ideas read at different sizes.
 
 Source key used in the tables:
 
@@ -44,19 +41,59 @@ the windows were seen through a lens. The three coloured window controls are
 the shapes of the old remochi spinner, and they become that spinner when an
 app stops responding.
 
-Pyxis comes from webOS and Firefox OS, not from macOS or Windows. From webOS
-it keeps cards for multitasking, "Just type", and notifications that gather at
-the bottom edge instead of a bell in the corner. From Firefox OS it keeps the
-idea that the whole shell is web technology. It is not a copy of any current
-desktop, and early versions that looked like macOS (a floating white dock,
-frosted white glass, a uniform 16 px corner, traffic lights) were deliberately
-taken apart. See "Why" in `docs/internal/pyxis-visual-identity-plan.md`.
+The influence of webOS is clearest when you move between tasks. The card
+you put down is easy to recognise when you come back. You can start typing
+from the desktop. A notification settles at the edge while you carry on.
+The shell and apps share the web technology heritage of Firefox OS.
+
+### The feel of a screen
+
+**Let the wallpaper carry the atmosphere.** The edges of the desktop can
+pick up the colour of the sky. As you move into an app, that colour gives
+way to a steady matte surface. A page of notes should be as easy to read at
+sunset as at noon. In a dark room the small type should stay clear without
+the whole panel shining.
+
+**Give the eye a path.** Start with a light title and a generous margin.
+Line up the title, the first useful piece of content and the action that
+belongs to it. A name is stronger than its description. A count sits on a
+common right edge. When several rows belong together, let them share one
+surface. A change of spacing is often enough to mark a new group.
+
+**Keep colour recognisable.** A solid waterdrop and a carefully drawn mark
+should identify an app even at title-bar size. Give the mark room to breathe.
+A faint edge can separate it from its background. Save the brightest version
+of the colour for a small, meaningful signal such as a running line or a
+landing ripple. A wallpaper, a photograph and a colour swatch can show their
+full range.
+
+**Make actions sound human.** Put a short, specific verb between the
+upright caps. In a row of commands, let the words share a baseline and
+leave room for the caps to move. A symbol helps someone find a place or
+recognise an object. The label tells them what they can do with it.
+
+**Keep the place you came from in view.** A selected row stays legible
+while its detail opens alongside it. The pointer can stay still. A gentle
+change of surface acknowledges hover, a clear ring shows keyboard focus
+and a stronger label marks the current place. All three can be visible at
+once. When space runs short, wrap related controls together and keep a
+clear way back.
+
+**Let the response finish.** Give the first sign of a press immediately.
+Let the larger movement settle gently into the next reading position.
+When motion is off, the selected row, title and focus should still explain
+where you landed.
+
+A useful review is to open a long list, pick a row and read the detail.
+Move the pointer away. Can you still find the row? Tab to the next action.
+Can you tell focus from selection? Try again at a narrow width, with a long
+name, and in the opposite theme. The same things should catch your eye in
+the same order.
 
 ## 2. Principles
 
-1. **Light, not chrome.** Surfaces are tinted by what is behind them and
-   by the app's accent. We add light (glow, a seam, a glint) before we add
-   borders, outlines or shadows.
+1. **Quiet surfaces, precise feedback.** Use light to locate a change.
+   Keep resting surfaces matte and use depth when one surface overlaps another.
 2. **One shape.** The waterdrop is the only corner. Anything that floats and
    has a corner uses it. A sharp top-right corner is Pyxis's signature;
    nothing else on a desktop has one.
@@ -106,7 +143,7 @@ Where it is used:
 |---|---|
 | App window frame, title bar, border, drop shadow, open clip | Evo (`identity.rs` `Radii`, `ssd.rs`, `depth.rs`) |
 | Client content, bottom corners clipped to 16 | Evo (`depth.rs` `CONTENT_RADIUS`) |
-| App icons on the launch bar and in the drawer (40 px) | Bloom, `waterdrop(40)` |
+| App icons on the launch bar (40 px) and in the drawer (56 px) | Bloom, `waterdrop(size)` |
 | Panels: quick settings, notification centre, cards, drawer | Bloom |
 | Toasts and dashboard chips | Bloom |
 | Dialogs | Bloom's `ShellDialog` around remochi's dialog card, which uses the same `16 4 16 16` |
@@ -183,28 +220,35 @@ both projects.
 
 ### 4.3 App accents
 
-Each built-in app has one accent. It colours the app's waterdrop icon, the
-1 px seam at the bottom of its title bar, the running line on the launch bar,
-the Evaporate glow, the Droplet orb, the Bloom glow and the dock ripple.
-Source: `identity.ts` `BUILTIN_APP_ACCENTS` (mirrors each `manifest.webapp`
-and Bloom's `APP_ACCENTS`).
+Bloom uses the same matte waterdrop in the launcher, dock, search, Cards,
+notifications and permission prompts. Each tile has a solid fill, a faint
+inner edge and a soft contact shadow. The PNG sent to Evo for the title bar
+uses the same fill and glyph colours. For installed apps with a custom accent,
+Bloom mixes equal parts of the accent and `#202a36` in sRGB. The app’s own
+artwork keeps its original colours.
 
-| App | Accent |
-|---|---|
-| Terminal | `#34d399` |
-| Browser | `#0284c7` |
-| Files | `#d97706` |
-| Notes | `#eab308` |
-| Contacts | `#0d9488` |
-| Tasks | `#7c3aed` |
-| Settings | `#64748b` |
-| Installer | `#ea580c` |
+The full accent lights the title bar seam, the running line, the Evaporate
+glow, the Droplet orb, the Bloom glow and the dock ripple. Bloom’s
+`APP_ACCENTS` pairs the fill with the accent from `BUILTIN_APP_ACCENTS`
+and the manifest. [Compare the shell surfaces](alpha8/build/bloom/index.html#apps).
+
+| App | Accent | Matte fill |
+|---|---|---|
+| Terminal | `#34d399` | `#202c39` |
+| Browser | `#0284c7` | `#336f9b` |
+| Files | `#d97706` | `#b46b32` |
+| Notes | `#eab308` | `#aa811f` |
+| Contacts | `#0d9488` | `#327e79` |
+| Tasks | `#7c3aed` | `#6459af` |
+| Settings | `#64748b` | `#536476` |
+| Installer | `#ea580c` | `#b55933` |
+| Setup | `#4f46e5` | `#5b56b1` |
 
 An app with no accent gets a neutral cool white for the open glow
 (`bloom::NEUTRAL_ACCENT`) or an accent averaged from its picture and pushed
 to saturation 0.55 or more (`lumen::accent_from_average`). Never a grey orb.
 
-An accent is for light, not for text. Notes' `#eab308` on white fails text
+Keep accent light separate from text ink. Notes' `#eab308` on white fails text
 contrast, so `appAccentTokens` deliberately does not map the accent onto
 `--mochi-primary`.
 
@@ -309,8 +353,8 @@ How it reads:
   `APPLICATIONS`, `QUICK SETTINGS`. They are labels, not headlines. Keep them
   to one or two words.
 - **The clock is Mochi Light**, centred in the status strip.
-- **Use bold oblique once per view**, on the single word that matters. Not on
-  every label; if everything leans, nothing does.
+- **Use bold oblique sparingly in prose.** Reserve it for one emphasis per
+  view. Remochi button labels always keep their own bold oblique style.
 - **Window titles** in Evo's bar are the app's name in bold, then the
   client's own title in quiet ink, only when it adds anything.
 
@@ -345,9 +389,37 @@ Source: `identity.rs` `SPINNER_*`, plan "The window controls".
   - Reduced: each slot blinks its colour in place.
   - Off: each shape shows its own dark outline.
 
-Everything else interactive in the shell uses remochi's controls (see the
-remochi identity). Pyxis does not restyle them, except that Bloom's dialogs
-use remochi's caps buttons inside the shell's own scrim.
+**Use the Remochi component itself.** A choice should feel familiar whether
+it sits beside a word, a colour sample or a wallpaper. Use one Radio group
+for mutually exclusive choices, a Checkbox for independent selections and a
+Toggle for an immediate on/off setting. Make the entire label a target.
+Let the app arrange the labels and previews. Remochi draws the mark, moves
+it, shows focus and handles input. Keep those details in the shared component
+and expose it through Duyo so they stay consistent across apps.
+
+**Let the action set the shape.** Give a written command a capped Button.
+Use a ToolButton for a small action on the object beside it, like clearing a
+field. Give the symbol an accessible name. For a destination, let the picture
+and caption share one TileButton. A FilterButton changes the view while the
+content stays in place. Keep the label and count still as the underline moves.
+
+**Give each action its own target.** A single Item can open a whole row.
+When the row explains a switch, put the switch in the trailing slot and let
+the text stay quiet. When a value already sits beside a slider, use the
+compact slider so the number appears once. These decisions belong in
+Remochi and its Duyo bindings. Bloom and the apps supply content and layout.
+
+**Remochi’s bracketed button caps stay.** The upright pair around a bold
+oblique label, as in ( *Retry* ), identifies an action at a glance. Keep
+both ends visible at rest, even in compact layouts. Inside the caps use
+words alone. Use symbols to identify apps, places, content and state. In full
+motion the caps spread on press and settle on release while the accent line
+grows beneath the label. Preserve the silhouette in Reduced and Off.
+
+Remochi owns the caps. Translate the label alone and keep the decorative
+ends out of the accessible name. Leave room for the full press movement
+without shifting adjacent actions. When space is tight, wrap the action row
+between buttons. Bloom keeps these same buttons inside its own dialog scrim.
 
 ---
 
@@ -367,17 +439,23 @@ focus or `ListWindows`; those use the final geometry from the first frame.
 | Effect | When | Duration | What you see |
 |---|---|---|---|
 | **Bloom** | A window opens | **420 ms** | Scale 0.90 to 1 on a damped spring (zeta 0.86), a 16 px rise, alpha done by 35%. Blur 10 px resolves to 0 as `(1-p)^3`. Corner radius 42 settles to the frame's own. Accent tint 0.45 gone by half way. A radial glow of the accent beneath, peaking at 0.33, reaching 0.75 of the window's long side. |
-| **Droplet** | A window minimizes | spring envelope **720 ms**, reads about **480 ms** | The window shrinks to its dock icon's short side while its corners round to a circle, blurs to 6 px, tints and glows to its accent, travels a curved arc (control point 70 px above the higher end), squashes and stretches along its velocity (up to 1.3 : 1/1.3), then shrinks 55% and fades in the last 14%. It lands on the dock icon, which ripples. |
+| **Droplet** | A window minimizes | spring envelope **720 ms**, reads about **480 ms** | The window shrinks to its dock icon's short side while its corners round to a circle, blurs to 6 px, tints and glows to its accent, travels a curved arc (control point 70 px above the higher end), squashes and stretches along its velocity (up to 1.3 : 1/1.3), then shrinks 55% and fades in the last 14%. The soft highlight peaks at 0.12 so the droplet keeps the matte character of the dock. It lands on the dock icon, which ripples. |
 | **Rise** | A window restores | spring envelope **680 ms** | Droplet run backwards, on the same spring, so an interrupted minimize turns round with no jump. |
-| **Evaporate** | A window closes | about **380 ms** | The picture burns away from its close button: a threshold dissolve over noise plus distance from the button. Pixels near the edge glow toward `accent*0.45 + white*0.55`. Swells 1 to 1.04, blurs to 2.5 px, loses its shadow by 30%, fades over the last 20%. |
+| **Evaporate** | A window closes | **340 ms** | A single front moves away from the close button. Distance contributes 80% of its shape and noise 20%. The narrow rim (3.5% of the field) mixes in up to 40% of the accent and white glow. Swells 1 to 1.04, blurs to 2.5 px, loses its shadow by 30%, fades over the last 20%. |
 | **Recede** | Show desktop (Super+D) | **460 ms** each, **45 ms** apart | Every window steps back: scale 1 to 0.88, 14 px down, blur to 10 px, fading. Front-most first. No icon is landed on. |
 | **Emerge** | Show desktop again | **440 ms** each, **45 ms** apart | The same set returns, back-most first, the stack restored. |
 | **Settle glint** | Maximize, unmaximize, fullscreen, work-area fit | from 42% to the end of the **280 ms** geometry spring | A soft diagonal band of white light crosses from top-left to bottom-right, peak alpha `0.32 * sin(pi g)`, clipped to the frame's corners. Shows best on dark windows. |
-| **Geometry** | Maximize, unmaximize, fullscreen, refit | **280 ms** | The visible rect springs (zeta 1) from the old frame to the new, drawn from a snapshot so title text is never re-rasterised. |
+| **Geometry** | Maximize, unmaximize, fullscreen, refit | **280 ms** | The visible rect springs (zeta 1) from the old frame to the new, carrying a single snapshot through the large changes in size. Blend into the live surface between 55% and 73% of the journey (about 50 ms) to keep text legible. |
 | **Veil / Clear** | Lock / unlock | **600 ms** / **900 ms** | Windows blur to 14 px, desaturate and fade; unlocking brings live surfaces back through Bloom's shader from blur 14 and scale 1.04, around the lock screen's field. |
 | **Popup** | Menu or popup appears | in **120 ms**, out **80 ms** | Fade plus scale 0.97 from the anchor edge. |
 | **Focus** | Window gains/loses focus | **150 ms** | Title glass, text and controls crossfade; the shadow grows or shrinks. |
 | **Lift** | A move grab begins | **120 ms** | The shadow lifts further. |
+
+A window should reveal its content as it comes into focus. Bundled Duyo apps
+publish the document title after the first opportunity to paint. In Full
+mode, Evo can hold the start of Bloom for that title, up to 850 ms from the
+first eligible buffer. The app can still be fetching data. Native clients
+and the shell keep their existing launch behaviour.
 
 Bloom's side of the same language (`motion.ts` `LUMEN`):
 
@@ -387,6 +465,20 @@ Bloom's side of the same language (`motion.ts` `LUMEN`):
 | Dock icon dip | 0.55 s, a damped 5 px dip |
 | Wallpaper drift on show desktop | scales 1 to 1.035 over 0.7 s, ease in-out, and back |
 | Panel entrance | 8 px travel, scale 0.97 |
+
+Keep the reader's place during transitions. RePanel takes 360 ms to open and
+300 ms to return. Reserve the space a title needs in the narrower column so
+the next row holds still. When a form opens within a list, let Remochi's
+`Collapsable` make room over 220 ms and give it back over 180 ms. Preserve
+the scrollbar gutter and return focus to the control that opened the form.
+
+Between peer sections, start the incoming body at 46% opacity and 2 px from
+home, settling over 200 ms. A switch appears in its saved position. Only a
+change of value moves the knob. Wizard steps still convey direction.
+
+In Cards, ease discrete line and page wheel steps over 120 ms. Reversing
+direction discards the remaining distance. Pixel scrolling tracks the hand
+directly, and a press or keyboard action interrupts the glide.
 
 ### 7.2 Modes
 
@@ -437,31 +529,34 @@ Source: `depth.rs`.
 
 ## 9. Sound
 
-Pyxis has four system sounds, played through `org.pyxis.sound`, which finds
-files in `system-sounds/` at the repo root by name (`echo/src/services/sound.rs`).
+**Startup belongs to Flow.** Its accelerating drops and slow bloom set
+the pace of the Pyxis boot animation. Keep the opening intact and let
+the last chord fade at its own speed.
 
-| Event | File |
-|---|---|
-| Start up | `system-sounds/boot.mp3` |
-| Notification | `system-sounds/notification.wav` |
-| Error | `system-sounds/error.mp3` |
-| Shut down | `system-sounds/shutdown.mp3` |
+**Use Core Mnemonic as the musical reference.** Three hollow strikes,
+D–G–A, lead into a suspended D–A–E chord. A reminder can borrow just
+the strikes. Shutdown comes down to rest on D. Other cues can share
+the gentle attack and resonant tail without repeating the melody.
 
-Volume is set from Quick settings, and the output and its level in Settings,
-Sound (`org.pyxis.audio`, PipeWire through `wpctl`). Do Not Disturb silences
-toasts.
+**Give each event a recognizable gesture.** The small drop of an instant
+message takes less room than the rising pair of an email. The falling
+two syllables of Error sound like a sympathetic “uh-oh”. Keep that
+inflection. A problem can feel more urgent through rhythm and register
+without getting louder.
 
-Honest state: sound is the least designed part of the identity. The files are
-webOS sample sounds kept as placeholders (licensing unconfirmed, so they are
-untracked in git), and nothing is written about what Pyxis should sound like.
-What can be said now, as direction, not as built fact:
+**Make opposites easy to hear.** A device arrives on D–G and leaves on
+G–D. A lock settles with a tap. Unlock lifts away. Where two actions
+start alike, give them different endings. Charging answers quickly and
+safe removal gets a soft last note.
 
-- Sounds should be short, soft and tonal, like the motion: no clicks or
-  buzzes.
-- Notification and error are the two that fire often. They must be
-  distinguishable by shape (rising versus falling), not volume.
-- A designed sound set, in the spirit of Lumen, is a to-do. When it exists,
-  record its rules here.
+**Leave repeated work quiet.** One cue per event, timed to the change
+the person can see. Opening a list, dragging a window and ticking off
+each line need no accompaniment. Window gestures are optional. Pair
+important warnings with visible feedback so they also work in silence.
+
+Use the [Pyxis theme](../../sounds/README.md) through `org.pyxis.sound`.
+The system owns playback levels. Notification delivery owns interruption
+policy, including critical alerts.
 
 ---
 
@@ -474,7 +569,7 @@ area. Source: CLAUDE.md, "Visual identity (the shell)" and "Shell overlay".
 | Element | Size and place | Notes |
 |---|---|---|
 | **Status strip** | **36 px** high, full width, top. No background | Ink straight on the wallpaper with a legibility shadow. Search on the left as an underline ("Just type"), the clock centred in Mochi Light, Wi-Fi, volume and battery on the right, which open quick settings. Work-area top inset: 36 |
-| **Launch bar**, bottom (default) | **64 px** high, full width, flush to the bottom edge | Material fades up from the edge. Apps and Cards at the left end. App icons in the middle: 40 px accent waterdrops, **52 px** apart, centred on the screen. Notification dashboard at the right end. Work-area bottom inset: 64 |
+| **Launch bar**, bottom (default) | **64 px** high, full width, flush to the bottom edge | Material fades up from the edge. Apps and Cards at the left end. App icons in the middle: 40 px matte waterdrops, **52 px** apart, centred on the screen. Notification dashboard at the right end. Work-area bottom inset: 64 |
 | **Launch bar**, left rail | **64 px** wide, from y 36 to the bottom (`0,36 64x764` on an 800 px screen) | Apps and Cards at the top, icons 52 px apart, running lines on the left edge, dashboard count alone at the bottom. Work area `{top 36, bottom 0, left 64}`. Setting: `pyxis.launchBar.position` = `bottom` or `left` |
 | **Running indicator** | A 3 px line of the app's accent on the screen edge under its icon | Focused: longer and brighter. Starting: pulses (1.2 s). Minimized: faint. Crashed: red |
 | **Dashboard** | Right end of the bottom bar | Newest one or two unread notifications as chips, then a count in spinner red that opens the centre. Toasts rise from above it (stack right edge 1268, bottom 728 on 1280x800) and the centre opens upward from it |
@@ -485,6 +580,29 @@ area. Source: CLAUDE.md, "Visual identity (the shell)" and "Shell overlay".
 
 Panels take the whole screen as their input region and ask for the keyboard
 while open; a click outside closes them.
+
+### Reading across app panels
+
+Start with the thing someone came for. A person’s name, the first words of a thought or the next errand should be the strongest line on the page. Keep the section name back in the list. If someone can recognise the open item from across the room, the heading is doing its job.
+
+**Place, list, open item.** Most apps need two of these. Use three when people move between collections and compare items. Give each panel a steady left edge for names and another edge for times or counts. Make neighbouring surfaces just different enough to follow the overlap in either theme. The handle belongs to the surface it moves. The SDK classes `.px-rail`, `.px-stream` and `.px-sheet` set that surface and its gutter on the Remochi panel itself.
+
+**Set a reading rhythm.** Light display type names the thing. A short oblique line identifies the group or person. Use upright text for anything read at length. Repeat a mark at two sizes when it connects a row to its detail. Give colour a job, such as identifying a person or showing completion. Pair state with text or a shape.
+
+**Choose a seam by what it says.** Space usually suffices. A plain Divider separates regions. A NubbinDivider points to the subject of the following detail. A WordDivider names a change within one sequence. For “Earlier”, compute the boundary from the visible items in local time. Omit the line at the top, bottom or inside a single group. Keep the words readable and the whole separator outside the neighbouring row’s activation area.
+
+**Keep actions within reach.** Group capped verbs at the lower edge with `.px-ledge`. Keep the upright caps and the oblique label together. Allow space for the neighbouring panel’s grabber, including its invisible hit area. On compact screens keep a named route back and preserve the selection, draft and scroll position. Let full names and values wrap before shrinking the type.
+
+| Surface | What deserves space | What can stay quiet |
+| --- | --- | --- |
+| Contacts, Notes and Tasks | The person, page or next action | Search, dates, filing and saved state |
+| Files | Filename, preview and a selectable path | File type and aligned properties |
+| Settings | One readable column of related choices with a common control edge | Short group headings and free space between groups |
+| Setup and Installer | The decision, its consequences and the next capped action | Progress and explanatory copy |
+| Browser and Terminal | The site or session, with its own type and colour | Pyxis controls at the edge of the content |
+| Bloom | The running window, its matte app mark and the current selection | Scenery and repeated application names |
+
+[Compare light and dark app examples](alpha8/build/feel/index.html) or [see the original Mochi studies](alpha8/mochi/README.md).
 
 ---
 
@@ -523,7 +641,7 @@ Do:
 - Take shell colour from the tint variables; choose ink, material or edge
   material by what the thing sits on (wallpaper, panel, launch bar).
 - Use the app's accent as light: a seam, a line, a glow. One accent per app.
-- Use bold oblique once per view, on one word.
+- Reserve bold oblique for one emphasis in prose and for Remochi button labels.
 - Make every motion say where something came from or went to, and give it a
   Reduced (fade, 150 ms at most) and an Off (instant) form.
 - Check ink contrast: at least 4.5:1 on shell surfaces, at least 7:1 on title
@@ -555,6 +673,36 @@ Don't:
 - **Held by the user, 2026-11-12:** what the title bar says, and the apps' own
   big titles, wait for the Gecko port's branding (P6).
 - The frost of windows under another window's bar (F2) is not built.
-- A designed sound set (section 9).
 - The identity stops at Bloom's two documents and Evo's frame; reaching the
   apps is `docs/internal/pyxis-identity-upstream.md`.
+
+---
+
+## 14. The logo
+
+Approved 2026-12-22. It is the last picture of the boot animation, at rest:
+the title bar's three shapes in their row, over PYXIS in Lato Light. The files
+are in [`brand/`](../../brand/README.md); `brand/render.py` draws them all.
+
+| Use | File |
+|---|---|
+| Anywhere with room: setup, About, a site's header | the shapes with the name |
+| Beside text that already says Pyxis | the shapes alone |
+| Where the shapes can't be shown | the name alone |
+| Square places: a browser tab, a disc, an app list | the icon |
+| One ink: engraving, stamps, high contrast | the one-colour files |
+
+- **The order is triangle, square, circle**, the order the title bar has them.
+- **Clear space** is half a shape on every side. The files include it.
+- **Smallest sizes:** 120 px wide with the name, 48 px for the shapes alone,
+  16 px for the icon. Below 120 px the letters break up, so drop the name.
+- **The shapes keep their colours** on light and dark. The letters take the
+  text colour of the place they are in.
+- **Once to a screen.** Where the title bar's controls are the same three
+  shapes, the logo is content, so keep it away from the window's edge.
+- **It holds still.** It moves at power-on and shutdown, nowhere else.
+- Don't tilt, outline, shadow, recolour or respace it, or set the name in
+  another face. In running text the name is just "Pyxis".
+
+In an app, put `class="px-brand"` with `role="img"` and `aria-label="Pyxis"`
+on an empty element (`identity.css`).

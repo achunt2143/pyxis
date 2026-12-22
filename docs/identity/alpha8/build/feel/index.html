@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The feel of a screen · Pyxis</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eeefef;color:#222b31;font:16px/1.55 Lato,"Segoe UI",sans-serif;--line:#c7cccf;--blue:#275f85;--sub:#52626d}
+body.dark{background:#1c2125;color:#f3f5f6;--line:#47555d;--blue:#91d3ff;--sub:#bdcbd4;color-scheme:dark}
+main{width:min(1310px,92%);margin:auto;padding:30px 0}
+header,nav,.modes{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:15px}
+header span,small{font-size:.84rem;letter-spacing:.09em;color:var(--sub)}
+nav{margin:22px 0 27px}
+button{color:inherit;cursor:pointer;border:none;background:none;padding:7px 2px;font:bold italic 1rem Lato,"Segoe UI",sans-serif}
+button:is(:hover,[aria-pressed=true]){color:var(--blue)}
+button[aria-pressed=true]{box-shadow:inset 0 -2px var(--blue)}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.modes button:before,.modes button:after{font:600 1.3em/1 sans-serif;vertical-align:-.07em}
+.modes button:before{content:'( ';}.modes button:after{content:' )'}
+article{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,3fr);gap:clamp(28px,4vw,76px)}
+h1{font-size:clamp(2rem,3.1vw,3rem);font-weight:300;line-height:1.09;letter-spacing:-.03em;margin:12px 0 25px;text-wrap:balance}
+p{margin-top:0}aside{padding-top:18px}
+#check{color:var(--sub);border-top:1px solid var(--line);padding-top:18px}
+figure{margin:0;min-width:0}
+img{width:100%;display:block;height:auto;border-radius:26px 5px 26px 26px;outline:1px solid var(--line)}
+figcaption{font-size:.85rem;color:var(--sub);margin-top:14px}
+@media(max-width:840px){article{grid-template-columns:minmax(0,1fr);gap:12px}aside{padding:0}nav{gap:6px 16px}main{padding-top:16px}h1{margin:8px 0 12px}}
+</style>
+<main>
+<header><span>PYXIS &nbsp; / &nbsp; THE FEEL OF A SCREEN</span><button id="compare" aria-pressed="false">Show earlier layout</button><div class="modes" role="group" aria-label="Appearance"><button aria-pressed="true">Light</button><button aria-pressed="false">Dark</button></div></header>
+<nav aria-label="Examples"></nav>
+<article>
+<aside aria-live="polite"><small id="counter"></small><h1></h1><p id="description"></p><p id="check"></p></aside>
+<figure><a id="full" aria-label="Open full-size example"><img width="940" height="660" alt=""></a><figcaption>Open the image for a closer look. These examples use local sample data. <a id="history" hidden>See the History view</a></figcaption></figure>
+</article>
+</main>
+<script>
+const examples = [
+  ['Files',5182,'A steady place to start','Follow the names down the left edge. The blue mark holds your place. The same shapes carry across to the folder list, where a lighter tint leaves room for the names.','Switch themes. Can you still tell which folder is open before you read the heading?','Files with Home selected beside the folder list'],
+  ['Notes',5183,'Words carry the action','The date sets the scale. The commands read as a short line of verbs. Their upright caps frame the italic words and leave enough room for a press.','Notice how your eye returns to the writing area after you find a command.','A note with its editing actions and selected row'],
+  ['Contacts',5184,'One familiar detail','A small pair of initials makes a person easy to find. The same colour and letters appear in the detail pane. Field labels take a quieter tone.','Look from the list to the detail. What tells you they belong to the same person?','Matching initials in the directory and contact detail'],
+  ['Tasks',5185,'A place for each state','The list name holds your place, the row marks the open task and the focus ring shows where typing will go. The numbers share a right edge so you can compare them quickly.','Can you find the selected list, open task and focused field independently?','Three panes with a selected list, a focused input and an open task'],
+  ['Browser',5181,'Colour in small doses','A solid mark makes a familiar site easy to recognise. The name sits close to its address. The command for adding a site has its own line.','Read the names first, then the addresses. The two lines should feel like a pair.','A row of sites above the Add Shortcut command'],
+  ['Settings','settings-before','Room for colour','The controls are quiet enough for a wallpaper to show its own character. A name and a check mark identify the current choice even when two colours look alike.','Switch themes. The controls adapt while the wallpaper samples keep their colour.','Appearance preferences and the selected wallpaper']
+];
+const get=s=>document.querySelector(s);
+const initial=examples.findIndex(([name])=>name.toLowerCase()===location.hash.slice(1));
+let current=initial<0?1:initial,dark=false,earlier=false;
+get('#compare').onclick=()=>{earlier=!earlier;show()};
+const updated = {
+  Notes: ['A pause in the list', 'Times line up on the right. “Earlier” marks the first older note. The light title and upright body give the open page a slower rhythm.', 'Follow the selected note from the short preview into the page.', 'Notes with an Earlier divider between current and older notes'],
+  Contacts: ['One familiar detail', 'A small waterdrop grows into a portrait. The seam points back to it. The name and work details stay in place when you edit.', 'Follow the initials from the selected row to the person.', 'Contacts with Mira Chen open for reading'],
+  Tasks: ['Three steady edges', 'Lists, tasks and an open item share one baseline. Quick entry stays within reach while the inspector is open.', 'Follow the count to the list and the checked item. The commands leave room for each grabber.', 'Task lists, quick entry and the open Call Mira task'],
+  Files: ['A steady place to start', 'The folder mark repeats beside Home and in the list. The names and file sizes have separate edges.', 'Follow the selection through the change in surface tone.', 'Home in the Files browser'],
+  Browser: ['A place to start', 'The address field and site names share a single column. A fine underline marks the current view. The command at the far edge follows that view.', 'Compare the space around each shortcut and the way the name sits above the domain.', 'Top Sites in Browser with five matte site marks'],
+  Settings: ['One choice at a time', 'The same Remochi radio marks the active theme, launch bar position and wallpaper. Each wallpaper sample shares a target with its name.', 'Follow the selected section from the rail to the heading, then look for the active theme.', 'Appearance preferences with Light, Bottom and Daylight selected']
+};
+function show(){
+  const [name,port,...original]=examples[current];
+  const compare=get('#compare');
+  compare.hidden=!updated[name];
+  compare.textContent=earlier?'Show Alpha 8 layout':'Show earlier layout';
+  compare.setAttribute('aria-pressed',String(earlier));
+  const useNew=updated[name] && !earlier;
+  const id=useNew?name.toLowerCase():port;
+  const [title,description,check,alt]=useNew?updated[name]:original;
+  document.body.classList.toggle('dark',dark);
+  get('#counter').textContent=String(current+1).padStart(2,'0')+'  /  '+name.toUpperCase();
+  get('h1').textContent=title;
+  get('#description').textContent=description;
+  get('#check').textContent=check;
+  get('#history').hidden=!useNew || name!=='Browser';
+  get('#history').href='history-'+(dark?'dark':'light')+'.png';
+  get('img').alt=alt;
+  get('#full').href=get('img').src=id+'-'+(dark?'dark':'light')+'.png';
+  document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===current));
+  document.querySelectorAll('.modes button').forEach((b,i)=>b.setAttribute('aria-pressed',Boolean(i)===dark));
+}
+examples.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{current=i;location.hash=name.toLowerCase();show()};get('nav').append(b)});
+window.addEventListener('hashchange',()=>{
+  const next=examples.findIndex(([name])=>name.toLowerCase()===location.hash.slice(1));
+  current=next<0?1:next;
+  show();
+});
+document.querySelectorAll('.modes button').forEach((b,i)=>b.onclick=()=>{dark=Boolean(i);show()});
+show();
+</script>
+</html>

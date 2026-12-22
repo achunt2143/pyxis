@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First impressions · Pyxis, Remochi and Duyo</title>
+<style>
+:root {color-scheme:light dark;--paper:#f8f8f6;--ink:#182330;--quiet:#465766;--blue:#225e83;--rule:#ccd2d5;--hover:#e5eff4}
+@media(prefers-color-scheme:dark){:root{--paper:#151a20;--ink:#f4f6f8;--quiet:#c4ced6;--blue:#80d4ff;--rule:#3b464c;--hover:#203a4b}}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1420px;padding:32px clamp(18px,4vw,60px);background:var(--paper);color:var(--ink);font:16px/1.55 Prelude,Lato,system-ui,sans-serif}
+header,nav,.switch,footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px}
+header,footer{justify-content:space-between;color:var(--quiet)}
+.brand,small{font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;font-weight:600}
+h1,h2{font-weight:300;line-height:1.1;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(2.15rem,4vw,3.8rem);margin:36px 0 20px}
+h2{font-size:clamp(1.6rem,2.1vw,2.2rem);margin:12px 0}
+p{color:var(--quiet);margin:14px 0}
+button,a{color:var(--blue);text-underline-offset:4px}
+button{background:none;border:0;font:italic 600 1rem/1.4 Prelude,Lato,system-ui,sans-serif;cursor:pointer;padding:10px 0;border-bottom:3px solid transparent}
+button[aria-pressed=true]{border-color:var(--blue);color:var(--ink)}
+button:hover{background:var(--hover)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+nav,header{border-bottom:1px solid var(--rule)}
+header{padding-bottom:16px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,25%);gap:clamp(18px,3vw,50px);margin:22px 0 42px}
+.switch{margin-bottom:14px}
+.switch button{font-size:.94rem}
+#image{display:block;width:100%;max-height:75vh;object-fit:contain;object-position:left top}
+#frame{display:block;width:fit-content;max-width:100%;border-radius:28px 6px 28px 28px;overflow:hidden;border:1px solid var(--rule);box-shadow:0 14px 32px #0d253011}
+aside{padding-top:58px}
+aside small{color:var(--blue)}
+aside img{margin-top:10px;border-radius:12px 3px 12px 12px;border:1px solid var(--rule);max-width:100%}
+#caption{font-size:.86rem}
+footer{border-top:1px solid var(--rule);padding:16px 0;font-size:.88rem}
+@media(max-width:850px){main{grid-template-columns:1fr}aside{padding-top:0}header{gap:10px}nav{column-gap:16px}body{padding-top:18px}}
+</style>
+<header><div class="brand"><svg width="58" height="14" aria-hidden="true" viewBox="0 0 58 14"><circle cx="7" cy="7" r="6" fill="#ff4d4d"/><rect x="20" y="1" width="12" height="12" fill="#69cdff"/><path d="M39 1h14l-7 12z" fill="#ffb80d"/></svg> Pyxis &nbsp; / &nbsp; Alpha 8</div><a href="bloom/index.html">Bloom shell</a><a href="../studies.html">Original studies</a></header>
+<h1>First impressions</h1>
+<nav aria-label="Choose a screen"></nav>
+<main>
+<section>
+<div class="switch" role="group" aria-label="Compare captures"></div>
+<a id="frame" target="_blank"><img id="image" alt=""></a>
+<p id="caption"></p>
+</section>
+<aside aria-live="polite">
+<small id="kicker"></small>
+<h2></h2>
+<p id="lead"></p>
+<small>Try it</small>
+<p id="try"></p>
+<div id="caps"><img src="held.png" alt="New note with the caps spread and the press line visible"><p>Full motion spreads each cap 4 px. Reduced and Off keep the caps still and show the line.</p></div>
+<a id="live">Open local app ↗</a>
+</aside>
+</main>
+<footer>Captured in Chromium with development data. Local app links use the running Vite servers. <a href="README.md">Build and verification notes</a></footer>
+<script>
+const screens = [
+ ['Notes','Pyxis · Notes','The first word lands on the page.',
+ 'New note opens the editor with a blinking caret. The first line names the row until you supply a title. The next line becomes the preview.',
+ 'Create a note, type two lines, then reopen it. Choose All Notes to see the filters.','5183',
+ [['Built','writing'],['Empty','notes'],['Narrow','notes390'],['Before','../evidence/noteedit']]],
+ ['Sound','Pyxis · Settings','Hear less. Still see the alert.',
+ 'Alert volume is independent of the master level. A steady edge on notifications gives a visual cue. Startup sound is a separate choice.',
+ 'Select the speaker icon, change an alert preference and reload. The browser uses simulated audio devices.','5186',
+ [['Built','soundprefs'],['Appearance','settings'],['Before','../evidence/sound']]],
+ ['Setup','Pyxis · Live and first boot','Say what the last press does.',
+ 'The destination, disk details and confirmation stay together. Live installation requires the exact model. First boot skips the disk steps and ends with Create account.',
+ 'Compare the two Review screens. In the live preview, use Back to revisit your choices.','5188/?setup=live',
+ [['Live','setupreview'],['First boot','firstreview'],['Short window','setupsmall'],['Before','../evidence/setup']]],
+ ['App Installer','Pyxis · Packages','Keep the next step in reach.',
+ 'At 540 × 480 the package list scrolls between a short step indicator and a stable action row. The full sequence returns when space permits.',
+ 'Choose a package and advance to Review. Resize the window while the list is open.','5187',
+ [['Built','installer'],['Before','../evidence/installersm']]],
+ ['Designer','Duyo · Independent release','Room for the canvas.',
+ 'At laptop widths Files and Inspector share the available space. The selected component has a dark label on cyan. The preview keeps its own theme.',
+ 'Toggle Inspector, then Files. Switch to Run and back to Design. The document stays open.','5191',
+ [['Files','desk'],['Inspector','deskpanel'],['Before','../evidence/main-designersm']]],
+ ['Sampler','Duyo · Independent release','The controls come first.',
+ 'Preview settings fold away. Dark mode stays available and the latest event appears in a single line below the sample.',
+ 'Press and hold a capped button. Open Preview settings and compare its response under each motion setting.','5190',
+ [['Built','sampler'],['Before','../evidence/main-sampler']]]
+]
+const $=selector=>document.querySelector(selector)
+function controls(parent,items,fn){
+ items.forEach(([label],index)=>{
+  const el=document.createElement('button')
+  el.textContent=label
+  el.onclick=()=>{for(const b of parent.children)b.setAttribute('aria-pressed',String(b===el));fn(index)}
+  parent.append(el)
+ })
+ parent.firstChild.click()
+}
+controls($('nav'),screens,i=>{
+ const [name,kicker,title,lead,tip,url,photos]=screens[i]
+ $('#kicker').textContent=kicker
+ $('h2').textContent=title
+ $('#lead').textContent=lead
+ $('#try').textContent=tip
+ $('#caps').hidden=i!==0
+ $('#live').href='http://localhost:'+url
+ $('.switch').replaceChildren()
+ controls($('.switch'),photos,j=>{
+  const [label,file]=photos[j]
+  $('#image').alt=name+' · '+label
+  $('#frame').href=$('#image').src=file+'.png'
+  $('#caption').textContent=name+' · '+label+'  /  Select the capture for its full size.'
+ })
+})
+</script>
+</html>
