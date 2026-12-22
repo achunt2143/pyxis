@@ -237,7 +237,10 @@ class InitrdUnlock(Fixture):
         text = INITRD_STATE.read_text()
         live, _, rest = text.partition("else\n")
         self.assertNotIn("unlock_luks_data", live.split("initrd-luks")[-1])
-        self.assertIn("unlock_luks_data || exit 1", rest)
+        # Still locked: restart (from the splash, not at an emergency shell whose
+        # root account is locked), and never go on to boot.
+        locked = rest[rest.index("if ! unlock_luks_data"):rest.index("e2fsck")]
+        self.assertRegex(locked, r"(?s)pyxis-boot-failed.*locked.*sleep.*exit 1")
         self.assertLess(rest.index("unlock_luks_data"), rest.index("e2fsck"))
 
     def test_a_plain_partition_is_left_alone(self):

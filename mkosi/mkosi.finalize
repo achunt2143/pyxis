@@ -5,6 +5,11 @@ set -euo pipefail
 
 ln -sf ../run/systemd/resolve/stub-resolv.conf "${BUILDROOT}/etc/resolv.conf"
 
+# No boot menu unless a key is held down (Space). setup.rs LOADER_CONF writes the
+# same for an installed system. bootctl keeps a loader.conf it finds.
+mkdir -p "${BUILDROOT}/efi/loader"
+printf 'default pyxis_*\ntimeout 0\n' > "${BUILDROOT}/efi/loader/loader.conf"
+
 # The recovery UKI (lane carina) goes on the ESP as "Pyxis Recovery". Built
 # separately by mkosi/recovery/build.sh into target/mkosi-recovery/. A release
 # image without it has no way back from a broken slot, so a release build

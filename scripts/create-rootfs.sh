@@ -1395,6 +1395,8 @@ user_pref("browser.sessionstore.max_resumed_crashes", 0);
 // a start-up crash, and past 3 a chromeless vela exits at once, for good.
 user_pref("toolkit.startup.max_resumed_crashes", -1);
 user_pref("browser.startup.page", 0);
+// Avoid building a hidden about:newtab alongside the first app frames.
+user_pref("browser.newtab.preload", false);
 // No WebExtensions in a single-purpose profile. Its hidden background-page
 // host (chrome://extensions/content/dummy.xhtml) maps as a real Wayland
 // toplevel here, with no pyxisApp stamp, so it reaches Evo as vela's default
@@ -2029,20 +2031,8 @@ stage_installer_app() {
 stage_system_sounds() {
     log_section "Stage 9b: System sounds"
 
-    # Played by echo's org.pyxis.sound (echo/src/services/sound.rs), by
-    # name: boot, shutdown, notification, error. The files are placeholders,
-    # dropped into system-sounds/ at the repo root; swapping them needs no
-    # code change. Any format pw-play reads works (libsndfile: wav, ogg,
-    # flac, mp3).
-    if [[ ! -d "${PROJECT_ROOT}/system-sounds" ]]; then
-        log_info "No system-sounds/ directory, skipping"
-        return
-    fi
-    sudo mkdir -p "${ROOTFS_DIR}/usr/share/sounds/pyxis"
-    sudo rm -f "${ROOTFS_DIR}/usr/share/sounds/pyxis/"*
-    sudo cp "${PROJECT_ROOT}/system-sounds/"* "${ROOTFS_DIR}/usr/share/sounds/pyxis/"
-    sudo chmod 644 "${ROOTFS_DIR}/usr/share/sounds/pyxis/"*
-    log_success "System sounds: $(ls "${ROOTFS_DIR}/usr/share/sounds/pyxis" | tr '\n' ' ')"
+    sudo "${PROJECT_ROOT}/sounds/install.sh" "${ROOTFS_DIR}/usr/share/sounds/pyxis"
+    log_success "Staged Pyxis sound theme"
 }
 
 stage_test_fixtures() {

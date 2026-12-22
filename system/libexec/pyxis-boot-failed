@@ -6,9 +6,16 @@
 # tries are gone, boots the older entry (plan section 4.3; pyxis-health-check
 # does the same once the system is up). A blessed entry has nothing to fall
 # back to: it gets the usual emergency shell.
+#
+# `pyxis-boot-failed locked`, from initrd-state, is a disk nobody could unlock:
+# it always restarts, since that shell is locked too and helps no one.
 VAR=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-[ -e "$VAR" ] || exit 0
-msg="pyxis: this boot failed before the system was up, and the update is on trial: restarting"
+if [ "${1:-}" = locked ]; then
+    msg="pyxis: the disk stayed locked: restarting"
+else
+    [ -e "$VAR" ] || exit 0
+    msg="pyxis: this boot failed before the system was up, and the update is on trial: restarting"
+fi
 echo "$msg" > /dev/console 2>/dev/null
 echo "<2>$msg" > /dev/kmsg 2>/dev/null
 sleep 3

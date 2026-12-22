@@ -119,6 +119,7 @@ if [ -x "$vela_dist/vela" ]; then
     # -L: dist/bin holds symlinks out of the objdir that would dangle (see
     # create-rootfs.sh stage_gecko for the "Couldn't load XPCOM" story).
     copy_tree L "$vela_dist" "$out/usr/lib/pyxis-gecko"
+    install -m 0644 "$root/system/share/vela-defaults.js" "$out/usr/lib/pyxis-gecko/browser/defaults/preferences/00-pyxis.js"
     # Unstripped, libxul alone is 2.3 GiB and the root slot is 3 GiB: never
     # skip this quietly. (A tools tree built before binutils and file joined
     # ToolsTreePackages has neither; move target/mkosi/tools aside to rebuild it.)
@@ -219,42 +220,10 @@ stage_app org.pyxis.settings  settings  Settings        system    windowed  '"po
 stage_app org.pyxis.installer installer "App Installer" system    windowed  '"appManager:install","appManager:manage"'
 stage_app org.pyxis.setup     setup     "Install Pyxis" system    maximized '"system:setup","power"'
 
-# --- system sounds (stage_system_sounds): opt-in -----------------------------
-# The files are webOS samples with unconfirmed licensing (CLAUDE.md): they are
-# staged only when asked, so no release image leaves with them by accident.
-# For dev test images (--profile=dev), synthesize tiny original sine-wave chimes
-# so pyxis-boot-sound and audio serial suites exercise end-to-end playback.
-if [ "${PYXIS_INCLUDE_SOUNDS:-0}" = "1" ] && [ -d "$root/system-sounds" ]; then
-    mkdir -p "$out/usr/share/sounds/pyxis"
-    cp "$root/system-sounds/"* "$out/usr/share/sounds/pyxis/"
-    chmod 0644 "$out/usr/share/sounds/pyxis/"*
-elif [[ " ${PROFILES:-} " == *" dev "* ]] && command -v python3 >/dev/null 2>&1; then
-    mkdir -p "$out/usr/share/sounds/pyxis"
-    python3 - "$out/usr/share/sounds/pyxis" <<'PYEOF'
-import math, os, struct, sys, wave
-
-out_dir = sys.argv[1]
-rate = 22050
-for name, freqs in [("boot.wav", [440.0, 554.37, 659.25]), ("notification.wav", [587.33, 880.0])]:
-    path = os.path.join(out_dir, name)
-    with wave.open(path, "w") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        n = int(rate * 0.25)
-        frames = bytearray()
-        for f in freqs:
-            for i in range(n):
-                env = min(1.0, i / 400.0, (n - i) / 400.0)
-                val = int(12000 * env * math.sin(2.0 * math.pi * f * i / rate))
-                frames += struct.pack("<h", val)
-        w.writeframes(frames)
-PYEOF
-    chmod 0644 "$out/usr/share/sounds/pyxis/"*.wav
-    log "synthesized dev chimes in /usr/share/sounds/pyxis"
-else
-    log "system sounds not staged (set PYXIS_INCLUDE_SOUNDS=1 for a private build)"
-fi
+# The original Alpha 8 theme ships in both profiles. Never package the
+# unrelated, untracked system-sounds/ samples from older development trees.
+"$root/sounds/install.sh" "$out/usr/share/sounds/pyxis"
+log "staged Pyxis sound theme"
 
 # --- test fixtures (stage_test_fixtures) -------------------------------------
 if [ -d "$root/scripts/serial-tests/identity-icons" ]; then

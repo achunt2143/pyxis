@@ -51,6 +51,19 @@ force_kconfig() {
     fi
   }
 
+  # A driver for hardware not every machine has: a module, so udev loads it
+  # (with its firmware) only where the device is.
+  ensure_m() {
+    local sym="$1"
+    if grep -q "^${sym}=" "$cfg"; then
+      sed -i "s/^${sym}=.*/${sym}=m/" "$cfg"
+    elif grep -q "^# ${sym} is not set" "$cfg"; then
+      sed -i "s/^# ${sym} is not set/${sym}=m/" "$cfg"
+    else
+      echo "${sym}=m" >> "$cfg"
+    fi
+  }
+
   ensure_n() {
     local sym="$1"
     if grep -q "^${sym}=" "$cfg"; then
@@ -115,6 +128,36 @@ force_kconfig() {
   # Bind fbcon to the primary (virtio-gpu) device rather than the first one
   # registered, which is the firmware framebuffer.
   ensure_y CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY
+
+  # Alpha 8, one picture from power-on to the desktop. BGRT tells userspace
+  # where the firmware's logo is. Deferred takeover keeps fbcon off the screen
+  # until something writes to it, so a quiet boot leaves the firmware's picture
+  # up instead of clearing it to a black console.
+  # The machine's own clock. Without it every boot starts at the image's build
+  # date and stays there until network time answers, which offline is never.
+  ensure_y CONFIG_RTC_CLASS
+  ensure_y CONFIG_RTC_HCTOSYS
+  ensure_y CONFIG_RTC_SYSTOHC
+  ensure_y CONFIG_RTC_INTF_SYSFS
+  ensure_y CONFIG_RTC_INTF_PROC
+  ensure_y CONFIG_RTC_INTF_DEV
+  ensure_y CONFIG_RTC_DRV_CMOS
+  ensure_y CONFIG_ACPI_BGRT
+  ensure_y CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER
+
+  # Laptop and desktop GPUs. Modules: amdgpu and xe are large and need
+  # firmware from the root file system (mkosi.conf.d/10-packages.conf), which
+  # the initrd does not carry; simpledrm draws the splash until udev loads them
+  # (plymouth.use-simpledrm in mkosi.conf, or Plymouth waits DeviceTimeout).
+  # MODULE_SIG_ALL signs them, which the forced lockdown below requires.
+  ensure_y CONFIG_BACKLIGHT_CLASS_DEVICE
+  ensure_y CONFIG_ACPI_VIDEO
+  ensure_m CONFIG_DRM_I915
+  ensure_m CONFIG_DRM_XE
+  ensure_m CONFIG_DRM_AMDGPU
+  ensure_y CONFIG_DRM_AMD_DC
+  # Sound over HDMI and DisplayPort comes with those GPUs.
+  ensure_y CONFIG_SND_HDA_CODEC_HDMI
 
   # -----------------------------------------------------------------------
   # Serial console — QEMU's -serial mon:stdio exposes an ISA 16550-compatible
@@ -342,6 +385,15 @@ main() {
   cp "$KERNEL_CONFIG" .config
   force_kconfig .config
   make olddefconfig
+
+  # olddefconfig drops a symbol whose dependencies are missing without a word,
+  # which is how the image shipped with no laptop GPU driver until alpha 8.
+  local want
+  for want in CONFIG_ACPI_BGRT=y CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y \
+              CONFIG_DRM_I915=m CONFIG_DRM_XE=m CONFIG_DRM_AMDGPU=m \
+              CONFIG_DRM_AMD_DC=y CONFIG_MODULE_SIG_ALL=y; do
+    grep -q "^${want}$" .config || { log_error "kernel config lost ${want}"; exit 1; }
+  done
 
   log_info "Building kernel and modules"
   make -j"$(nproc)" bzImage modules

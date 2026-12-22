@@ -23,9 +23,9 @@ EnvironmentFile=/etc/pyxis/session.env
 # session user's runtime dir (session-user).
 PAMName=pyxis-evo
 TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
+# No TTYReset=, TTYVHangup= or TTYVTDisallocate=: each puts the VT back in text
+# mode, and the kernel's console would paint over the splash Evo is about to
+# take over from. logind restores the VT when Evo's session ends.
 StandardInput=tty-fail
 UtmpIdentifier=tty1
 UtmpMode=user

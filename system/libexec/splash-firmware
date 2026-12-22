@@ -1,0 +1,21 @@
+#!/bin/sh
+# Tell the splash where the firmware drew the computer maker's logo, before
+# Plymouth starts. In the initrd only: it reads its script once.
+#
+# Plymouth's script theme can load the picture (the kernel keeps it in BGRT)
+# but not read numbers from a file, so they are written into the script. Evo
+# reads the same files (evo/src/anim/firmware.rs): keep the two rules alike.
+dir="${PYXIS_BGRT:-/sys/firmware/acpi/bgrt}"
+script="${PYXIS_SPLASH_SCRIPT:-/usr/share/plymouth/themes/pyxis/pyxis.script}"
+[ -r "$dir/image" ] || exit 0
+status=$(cat "$dir/status") x=$(cat "$dir/xoffset") y=$(cat "$dir/yoffset")
+case "$status$x$y" in *[!0-9]*|'') exit 0 ;; esac
+# Bit 0: it is on the screen. Bits 1 and 2: it is drawn turned.
+[ $((status & 7)) -eq 1 ] || exit 0
+line="firmware = 1; firmware_x = $x; firmware_y = $y;"
+# systemd keeps /usr read-only in the initrd, so the filled-in copy is in
+# memory and goes over the script.
+copy="${PYXIS_SPLASH_COPY:-/run/pyxis-splash.script}"
+sed "s/^firmware = 0;.*/$line/" "$script" > "$copy" || exit 0
+${PYXIS_SPLASH_MOUNT:-mount --bind} "$copy" "$script"
+exit 0

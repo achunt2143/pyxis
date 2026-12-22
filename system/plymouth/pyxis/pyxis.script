@@ -1,0 +1,180 @@
+# The Pyxis splash. Images: ../render.py. Evo takes over from the last frame
+# (evo/src/anim/reveal.rs), so the ground, the size rule and the row's place
+# here are half of a contract with it: change both together.
+
+# Black, as the firmware leaves it and as the boot animation is drawn.
+ground = 0;
+Window.SetBackgroundTopColor(ground, ground, ground);
+Window.SetBackgroundBottomColor(ground, ground, ground);
+
+width = Window.GetWidth();
+height = Window.GetHeight();
+
+# reveal.rs `unit`: 1 up to 1399 lines, 2 up to 2399, then 3.
+short = height;
+if (width < short) short = width;
+k = Math.Int(short / 1000 + 0.6);
+if (k < 1) k = 1;
+if (k > 3) k = 3;
+
+# The computer maker's logo, as the firmware left it on the screen
+# (splash-firmware fills this line in at boot). It stays, and the shapes move
+# beneath it. evo/src/anim/firmware.rs draws the same picture.
+firmware = 0;
+centre = Math.Int(height / 2);
+row_centre = centre;
+if (firmware) {
+    logo_image = Image("../../../../../sys/firmware/acpi/bgrt/image");
+    logo_w = logo_image.GetWidth();
+    logo_h = logo_image.GetHeight();
+    if (!logo_w || logo_w > width || logo_h > height) firmware = 0;
+}
+if (firmware) {
+    # Where it is, unless the screen has changed size since: then its middle
+    # goes where makers put it.
+    off = firmware_x * 2 + logo_w - width;
+    if (off < -2 || off > 2 || firmware_y + logo_h > height) {
+        firmware_x = Math.Int((width - logo_w) / 2);
+        firmware_y = Math.Int(height * 382 / 1000 - logo_h / 2);
+        if (firmware_y < 0) firmware_y = 0;
+    }
+    logo = Sprite(logo_image);
+    logo.SetPosition(Window.GetX() + firmware_x, Window.GetY() + firmware_y, 0);
+    row_centre = firmware_y + logo_h + 56 * k;
+    if (row_centre < Math.Int(height * 70 / 100)) row_centre = Math.Int(height * 70 / 100);
+    if (row_centre > Math.Int(height * 86 / 100)) row_centre = Math.Int(height * 86 / 100);
+}
+
+frames = 45;
+for (i = 0; i < frames; i++)
+    row_image[i] = Image("row-" + k + "-" + i + ".png");
+rest_image = Image("rest-" + k + ".png");
+
+row = Sprite(row_image[0]);
+row.SetOpacity(0);
+rest = Sprite(rest_image);
+row_x = Window.GetX() + Math.Int(width / 2) - rest_image.GetWidth() / 2;
+fun place_row(middle) {
+    row_y = Window.GetY() + middle - rest_image.GetHeight() / 2;
+    row.SetPosition(row_x, row_y, 1);
+    rest.SetPosition(row_x, row_y, 2);
+}
+place_row(row_centre);
+rest.SetOpacity(0);
+
+# A boot's shapes come up out of the black. A shutdown's follow Evo, which left
+# them up already.
+lit = 1;
+if (Plymouth.GetMode() == "boot") lit = 0;
+
+tick = 0;
+# 0: the shapes move. 1: they stand whole (a question, or Evo is next).
+still = 0;
+calm = 0;
+
+fun refresh() {
+    if (lit < 1) {
+        global.lit += 0.05;
+        if (lit > 1) global.lit = 1;
+    }
+    # 50 refreshes a second, 25 frames.
+    global.tick++;
+    row.SetImage(row_image[Math.Int(tick / 2) % frames]);
+    # Into and out of the resting row over 160 ms, whatever the frame was.
+    if (still && calm < 1) global.calm += 0.125;
+    if (!still && calm > 0) global.calm -= 0.125;
+    if (calm > 1) global.calm = 1;
+    if (calm < 0) global.calm = 0;
+    rest.SetOpacity(calm * lit);
+    row.SetOpacity((1 - calm) * lit);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# --- the passphrase ---------------------------------------------------------
+
+fun line(name, y) {
+    s.image = Image(name + "-" + k + ".png");
+    s.sprite = Sprite(s.image);
+    s.sprite.SetPosition(Window.GetX() + Math.Int(width / 2 - s.image.GetWidth() / 2),
+                         Window.GetY() + Math.Int(height / 2) + y * k, 10);
+    s.sprite.SetOpacity(0);
+    return s;
+}
+title = line("title", 60);
+ask = line("ask", 106);
+wrong = line("wrong", 106);
+last = line("last", 106);
+field = line("field", 142);
+caps = line("caps", 196);
+bullet_image = Image("bullet-" + k + ".png");
+bullets_max = 18;
+asking = 0;
+
+# initrd-luks asks "... (try 2 of 3):". The number is all the splash needs.
+fun try_of(prompt) {
+    for (i = 0; prompt.CharAt(i) && i < 200; i++) {
+        if (prompt.CharAt(i) == "t" && prompt.CharAt(i + 1) == "r" &&
+            prompt.CharAt(i + 2) == "y" && prompt.CharAt(i + 3) == " ")
+            return prompt.CharAt(i + 4);
+    }
+    return "1";
+}
+
+fun show_password(prompt, count) {
+    global.still = 1;
+    global.asking = 1;
+    # The question needs the middle of the screen.
+    if (firmware) {
+        logo.SetOpacity(0);
+        place_row(centre);
+    }
+    title.sprite.SetOpacity(1);
+    field.sprite.SetOpacity(1);
+    n = try_of(prompt);
+    ask.sprite.SetOpacity(n == "1");
+    wrong.sprite.SetOpacity(n == "2");
+    last.sprite.SetOpacity(n == "3");
+    caps.sprite.SetOpacity(Plymouth.GetCapslockState());
+    shown = count;
+    if (shown > bullets_max) shown = bullets_max;
+    x = Window.GetX() + Math.Int(width / 2) - 126 * k;
+    y = Window.GetY() + Math.Int(height / 2) + (142 + 16) * k;
+    for (i = 0; i < bullets_max; i++) {
+        if (i < shown) {
+            if (!global.dots[i]) {
+                global.dots[i] = Sprite(bullet_image);
+                global.dots[i].SetPosition(x + i * 14 * k, y, 11);
+            }
+            global.dots[i].SetOpacity(1);
+        } else if (global.dots[i]) {
+            global.dots[i].SetOpacity(0);
+        }
+    }
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+
+fun show_normal() {
+    if (!asking) return;
+    global.asking = 0;
+    global.still = 0;
+    if (firmware) {
+        logo.SetOpacity(1);
+        place_row(row_centre);
+    }
+    title.sprite.SetOpacity(0);
+    ask.sprite.SetOpacity(0);
+    wrong.sprite.SetOpacity(0);
+    last.sprite.SetOpacity(0);
+    field.sprite.SetOpacity(0);
+    caps.sprite.SetOpacity(0);
+    for (i = 0; i < bullets_max; i++)
+        if (global.dots[i]) global.dots[i].SetOpacity(0);
+}
+Plymouth.SetDisplayNormalFunction(show_normal);
+
+# splash-handover says Evo is about to draw: come to rest on the frame it
+# starts from. Any other message is for the log, not this screen.
+fun show_message(text) {
+    if (text == "pyxis:settle") global.still = 1;
+}
+Plymouth.SetMessageFunction(show_message);

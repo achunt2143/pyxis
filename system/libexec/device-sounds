@@ -1,0 +1,15 @@
+#!/bin/bash
+# Monitor live devices only. A composite USB device exposes many interfaces
+# and a single usb_device. Never use the device path as a command argument.
+set -o pipefail
+udevadm monitor --udev --subsystem-match=usb/usb_device |
+while read -r source stamp action path rest; do
+    [[ $source == UDEV && -e /run/pyxis/shell-first-paint ]] || continue
+    case "$action" in
+        add) cue=hw-connected ;;
+        remove) cue=hw-disconnected ;;
+        *) continue ;;
+    esac
+    echo-cli call org.pyxis.sound play --interface org.pyxis.sound \
+        --args "{\"name\":\"$cue\"}" >/dev/null
+done

@@ -1,0 +1,16 @@
+[Unit]
+Description=Pyxis USB connection sounds
+After=pyxis-shell.service pyxis-echo.service
+PartOf=pyxis-session.target
+
+[Service]
+EnvironmentFile=/etc/pyxis/session.env
+ExecStart=/usr/libexec/pyxis/device-sounds
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The Echo socket lives under /run/user. Keep it visible for connect().
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=pyxis-session.target

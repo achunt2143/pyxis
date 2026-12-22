@@ -10,8 +10,16 @@ owner="${PYXIS_SHELL_OWNER:?}"   # uid:gid, set in pyxis-shell.service (session-
 profile="/var/lib/pyxis/profiles/${app}"
 share=/usr/share/pyxis
 
+# The profile lasts one run, so it lives in memory: on the disk, every boot
+# waited for Gecko to flush files that the next one deletes (up to 15 s on a
+# slow disk). Without the mount it is a plain directory, as before.
+while mountpoint -q "$profile"; do
+    umount "$profile" || umount -l "$profile" || break
+done
 rm -rf "$profile"
 mkdir -p "$profile"
+mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev,noexec pyxis-shell-profile "$profile" \
+    || echo "WARN: the shell's profile is on the disk" >&2
 chown "$owner" "$profile"
 chmod 700 "$profile"
 cp "${share}/shell-user.js" "${profile}/user.js"

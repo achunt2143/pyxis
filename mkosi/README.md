@@ -31,8 +31,8 @@ mkosi qemu                       # boot it (UEFI, virtio); or: qemu via scripts/
 
 No sudo anywhere: mkosi uses a user namespace; `mkosi.sync` only reads build
 outputs. The image lands in `target/mkosi/pyxis.raw`, packages are cached in
-`target/mkosi.cache`. `PYXIS_INCLUDE_SOUNDS=1 mkosi build` stages the webOS
-sound samples (off by default: licence unconfirmed). Move the package snapshot
+`target/mkosi.cache`. Both image profiles install the rendered
+[Pyxis theme](../sounds/README.md) through `sounds/install.sh`. Move the package snapshot
 with `mkosi --snapshot=YYYYMMDDTHHMMSSZ`.
 
 ## A/B layout (Alpha 7, lane image-ab)
@@ -152,11 +152,11 @@ option: xHCI `usb-storage`), and a copy whose default entry is Pyxis Recovery
 | 9 | `seatd -g video`, `LIBSEAT_BACKEND=seatd` | **logind**: `pyxis-evo.service` has `PAMName=pyxis-evo` (`system/pam.d/pyxis-evo`), `LIBSEAT_BACKEND=logind`. seatd dropped. |
 | 10 | `evo --tty-udev` (unsupervised), wait for `wayland-0`, chown 1000, chmod 600 | `pyxis-evo.service` (**now `Restart=always`**), `ExecStartPost=handover wayland-0 ... 0600` |
 | 11 | `/run/pyxis/pulse` 1000 0755; pipewire, wireplumber, pipewire-pulse via `setpriv --groups audio`; wait for Pulse socket | `tmpfiles.d` for the dir; user units of the session user (`pyxis-audio.target`; lingering via tmpfiles `f /var/lib/systemd/linger/geckouser`); `pipewire-pulse.conf.d/10-pyxis-apps.conf` shipped; `pyxis-shell` waits for the socket with `handover` |
-| 12 | wipe and recreate the shell profile, write `user.js` (+ overlay prefs) | `ExecStartPre=+prepare-shell-profile`, `share/shell-user.js`, `share/shell-overlay-user.js` (copied from the heredocs) |
+| 12 | wipe and recreate the shell profile (in memory: it lasts one run), write `user.js` (+ overlay prefs) | `ExecStartPre=+prepare-shell-profile`, `share/shell-user.js`, `share/shell-overlay-user.js` (copied from the heredocs) |
 | 13 | geckouser / pyxisapp cache and config dirs | `tmpfiles.d` |
 | 14 | `setpriv --reuid=1000 --groups video,render ... vela --kiosk ...` (supervised, guarded by Evo's socket) | `pyxis-shell.service` (`User=geckouser`, `SupplementaryGroups=video render audio`, `libexec/start-shell`); `PartOf=` + `Requires=pyxis-evo` restarts it with Evo |
 | 15 | rockhopper (`PYXIS_ENABLE_ROCKHOPPER=1`) | not ported (was opt-in and does nothing) |
-| 16 | boot sound after 3 s | `pyxis-boot-sound.service` |
+| 16 | boot sound on first shell paint | Evo, as the splash opens into the desktop (`evo/src/shell/reveal.rs`) |
 | 17 | BusyBox as PID 1, `/etc/inittab`, root bash on tty1/ttyS0 | systemd; consoles from mkosi (`Autologin=yes` in the dev profile) |
 
 `pyxis-session.target` (`WantedBy=graphical.target`) `Wants=` and `Upholds=`
@@ -252,7 +252,7 @@ comments name create-rootfs.sh. The serial harness (`scripts/serial-test.py`,
 | `stage_gecko` | `mkosi.sync` (rsync -aL + strip) |
 | `stage_pyxis_smoketest_app` | not ported (opt-in `PYXIS_INCLUDE_TESTAPP`) |
 | `stage_bloom_app`, terminal/browser/files/notes/contacts/tasks/settings/installer | `mkosi.sync` (manifests as before) |
-| `stage_system_sounds` | `mkosi.sync`, opt-in `PYXIS_INCLUDE_SOUNDS=1` |
+| `stage_system_sounds` | `mkosi.sync` runs `sounds/install.sh` |
 | `stage_test_fixtures` | `mkosi.sync` |
 | `stage_boot_assets` (grub.cfg, kernel, initramfs) | mkosi: custom kernel from `mkosi.sync`, systemd-boot + UKI, mkosi's own initrd (`init.cpio.gz` and GRUB are not used) |
 | `stage_userspace_apps` (`apps/*`, prune) | not ported (`apps/` doesn't exist in the tree) |

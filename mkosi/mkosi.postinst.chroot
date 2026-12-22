@@ -12,6 +12,10 @@ systemctl enable systemd-networkd.service systemd-resolved.service \
 # org.pyxis.update drives systemd-sysupdate itself (plan section 4.4).
 systemctl mask systemd-sysupdate.timer systemd-sysupdate.service \
     systemd-sysupdate-reboot.timer systemd-sysupdate-reboot.service
+# The splash stays until Evo has a frame of its own on the screen, and Evo quits
+# it (evo/src/shell/reveal.rs). Debian's units would quit it at
+# multi-user.target, seconds earlier.
+systemctl mask plymouth-quit.service plymouth-quit-wait.service
 # pyxis-test-overlay is a no-op without /etc/pyxis/dev-image (dev profile).
 systemctl enable pyxis-test-overlay.service
 # PipeWire's units are Debian's; system/systemd/user/pyxis-audio.target (enabled

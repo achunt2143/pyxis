@@ -1,0 +1,13 @@
+[Unit]
+Description=Hand the screen from the splash to Evo
+# After Echo is asked to start, not after it is up: the 200 ms the shapes take
+# to come to rest overlap with it.
+After=plymouth-start.service systemd-user-sessions.service
+Before=pyxis-evo.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/splash-handover
+TimeoutStartSec=10

@@ -1,0 +1,13 @@
+#!/bin/sh
+# The splash gives the screen to Evo. Run before pyxis-evo.service.
+#
+# `settle` brings the shapes to rest on the frame Evo starts from.
+# `deactivate` stops Plymouth drawing and lets go of the display, but keeps
+# its last frame on it. Evo quits Plymouth itself once its own first frame is
+# on the screen (evo/src/shell/reveal.rs), so there is no moment with neither.
+# With no Plymouth running every step fails at once, which is fine.
+plymouth --ping 2>/dev/null || exit 0
+plymouth display-message --text=pyxis:settle 2>/dev/null
+sleep 0.2
+timeout 5 plymouth deactivate 2>/dev/null
+exit 0

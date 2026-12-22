@@ -5,8 +5,7 @@
 # the passphrase on the console (text; Plymouth's graphics are alpha 8), try
 # three times, open it as /dev/mapper/pyxis-data and point $dev there. A plain
 # partition passes through untouched. Returns non-zero after three wrong
-# tries, and the caller exits: the emergency path (pyxis-boot-failed) restarts
-# a counted boot, so a forgotten passphrase is a restart, not a loop.
+# tries, and the caller restarts the machine (pyxis-boot-failed locked).
 #
 # Where the prompt shows. systemd-ask-password with no terminal files a
 # question under /run/systemd/ask-password, and an *agent* shows it:

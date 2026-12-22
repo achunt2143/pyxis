@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pyxis
+Description=The three window-control shapes, held for Evo to pick up
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pyxis
+ScriptFile=/usr/share/plymouth/themes/pyxis/pyxis.script

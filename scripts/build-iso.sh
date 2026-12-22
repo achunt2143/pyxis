@@ -143,7 +143,7 @@ objcopy -R .osrel -R .cmdline -R .uname -R .linux -R .initrd "$mkosi_out/pyxis.e
 sed -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Pyxis '"$ver"' (live)"/' \
     <(debugfs -R 'cat /usr/lib/os-release' "$work/root.a" 2>/dev/null) > "$work/live-os-release"
 grep -q "^PRETTY_NAME=" "$work/live-os-release" || die "could not read os-release from the root"
-cmdline="root=LABEL=pyxis-live rootfstype=ext4 ro pyxis.live=1 console=ttyS0,115200 console=tty0 loglevel=7"
+cmdline="root=LABEL=pyxis-live rootfstype=ext4 ro pyxis.live=1 console=ttyS0,115200 console=tty0 quiet splash loglevel=3 plymouth.ignore-serial-consoles plymouth.use-simpledrm vt.global_cursor_default=0 rd.udev.log_level=3 SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=100"
 PYTHONPATH="$tools/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}" \
 python3 "$tools/usr/bin/ukify" build \
     --stub "$work/stub.efi" \
@@ -191,6 +191,12 @@ Pyxis $ver install medium.
   EFI/pyxis/           the recovery environment
 Boot it in UEFI mode, from a disc or a USB stick.
 EOF
+
+# What file managers show for the medium: Windows, GNOME and KDE, macOS.
+cp brand/pyxis.ico brand/pyxis-icon-512.png "$tree/"
+cp brand/pyxis.icns "$tree/.VolumeIcon.icns"
+printf '[autorun]\r\nlabel=Pyxis %s\r\nicon=pyxis.ico\r\n' "$ver" > "$tree/autorun.inf"
+printf '[Volume Info]\nName=Pyxis %s\nIconFile=pyxis-icon-512.png\n' "$ver" > "$tree/.xdg-volume-info"
 
 log "writing the ISO"
 rm -f "$out.tmp"

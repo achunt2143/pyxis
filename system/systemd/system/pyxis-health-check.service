@@ -14,8 +14,9 @@ Type=oneshot
 EnvironmentFile=/etc/pyxis/session.env
 ExecStart=/usr/libexec/pyxis/pyxis-health-check
 TimeoutStartSec=170
-StandardOutput=journal+console
-StandardError=journal+console
+# Not the console: what it holds shows between Evo and the shutdown splash.
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 RequiredBy=boot-complete.target
