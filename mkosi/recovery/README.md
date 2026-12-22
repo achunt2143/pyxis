@@ -70,7 +70,7 @@ lane's).
 `mkosi.conf`: systemd (udev, journald, `bootctl`), bash and coreutils,
 util-linux (`lsblk`, `mount`, `wipefs`, `blkdiscard`) and `fdisk` (`sfdisk`),
 e2fsprogs, cryptsetup, xz-utils, gpgv, nano, and the screen's libraries
-(libinput, xkbcommon, fontconfig, DejaVu). `rootfs/` is laid over it:
+(libinput, xkbcommon, fontconfig, Lato and DejaVu). `rootfs/` is laid over it:
 
 | Path | What |
 |---|---|

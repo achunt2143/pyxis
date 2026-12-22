@@ -6,9 +6,8 @@
 // evo/src/shell/identity.rs; carina/src/identity.rs has tests that fail when
 // this file and that one drift apart, so edit them together.
 //
-// Mochi, the brand face, is not in the repo yet; DejaVu Sans (the one font the
-// recovery image carries) stands in. `Identity.family` is the only place to
-// change it.
+// The type is Lato, as in the title bar and the logo; the logs are in DejaVu
+// Sans Mono. `Identity.family` is the only place to change it.
 
 export global Identity {
     out property <color> red: #ff4a4a;
@@ -23,7 +22,7 @@ export global Identity {
     out property <length> drop-tr: 4px;
     out property <length> drop-br: 16px;
     out property <length> drop-bl: 16px;
-    out property <string> family: "DejaVu Sans";
+    out property <string> family: "Lato";
     out property <string> mono-family: "DejaVu Sans Mono";
 }
 
@@ -135,25 +134,17 @@ export component RecoveryWindow inherits Window {
         }
     }
 
-    // ---- backdrop: night, with two slow glows ---------------------------
+    // ---- backdrop: the live wallpaper's night, a still of it ------------
+    // (brand/wallpapers/daylight-night.jpg at 1280 px, darkened so the ink
+    // keeps its contrast). The gradient shows if the picture can't be read.
     Rectangle {
         background: @linear-gradient(160deg, #1b1f4d 0%, #101228 52%, #20113a 100%);
     }
-    Rectangle {
-        x: parent.width * 0.62;
-        y: -parent.height * 0.25;
-        width: parent.width * 0.7;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: @radial-gradient(circle, Identity.blue.with-alpha(0.20) 0%, Identity.blue.with-alpha(0) 70%);
-    }
-    Rectangle {
-        x: -parent.width * 0.3;
-        y: parent.height * 0.55;
-        width: parent.width * 0.7;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: @radial-gradient(circle, Identity.red.with-alpha(0.12) 0%, Identity.red.with-alpha(0) 70%);
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("night.jpg");
+        image-fit: cover;
     }
 
     keys := FocusScope {
@@ -207,32 +198,33 @@ export component RecoveryWindow inherits Window {
                 padding-bottom: 18px;
                 spacing: 14px;
 
-                // Brand row: the spinner's three shapes, then the name.
+                // The mark's three shapes, in its order (brand/), then the name.
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
-                    Rectangle {
-                        width: 14px; height: 14px;
-                        y: 4px;
-                        border-radius: 7px;
-                        background: Identity.red;
-                        border-width: 1px;
-                        border-color: Identity.red-outline;
-                    }
-                    Rectangle {
-                        width: 14px; height: 14px;
-                        y: 4px;
-                        background: Identity.blue;
-                        border-width: 1px;
-                        border-color: Identity.blue-outline;
-                    }
                     Path {
                         width: 14px; height: 14px;
-                        y: 4px;
+                        y: 1px;
                         commands: "M 0 0 L 100 0 L 50 100 Z";
                         fill: Identity.yellow;
                         stroke: Identity.yellow-outline;
                         stroke-width: 1px;
+                    }
+                    Rectangle {
+                        width: 14px; height: 14px;
+                        y: 1px;
+                        border-radius: 2px;
+                        background: Identity.blue;
+                        border-width: 1px;
+                        border-color: Identity.blue-outline;
+                    }
+                    Rectangle {
+                        width: 14px; height: 14px;
+                        y: 1px;
+                        border-radius: 7px;
+                        background: Identity.red;
+                        border-width: 1px;
+                        border-color: Identity.red-outline;
                     }
                     Text {
                         text: "PYXIS RECOVERY";
@@ -248,7 +240,7 @@ export component RecoveryWindow inherits Window {
                     text: root.screen-title;
                     color: Identity.ink;
                     font-size: 32px;
-                    font-weight: 700;
+                    font-weight: 300;
                     wrap: word-wrap;
                 }
 
@@ -375,6 +367,8 @@ export component RecoveryWindow inherits Window {
                 // ---- typed phrase / password ------------------------------
                 if root.takes-text: VerticalLayout {
                     spacing: 8px;
+                    vertical-stretch: 0;
+                    alignment: start;
                     if root.field-label != "": Text {
                         text: root.field-label;
                         color: Look.ink-faint;
@@ -433,11 +427,19 @@ export component RecoveryWindow inherits Window {
                     HorizontalLayout {
                         spacing: 10px;
                         alignment: start;
-                        for c[i] in [Identity.red, Identity.blue, Identity.yellow]: Rectangle {
+                        for c[i] in [Identity.yellow, Identity.blue, Identity.red]: Rectangle {
                             width: 12px; height: 12px;
-                            border-radius: i == 0 ? 6px : (i == 1 ? 2px : 6px);
-                            background: c;
                             opacity: 0.35 + 0.65 * (0.5 + 0.5 * sin(animation-tick() / 1s * 5rad - i * 1.2rad));
+                            if i == 0: Path {
+                                width: 100%; height: 100%;
+                                viewbox-width: 12; viewbox-height: 12;
+                                commands: "M 0 1 L 12 1 L 6 11 Z";
+                                fill: c;
+                            }
+                            if i > 0: Rectangle {
+                                border-radius: i == 1 ? 2px : 6px;
+                                background: c;
+                            }
                         }
                     }
                 }

@@ -25,10 +25,9 @@ pub const SPINNER_YELLOW_OUTLINE: [u8; 3] = [0x5d, 0x43, 0x05];
 pub const GLASS_DARK: [u8; 3] = [0x10, 0x12, 0x28];
 pub const INK_DARK: [u8; 3] = [0xec, 0xe9, 0xe3];
 
-/// The type. Mochi is not in the repo yet, so the recovery system draws with
-/// DejaVu Sans (the `fonts-dejavu-core` package, 1.4 MB, the only font in the
-/// recovery image). The Slint file names the family once, in `Type.family`.
-pub const FONT_FAMILY: &str = "DejaVu Sans";
+/// The type, as in the title bar and the logo (the `fonts-lato` package). The
+/// Slint file names the family once, in `Identity.family`.
+pub const FONT_FAMILY: &str = "Lato";
 
 pub fn hex(rgb: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
