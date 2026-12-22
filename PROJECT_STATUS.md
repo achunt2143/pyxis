@@ -1,5 +1,12 @@
 # Pyxis — Project Status & Module Overview
 
+> **Alpha 7 (2026-12-21, "Install, update, recover"), released as `0.7.0-alpha7`, with two items left open:**
+> - **Install:** `make iso` builds a hybrid UEFI ISO/USB image (live session + "Pyxis Recovery" entry, the signed channel on board). **Install Pyxis** (`org.pyxis.setup`, Remochi) installs to a blank disk, optionally LUKS2, and makes the session user; first-boot setup covers preinstalled and erased machines (`echo/src/services/setup.rs`).
+> - **Update:** A/B read-only slots with per-slot UKIs, boot counting and a health check; `org.pyxis.update` drives `systemd-sysupdate`, Settings → Updates; add-or-copy-only migrations.
+> - **Recover:** Carina (Slint on `linuxkms`, under 64 MB), started by itself after three failed boots: other version, reset keeping files, fsck, copy to USB, reinstall, logs, shell, erase.
+> - **Verified in QEMU:** `alpha7-install` by clicks, plain and encrypted, through to the installed disk (then two further restarts keeping home, `/etc` and `/var` files); `alpha7-update` (A → B → failing C → B → Recovery), `alpha7-recovery` (incl. first-boot), `alpha7-luks`, `alpha7-live`, `alpha7-harness`, `alpha7-no-password-install`.
+> - **Open:** reference laptop 1 (real hardware) and the offline release signing key. The published ISO is the dev image (root console, unsigned packages allowed, dev update key). See `docs/releases/pyxis-alpha7.md`.
+>
 > **Alpha 6 Complete (2026-11-28 — "One name, firm ground"):**
 > - **Base & init:** Debian 13 "trixie" built without root by `mkosi` (`mkosi/`), kernel `7.0.1-pyxis` (`CONFIG_DM_VERITY`, `OVERLAY_FS`, `SQUASHFS`), **systemd** PID 1 (`system/systemd/`) with automatic crash supervision (`Restart=always`), `logind` seat management on `tty1`, delegated `pyxis-echo.service` cgroups (`KillMode=process`), and **`org.pyxis.Shift`** over systemd transient units.
 > - **Brand & licensing:** `org.pyxis` across crates, bus services, paths, and built-in app IDs (`org.pyxis.<app>`, Files named `"Files"`); `Apache-2.0` across `geckos` and `pyxis-experience` (`MPL-2.0` for `gecko/patches/`). Release `mkosi` builds omit unverified `system-sounds/` by default (`PYXIS_INCLUDE_SOUNDS=1` for private builds).
