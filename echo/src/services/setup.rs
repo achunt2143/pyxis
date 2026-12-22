@@ -73,9 +73,9 @@ pub const USER_GROUPS: [&str; 4] = ["video", "render", "audio", "input"];
 /// Where the recovery UKI may be on the medium, in order.
 pub const RECOVERY_CANDIDATES: [&str; 4] =
     ["EFI/pyxis/pyxis-recovery.efi", "EFI/Linux/pyxis-recovery.efi", "pyxis/pyxis-recovery.efi", "pyxis-recovery.efi"];
-/// What the new ESP's `loader.conf` says (the menu is shown for 3 s, the
-/// newest slot is the default; the recovery entry sorts last on its own).
-const LOADER_CONF: &str = "default pyxis_*\ntimeout 3\n";
+/// What the new ESP's `loader.conf` says (no menu unless a key is
+/// held while the machine starts; the newest slot is the default; the recovery entry sorts last on its own).
+const LOADER_CONF: &str = "default pyxis_*\ntimeout 0\n";
 /// libxcrypt refuses a passphrase of 512 bytes with its NUL.
 const PASSWORD_MAX_BYTES: usize = 511;
 

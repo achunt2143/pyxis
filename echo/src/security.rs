@@ -132,6 +132,8 @@ pub enum AccessRule {
     Capability(&'static str),
     /// Requires all named Nova capabilities in the peer's app manifest/grants.
     All(&'static [&'static str]),
+    /// One app alone, whatever others declare (Root and Shell pass, as ever).
+    App(&'static str),
     /// Restricted to privileged peers: `Tier::Root` or `Tier::Shell`.
     SystemOnly,
     /// Restricted to `Tier::Root` (uid 0, the daemon's uid, system accounts).
@@ -301,6 +303,8 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             "Launch" | "Close" | "Focus" => AccessRule::Capability("appManager:manage"),
             "GetPermissions" | "SetPermission" => AccessRule::Capability("settings:write"),
             "OpenExternalBrowser" => AccessRule::Capability("browser"),
+            // The addresses people open: nobody's business but the browser's.
+            "TakeBrowserUrls" => AccessRule::App("org.pyxis.browser"),
             _ => AccessRule::SystemOnly,
         },
         "org.pyxis.evo" => match method {
@@ -480,6 +484,14 @@ pub fn check_method_call_with_context(
                 return Err(format!(
                     "tier {:?} (app={:?}) lacks capability '{}' for {}.{}",
                     peer.tier, ctx.app_id, cap, destination, method
+                ));
+            }
+        }
+        AccessRule::App(only) => {
+            if ctx.app_id.map(crate::services::Nova::normalize_app_id) != Some(only) {
+                return Err(format!(
+                    "tier {:?} (app={:?}) may not invoke {}.{}, which is '{}' alone",
+                    peer.tier, ctx.app_id, destination, method, only
                 ));
             }
         }
@@ -711,6 +723,20 @@ mod tests {
         let ctx = AppCallContext { app_id: Some("settings"), granted_capabilities: Some(&caps) };
         assert!(check_method_call_with_context(&app, "org.pyxis.settings", "getAll", None, ctx).is_ok());
         assert!(Tier::Shell.is_privileged() && Tier::Root.is_privileged() && !Tier::App.is_privileged());
+    }
+
+    #[test]
+    fn only_the_browser_may_take_the_links_people_open() {
+        let app = PeerIdentity::for_test(10001, Tier::App);
+        let caps = vec!["browser".to_string()];
+        let take = |id| {
+            let ctx = AppCallContext { app_id: id, granted_capabilities: Some(&caps) };
+            check_method_call_with_context(&app, "org.pyxis.nova", "TakeBrowserUrls", None, ctx)
+        };
+        assert!(take(Some("org.pyxis.browser")).is_ok());
+        // Another app that may open links may not read them.
+        assert!(take(Some("com.example.mail")).is_err());
+        assert!(take(None).is_err());
     }
 
     #[test]

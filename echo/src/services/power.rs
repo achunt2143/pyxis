@@ -30,12 +30,15 @@ fn halt_command_spec(action: &str, delay: Option<u64>, systemd: bool) -> HaltCom
         let mut args = Vec::new();
         if let Some(secs) = delay.filter(|d| *d > 0) {
             args.push("-c".to_string());
-            args.push(format!("sleep {secs} && systemctl {action}"));
+            args.push(format!("sleep {secs} && systemctl --no-wall {action}"));
             return HaltCommandSpec {
                 program: "sh",
                 args,
             };
         }
+        // No broadcast to the terminals: it lands on tty1, which shows for a
+        // moment between Evo and the shutdown splash.
+        args.push("--no-wall".to_string());
         args.push(action.to_string());
         HaltCommandSpec {
             program: "systemctl",
@@ -371,21 +374,21 @@ mod tests {
             halt_command_spec("poweroff", None, true),
             HaltCommandSpec {
                 program: "systemctl",
-                args: vec!["poweroff".into()],
+                args: vec!["--no-wall".into(), "poweroff".into()],
             }
         );
         assert_eq!(
             halt_command_spec("reboot", Some(0), true),
             HaltCommandSpec {
                 program: "systemctl",
-                args: vec!["reboot".into()],
+                args: vec!["--no-wall".into(), "reboot".into()],
             }
         );
         assert_eq!(
             halt_command_spec("reboot", Some(3), true),
             HaltCommandSpec {
                 program: "sh",
-                args: vec!["-c".into(), "sleep 3 && systemctl reboot".into()],
+                args: vec!["-c".into(), "sleep 3 && systemctl --no-wall reboot".into()],
             }
         );
     }

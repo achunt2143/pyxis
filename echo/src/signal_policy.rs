@@ -73,6 +73,8 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
             "RegistryChanged" | "AppInstalled" | "AppUninstalled" | "AppLaunched"
             | "AppSuspended" | "AppResumed",
         ) => Capability("appManager:manage"),
+        // Says only that a link waits; `TakeBrowserUrls` has the address.
+        ("nova", "BrowserUrlsWaiting") => Capability("browser"),
         ("nova", "PermissionsChanged") => Capability("settings:write"),
         (
             "installer",

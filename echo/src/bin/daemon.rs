@@ -896,6 +896,15 @@ async fn register_filesystem_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
     Ok(())
 }
 
+/// `org.pyxis.power` `Closing {action}`: the machine is going down
+/// ("shutdown" or "reboot"), or null when it turned out not to be. Evo hears it
+/// (evo/src/shell/reveal.rs); no app does.
+async fn emit_closing(bus: &Arc<IPCBus>, action: Option<&str>) {
+    if let Err(e) = bus.emit_signal("org.pyxis.power", "Closing", json!({ "action": action })).await {
+        debug!("Closing not sent: {e}");
+    }
+}
+
 /// The shutdown sound, played to its end (at most 4 s) before the power goes.
 /// A missing sound or audio stack only means silence, never a failed
 /// shutdown.
@@ -1002,6 +1011,9 @@ async fn register_audio_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::e
                     Some(volume) => AudioService::set_volume(volume.min(100) as u8).await,
                     None => Err(anyhow::anyhow!("setVolume needs a numeric `volume`, 0-100")),
                 };
+                if result.is_ok() {
+                    services::sound::volume_tick();
+                }
                 reply(&bus, msg.header.message_id, result, Some(SIGNAL_VOLUME_CHANGED)).await
             })
         })
@@ -1685,16 +1697,25 @@ async fn register_power_handlers(
     info!("Registering power service handlers");
 
     // shutdown
+    let shutdown_bus = bus.clone();
     bus.router().register_handler(
         "org.pyxis.power",
         "shutdown",
         handler(move |msg| {
+            let bus = shutdown_bus.clone();
             Box::pin(async move {
                 let delay = msg.body.get("delay").and_then(|v| v.as_u64());
+                // Evo draws the desktop away before any app is closed.
+                if delay.unwrap_or(0) == 0 {
+                    emit_closing(&bus, Some("shutdown")).await;
+                }
                 play_shutdown_sound().await;
                 match services::power::PowerService::shutdown(delay) {
                     Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
-                    Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
+                    Err(e) => {
+                        emit_closing(&bus, None).await;
+                        Ok(Message::error(msg.header.message_id, &format!("{e:#}")))
+                    }
                 }
             })
         })
@@ -1702,16 +1723,25 @@ async fn register_power_handlers(
     );
 
     // reboot
+    let reboot_bus = bus.clone();
     bus.router().register_handler(
         "org.pyxis.power",
         "reboot",
         handler(move |msg| {
+            let bus = reboot_bus.clone();
             Box::pin(async move {
                 let delay = msg.body.get("delay").and_then(|v| v.as_u64());
+                // Evo draws the desktop away before any app is closed.
+                if delay.unwrap_or(0) == 0 {
+                    emit_closing(&bus, Some("reboot")).await;
+                }
                 play_shutdown_sound().await;
                 match services::power::PowerService::reboot(delay) {
                     Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
-                    Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
+                    Err(e) => {
+                        emit_closing(&bus, None).await;
+                        Ok(Message::error(msg.header.message_id, &format!("{e:#}")))
+                    }
                 }
             })
         })
@@ -2364,7 +2394,14 @@ async fn register_notification_handlers(
             Box::pin(async move {
                 let notification = NotificationStore::global().show(&msg.body);
                 if notification_should_sound(&notification) {
-                    if let Err(e) = services::sound::SoundService::system().play("notification").await {
+                    // One delivery, one cue. Callers cannot supply arbitrary sound paths.
+                    let cue = match notification.app_id.as_deref() {
+                        Some("org.pyxis.tasks") => "task",
+                        Some("org.pyxis.email") => "email",
+                        Some("org.pyxis.messaging") => "im-text",
+                        _ => "notification",
+                    };
+                    if let Err(e) = services::sound::SoundService::system().play(cue).await {
                         debug!("no notification sound: {e}");
                     }
                 }
@@ -2949,6 +2986,19 @@ async fn register_nova_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
         .into(),
     );
 
+    // TakeBrowserUrls() -> { urls } — links waiting for the running browser.
+    bus.router().register_handler(
+        "org.pyxis.nova",
+        "TakeBrowserUrls",
+        handler(move |msg| {
+            Box::pin(async move {
+                let urls = services::Nova::global().take_browser_urls();
+                Ok(Message::method_return(msg.header.message_id, json!({ "urls": urls })))
+            })
+        })
+        .into(),
+    );
+
     // List() -> { apps: [...] }
     bus.router().register_handler(
         "org.pyxis.nova",
@@ -3191,7 +3241,12 @@ async fn register_installer_handlers(
                     .install(&path, force)
                     .await
                 {
-                    Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
+                    Ok(result) => {
+                        if let Err(e) = services::sound::SoundService::system().play("success").await {
+                            debug!("no install completion sound: {e}");
+                        }
+                        Ok(Message::method_return(msg.header.message_id, result))
+                    }
                     Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
                 }
             })

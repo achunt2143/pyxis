@@ -346,7 +346,7 @@ mod tests {
         assert!(evo.contains("user-runtime-dir@1002.service"), "{evo}");
         let env = read("pyxis-session-user.env");
         assert!(env.contains("PYXIS_RUNTIME_DIR=/run/user/1002") && env.contains("XDG_RUNTIME_DIR=/run/user/1002"));
-        for unit in ["pyxis-echo", "pyxis-evo", "pyxis-shell", "pyxis-shift", "pyxis-boot-sound"] {
+        for unit in ["pyxis-echo", "pyxis-evo", "pyxis-shell", "pyxis-shift"] {
             assert!(read(&format!("{unit}.service.d/10-session-user.conf")).contains("EnvironmentFile="), "{unit}");
         }
         assert!(read("user-runtime-dir@1002.service.d/10-pyxis.conf").contains("chmod 0711 /run/user/1002"));

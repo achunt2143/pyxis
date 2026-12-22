@@ -42,7 +42,8 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::Instant;
 
 use crate::services::apphost::{AppHost, AppSession};
 use crate::services::filesystem::scope::{chown_tree, remove_app_data, valid_app_id};
@@ -88,23 +89,30 @@ const ORIGINS_MAP_FILE: &str = "/run/pyxis/nova/origins.map";
 /// `DEFAULT_VELA_PATH` and `scripts/create-rootfs.sh`'s install
 /// location).
 const VELA_BIN: &str = "/usr/lib/pyxis-gecko/vela";
-/// Vela's start page, its homepage and new tab: a static page the browser
-/// app ships (`packages/apps/browser/public/start/`), opened as a file so the
-/// ordinary browser window gives it no bridge.
+/// Vela's start page, its homepage and new tab, which is all the browser app
+/// ships (`packages/apps/browser/src/start/`). Opened as a file, so it has no
+/// `window.pyxis`; Vela itself gives this one address its tabs, bookmarks and
+/// history (`gecko/patches/pyxis/browser/actors/PyxisStartParent.sys.mjs`).
 const BROWSER_START_URL: &str = "file:///usr/share/pyxis/apps/org.pyxis.browser/webroot/start/index.html";
 
 /// The browser window's own prefs, after the shared set: open on the start
 /// page (the shared set's `browser.startup.page` 0 is a blank window), and
 /// use it for new tabs (`pyxis.newtab.url`, read by the AboutNewTab patch).
 /// Firefox shows its empty bookmarks bar ("For quick access, place your
-/// bookmarks here") over a new tab; the page has its own pinned sites.
+/// bookmarks here") over a new tab; the page lists the bookmarks itself.
 fn browser_start_prefs() -> String {
     format!(
         "// Vela's start page.\n\
          user_pref(\"browser.startup.page\", 1);\n\
          user_pref(\"browser.startup.homepage\", \"{BROWSER_START_URL}\");\n\
          user_pref(\"pyxis.newtab.url\", \"{BROWSER_START_URL}\");\n\
-         user_pref(\"browser.toolbars.bookmarks.visibility\", \"never\");\n"
+         user_pref(\"browser.toolbars.bookmarks.visibility\", \"never\");\n\
+         // Off for the apps in vela-defaults.js: DRM and call codecs, web push,\n\
+         // and finding a network's sign-in page.\n\
+         user_pref(\"media.gmp-manager.updateEnabled\", true);\n\
+         user_pref(\"media.gmp-provider.enabled\", true);\n\
+         user_pref(\"dom.push.connection.enabled\", true);\n\
+         user_pref(\"network.captive-portal-service.enabled\", true);\n"
     )
 }
 
@@ -266,22 +274,35 @@ static UID_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// unused one (from `APP_UID_BASE` up, never a hash) on first sight. Never
 /// hands out a uid that is already in the table to another app.
 fn allocate_app_uid(path: &Path, app_id: &str) -> Result<u32> {
+    Ok(allocate_app_uids(path, [app_id])?[0])
+}
+
+/// The same for several apps with one save: each save waits for the disk, and
+/// a first start that saved once per app kept the whole session waiting for
+/// up to 3 s.
+fn allocate_app_uids<'a>(path: &Path, app_ids: impl IntoIterator<Item = &'a str>) -> Result<Vec<u32>> {
     let _guard = UID_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let mut table = UidTable::load(path)?;
-    if let Some(uid) = table.apps.get(app_id) {
-        return Ok(*uid);
+    let mut changed = false;
+    let mut uids = Vec::new();
+    for app_id in app_ids {
+        if let Some(uid) = table.apps.get(app_id) {
+            uids.push(*uid);
+            continue;
+        }
+        let uid = table.next_free();
+        if uid >= APP_UID_BASE + APP_UID_SPAN {
+            anyhow::bail!("app uid range exhausted");
+        }
+        table.apps.insert(app_id.to_string(), uid);
+        table.high_water = uid;
+        changed = true;
+        uids.push(uid);
     }
-    let uid = table.next_free();
-    if uid >= APP_UID_BASE + APP_UID_SPAN {
-        anyhow::bail!("app uid range exhausted");
+    if changed {
+        table.save(path)?;
     }
-    if table.apps.values().any(|u| *u == uid) {
-        anyhow::bail!("uid {uid} is already allocated");
-    }
-    table.apps.insert(app_id.to_string(), uid);
-    table.high_water = uid;
-    table.save(path)?;
-    Ok(uid)
+    Ok(uids)
 }
 
 /// The uid app `app_id` runs as under `path`'s table, or the shared one.
@@ -1024,6 +1045,8 @@ pub struct Nova {
     /// Per-app runtime-revoked capabilities (`app_id -> revoked permissions`).
     revoked: RwLock<HashMap<String, Vec<String>>>,
     revoked_path: PathBuf,
+    /// Links opened while the browser runs, until it takes them.
+    browser_urls: Mutex<Vec<(Instant, String)>>,
 }
 
 impl Nova {
@@ -1035,6 +1058,7 @@ impl Nova {
             bus: RwLock::new(None),
             revoked: RwLock::new(initial_revoked),
             revoked_path,
+            browser_urls: Mutex::new(Vec::new()),
         }
     }
 
@@ -1170,6 +1194,15 @@ impl Nova {
             }
         }
         let count = found.len();
+        // All the new apps' uids in one save; what follows asks one by one.
+        if !shared_uid_mode() {
+            let mut ids: Vec<&str> =
+                found.keys().map(|id| Self::normalize_app_id(id)).filter(|id| !is_shell_app(id)).collect();
+            ids.sort_unstable();
+            if let Err(e) = allocate_app_uids(&uids_path(), ids) {
+                tracing::warn!("nova: app uids: {e:#}");
+            }
+        }
         if let Ok(mut reg) = self.registry.write() {
             *reg = found;
         }
@@ -1806,7 +1839,6 @@ impl Nova {
                 Path::new(PROFILES_ROOT),
                 url,
                 false,
-                Self::spawn_transient_command,
             )?;
             let already_running = res
                 .get("alreadyRunning")
@@ -2028,9 +2060,10 @@ impl Nova {
     ///   it activates, restores, and focuses the existing window without
     ///   spawning a duplicate `AppSession`.
     /// - When a live session already exists and `url` is a real `http(s)` URL,
-    ///   it invokes `vela --profile <profile_dir> <url>` as a transient remote
-    ///   command (outside `AppHost`, reaped cleanly) so the existing browser
-    ///   instance opens the URL without adding a duplicate dock item.
+    ///   it keeps the URL and emits `BrowserUrlsWaiting`; the running browser
+    ///   takes it (`PyxisLinks.sys.mjs`) and opens it in a tab. A second vela
+    ///   can't hand it over: Gecko does that over a D-Bus session bus, which
+    ///   apps don't have, and it said "Close Vela" instead.
     /// - When no live `"browser"` session exists, it launches one through
     ///   `AppHost::launch_raw` with `PYXIS_WINDOW_CLASS="browser"` so Evo and
     ///   Bloom bind its Wayland window under `"browser"`.
@@ -2040,7 +2073,6 @@ impl Nova {
             Path::new(PROFILES_ROOT),
             url,
             true,
-            Self::spawn_transient_command,
         )
     }
 
@@ -2091,27 +2123,16 @@ impl Nova {
         Ok((exec, args, env))
     }
 
-    fn spawn_transient_command(
-        exec_path: &Path,
-        args: &[String],
-        env: &HashMap<String, String>,
-    ) -> Result<()> {
-        let mut cmd = std::process::Command::new(exec_path);
-        cmd.args(args);
-        cmd.envs(env);
-        cmd.stdin(std::process::Stdio::null());
-        let mut child = cmd.spawn().with_context(|| {
-            format!("spawn '{}' for browser navigation", exec_path.display())
-        })?;
-        // Reap the short-lived remote client on a background thread so it never
-        // lingers as a zombie outside AppHost's pid_index.
-        std::thread::Builder::new()
-            .name("browser-remote-reap".to_string())
-            .spawn(move || {
-                let _ = child.wait();
-            })
-            .with_context(|| "spawn browser-remote reaper thread")?;
-        Ok(())
+    /// `nova.TakeBrowserUrls()`: the links waiting for the browser, oldest
+    /// first, each handed over once. One the browser never came for (it was
+    /// closing) is dropped, not opened in some later session.
+    pub fn take_browser_urls(&self) -> Vec<String> {
+        const KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+        std::mem::take(&mut *self.browser_urls.lock().unwrap_or_else(|e| e.into_inner()))
+            .into_iter()
+            .filter(|(since, _)| since.elapsed() < KEPT)
+            .map(|(_, url)| url)
+            .collect()
     }
 
     async fn send_restore_and_focus_checked(bus: Arc<IPCBus>, window_id: u32) -> Result<()> {
@@ -2154,17 +2175,13 @@ impl Nova {
         }
     }
 
-    fn open_external_browser_inner<F>(
+    fn open_external_browser_inner(
         &self,
         host: &AppHost,
         profiles_root: &Path,
         url: &str,
         focus_async: bool,
-        spawn_remote: F,
-    ) -> Result<Value>
-    where
-        F: FnOnce(&Path, &[String], &HashMap<String, String>) -> Result<()>,
-    {
+    ) -> Result<Value> {
         let url = url.trim();
         let target_url = if url.is_empty() || url.eq_ignore_ascii_case("about:blank") {
             None
@@ -2182,9 +2199,11 @@ impl Nova {
         {
             let _ = host.set_active(&existing.session_id);
             if let Some(nav_url) = target_url {
-                let (exec, args, env) =
-                    self.compose_external_browser_command_at(profiles_root, Some(nav_url))?;
-                spawn_remote(Path::new(exec), &args, &env)?;
+                self.browser_urls
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push((Instant::now(), nav_url.to_string()));
+                self.emit("BrowserUrlsWaiting", json!({}));
             }
             if focus_async {
                 self.trigger_restore_and_focus(&existing);
@@ -2247,6 +2266,13 @@ impl Nova {
     }
 
     fn ensure_profile_dir_at(&self, profiles_root: &Path, app_id: &str) -> Result<()> {
+        // The shell's profile is prepare-shell-profile's alone. This runs as
+        // Echo starts, beside it: on a slow disk Nova wrote last, the shell's
+        // user.js lost the lines that make the overlay transparent, and the
+        // desktop sat behind a white sheet until the next start.
+        if is_shell_app(app_id) {
+            return Ok(());
+        }
         let dir = profiles_root.join(app_id);
         fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
         #[cfg(unix)]
@@ -2257,22 +2283,19 @@ impl Nova {
             fs::set_permissions(&dir, perms)?;
             // vela runs as the app user (see `contained_launch`); the profile
             // dir must be owned by that user or Gecko can't write its profile
-            // (prefs, storage, startupCache). The shell's own profile is the
-            // boot script's, and stays geckouser's: its vela is not Nova's.
-            if !is_shell_app(app_id) {
-                let (uid, gid) = app_owner(app_id);
-                if fs::metadata(&dir)?.uid() != uid || fs::metadata(&dir)?.gid() != gid {
-                    // First launch as the app user, or a profile left by an
-                    // image from before apps had a user of their own: its
-                    // files are geckouser's and the app could not write them.
-                    if let Err(e) = chown_tree(&dir, uid, gid) {
-                        tracing::warn!("nova: giving {} to the app user: {:#}", dir.display(), e);
-                    }
+            // (prefs, storage, startupCache).
+            let (uid, gid) = app_owner(app_id);
+            if fs::metadata(&dir)?.uid() != uid || fs::metadata(&dir)?.gid() != gid {
+                // First launch as the app user, or a profile left by an
+                // image from before apps had a user of their own: its
+                // files are geckouser's and the app could not write them.
+                if let Err(e) = chown_tree(&dir, uid, gid) {
+                    tracing::warn!("nova: giving {} to the app user: {:#}", dir.display(), e);
                 }
-                let app_home = Path::new(APP_HOME);
-                if app_home.is_dir() {
-                    let _ = fs::set_permissions(app_home, fs::Permissions::from_mode(0o750));
-                }
+            }
+            let app_home = Path::new(APP_HOME);
+            if app_home.is_dir() {
+                let _ = fs::set_permissions(app_home, fs::Permissions::from_mode(0o750));
             }
         }
         self.write_profile_prefs(&dir, app_id)?;
@@ -2386,6 +2409,10 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
         let mut prefs = prefs.to_string();
         if app_id == Self::EXTERNAL_BROWSER_APP_ID {
             prefs.push_str(&browser_start_prefs());
+        } else {
+            // A single-purpose window never uses a new tab. Avoid building a
+            // hidden about:newtab alongside its first visible frames.
+            prefs.push_str("user_pref(\"browser.newtab.preload\", false);\n");
         }
         let path = dir.join("user.js");
         // The profile dir is the app user's, and root writes into it, so the
@@ -3235,6 +3262,10 @@ mod tar_tests {
         t.apps.insert("x".into(), 10_005);
         t.save(&path).unwrap();
         let y = allocate_app_uid(&path, "y").unwrap();
+        let many = allocate_app_uids(&path, ["p", "y", "q"]).unwrap();
+        assert_eq!(many[1], y, "known ones keep theirs");
+        assert!(many[0] > y && many[2] > many[0], "new ones are new: {many:?}");
+        assert_eq!(allocate_app_uid(&path, "q").unwrap(), many[2], "and are saved");
         assert_eq!(y, 10_006, "the next uid is above everything in the table");
         // A corrupt table fails closed to the shared user, not to a guess.
         fs::write(&path, "not json").unwrap();
@@ -3308,6 +3339,19 @@ mod tar_tests {
     }
 
     #[test]
+    fn the_shells_profile_is_never_touched() {
+        let dir = tempfile::tempdir().unwrap();
+        let shell = dir.path().join("org.pyxis.bloom");
+        fs::create_dir_all(&shell).unwrap();
+        fs::write(shell.join("user.js"), "the boot script's").unwrap();
+        let nova = Nova::new();
+        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom").unwrap();
+        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom-overlay").unwrap();
+        assert_eq!(fs::read_to_string(shell.join("user.js")).unwrap(), "the boot script's");
+        assert!(!dir.path().join("org.pyxis.bloom-overlay").exists());
+    }
+
+    #[test]
     fn no_profile_can_fall_into_safe_mode() {
         // An app closed during start-up counts as a start-up crash; past
         // Gecko's limit a chromeless vela exits at once on every launch after.
@@ -3348,13 +3392,17 @@ mod tar_tests {
         // After the shared set's 0, so it wins.
         assert!(browser.rfind("browser.startup.page\", 1)").unwrap() > browser.find("browser.startup.page\", 0)").unwrap());
         let notes = read("notes");
+        let no_preload = r#"user_pref("browser.newtab.preload", false);"#;
+        assert!(notes.contains(no_preload));
+        assert!(include_str!("../../../system/share/shell-user.js").contains(no_preload));
+        assert!(!browser.contains("browser.newtab.preload"));
         assert!(!notes.contains("pyxis.newtab.url") && !notes.contains("browser.startup.homepage\""));
         // The page the prefs name is the one the browser app ships.
         // (Checked when the sibling pyxis-experience checkout is there.)
         let experience = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pyxis-experience");
         if experience.is_dir() {
-            let page = experience.join("packages/apps/browser/public/start/index.html");
-            assert!(page.exists(), "{} missing", page.display());
+            let build = fs::read_to_string(experience.join("packages/apps/browser/vite.config.ts")).unwrap();
+            assert!(build.contains("fileName: 'start/index.html'"), "the browser app no longer builds the page");
         }
         assert!(BROWSER_START_URL.ends_with("/org.pyxis.browser/webroot/start/index.html"));
     }
@@ -4007,6 +4055,7 @@ mod tar_tests {
             bus: RwLock::new(None),
             revoked: RwLock::new(load_revoked_permissions(&path)),
             revoked_path: path,
+            browser_urls: Mutex::new(Vec::new()),
         };
         let nova = make_nova(revoked_path.clone());
 
@@ -4166,6 +4215,7 @@ mod tar_tests {
             bus: RwLock::new(None),
             revoked: RwLock::new(load_revoked_permissions(&revoked_path)),
             revoked_path,
+            browser_urls: Mutex::new(Vec::new()),
         }
     }
 
@@ -4248,14 +4298,8 @@ mod tar_tests {
 
         // Calling with empty or about:blank reuses the live session without spawning.
         for empty_url in ["", "about:blank", "ABOUT:BLANK"] {
-            let mut spawned = false;
-            let res = nova
-                .open_external_browser_inner(&host, &profiles, empty_url, false, |_, _, _| {
-                    spawned = true;
-                    Ok(())
-                })
-                .unwrap();
-            assert!(!spawned, "must not spawn for {empty_url:?} while live");
+            let res = nova.open_external_browser_inner(&host, &profiles, empty_url, false).unwrap();
+            assert!(nova.take_browser_urls().is_empty(), "nothing to open for {empty_url:?}");
             assert_eq!(res["appId"], "org.pyxis.browser");
             assert_eq!(res["sessionId"], existing.session_id);
             assert_eq!(res["windowId"], 42);
@@ -4263,50 +4307,27 @@ mod tar_tests {
             assert_eq!(host.list_running().len(), 1);
         }
 
-        // Calling with a real URL dispatches a transient remote command (without
-        // creating a second AppSession) and returns the same "org.pyxis.browser" session.
-        let mut remote_calls: Vec<(PathBuf, Vec<String>, HashMap<String, String>)> = Vec::new();
-        let res = nova
-            .open_external_browser_inner(
-                &host,
-                &profiles,
-                "https://pyxis.example/docs",
-                false,
-                |exec_path, cmd_args, cmd_env| {
-                    remote_calls.push((
-                        exec_path.to_path_buf(),
-                        cmd_args.to_vec(),
-                        cmd_env.clone(),
-                    ));
-                    Ok(())
-                },
-            )
-            .unwrap();
-        assert_eq!(remote_calls.len(), 1);
-        assert_eq!(remote_calls[0].0, Path::new(WLCTX_BIN));
-        assert!(remote_calls[0].1.ends_with(&[
-            "--".to_string(),
-            VELA_BIN.to_string(),
-            "--profile".to_string(),
-            expected_profile,
-            "https://pyxis.example/docs".to_string(),
-        ]));
+        // Real URLs wait for the running browser, in order, and are handed
+        // over once; no process and no second AppSession is made.
+        for url in ["https://pyxis.example/docs", "http://pyxis.example/two"] {
+            let res = nova.open_external_browser_inner(&host, &profiles, url, false).unwrap();
+            assert_eq!(res["appId"], "org.pyxis.browser");
+            assert_eq!(res["sessionId"], existing.session_id);
+            assert_eq!(res["url"], url);
+            assert_eq!(res["alreadyRunning"], true);
+            assert_eq!(host.list_running().len(), 1);
+        }
         assert_eq!(
-            remote_calls[0].2.get("PYXIS_WINDOW_CLASS").map(String::as_str),
-            Some("org.pyxis.browser")
+            nova.take_browser_urls(),
+            ["https://pyxis.example/docs", "http://pyxis.example/two"]
         );
-        assert_eq!(res["appId"], "org.pyxis.browser");
-        assert_eq!(res["sessionId"], existing.session_id);
-        assert_eq!(res["url"], "https://pyxis.example/docs");
-        assert_eq!(res["alreadyRunning"], true);
-        assert_eq!(host.list_running().len(), 1);
+        assert!(nova.take_browser_urls().is_empty());
 
         // Non-http(s) URLs (other than empty / about:blank) are still rejected.
         assert!(nova
-            .open_external_browser_inner(&host, &profiles, "javascript:alert(1)", false, |_, _, _| {
-                unreachable!("must reject non-http(s) URL before spawning")
-            })
+            .open_external_browser_inner(&host, &profiles, "javascript:alert(1)", false)
             .is_err());
+        assert!(nova.take_browser_urls().is_empty());
     }
 
     #[test]
