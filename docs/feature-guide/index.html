@@ -218,7 +218,8 @@ dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: 
     <a href="#motion"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>Motion</a>
     <a href="#yours"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>Make it yours</a>
     <a href="#safe"><svg width="12" height="12" fill="var(--blue-fill)"><use href="#sq"/></svg>Lock and safety</a>
-    <a href="#apps"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>The apps</a>
+    <a href="#install"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>Install, update, recover</a>
+    <a href="#apps"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>The apps</a>
     <a href="#keys"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>Shortcuts</a>
   </nav>
 </header>
@@ -610,10 +611,73 @@ dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: 
   </div>
 </section>
 
+<!-- ============ INSTALL, UPDATE, RECOVER ============ -->
+<section class="chapter" id="install">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg>Chapter six</div>
+    <h2>Install, update, recover</h2>
+    <p>Pyxis installs from a USB stick or a disc, updates itself with a way back if an update goes wrong, and has a recovery system of its own for when a start keeps failing.</p>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>Installing Pyxis</h3>
+      <p class="def">Start the computer from the Pyxis USB stick or disc and choose <span class="tag">Try or install Pyxis</span>. A live session starts and <em>Install Pyxis</em> opens: language, keyboard, disk, encryption, your account, time zone, and a review.</p>
+      <ul class="can">
+        <li>Try Pyxis first if you like; the installer is in the launch bar when you're ready.</li>
+        <li>Nothing is written to the disk until you type its name back on the last page, and the stick you started from can't be chosen.</li>
+        <li>No network needed: the stick carries everything.</li>
+        <li>Turn on <span class="tag">Encrypt the disk</span> and choose a passphrase. Pyxis asks for it at every start; a forgotten passphrase can't be recovered.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure><button class="shot" type="button"><img src="shots/tour-install-welcome.webp" alt="Install Pyxis welcome page with Try Pyxis and Install" loading="lazy" width="1280" height="800"></button><figcaption>The installer opens by itself in the live session.</figcaption></figure>
+      <figure><button class="shot" type="button"><img src="shots/tour-install-encryption.webp" alt="Install Pyxis encryption page with the passphrase entered twice" loading="lazy" width="1280" height="800"></button><figcaption>Encryption is one switch and a passphrase.</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>First-boot setup</h3>
+      <p class="def">A computer that came with Pyxis, or one that Recovery has erased, starts with <em>Welcome to Pyxis</em>: the installer's account, language, keyboard and time zone pages, without the disk.</p>
+    </div>
+    <figure><button class="shot" type="button"><img src="shots/tour-first-boot.webp" alt="Welcome to Pyxis window with a Get started button" loading="lazy" width="1280" height="800"></button></figure>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>Updates</h3>
+      <p class="def"><em>Settings &rarr; Updates</em> checks for a new version, downloads it and restarts into it. Pyxis keeps the version you had, so an update that doesn't start properly is undone by itself.</p>
+      <ul class="can">
+        <li>A new version gets three tries to start and show the desktop. If it never does, the computer goes back to the one that worked, and Settings says so and why.</li>
+        <li>Downloading an update, or changing the channel, asks for your password.</li>
+        <li>Choose <span class="tag">Stable</span>, <span class="tag">Beta</span> or <span class="tag">Dev</span>, and see what was installed when under History.</li>
+      </ul>
+    </div>
+    <figure><button class="shot" type="button"><img src="shots/tour-updates.webp" alt="Settings Updates with an update available and Download update" loading="lazy" width="1280" height="800"></button></figure>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>Pyxis Recovery</h3>
+      <p class="def">Choose <span class="tag">Pyxis Recovery</span> in the boot menu, or let the computer start it by itself after three failed starts. Use the arrow keys or the numbers.</p>
+      <ul class="can">
+        <li><b>Start another version</b> of Pyxis, if an older one is still there.</li>
+        <li><b>Reset Pyxis, keep my files</b>: settings, accounts and installed apps go back to new; your files and apps' data stay.</li>
+        <li><b>Check and repair my files</b>, or <b>copy them to a USB drive</b> first.</li>
+        <li><b>Reinstall Pyxis from a USB drive</b>, <b>read the logs</b>, or <b>open a command line</b> (it asks for your password).</li>
+        <li><b>Erase everything</b>, after you type <code>erase everything</code>. The next start is first-boot setup.</li>
+        <li>An encrypted disk asks for its passphrase before Recovery touches your files.</li>
+      </ul>
+    </div>
+    <figure><button class="shot" type="button"><img src="shots/tour-recovery-menu.webp" alt="The Pyxis Recovery menu with ten numbered actions" loading="lazy" width="1280" height="800"></button></figure>
+  </div>
+</section>
+
 <!-- ============ APPS ============ -->
 <section class="chapter" id="apps">
   <div class="chapter-head">
-    <div class="eyebrow"><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg>Chapter six</div>
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg>Chapter seven</div>
     <h2>The apps</h2>
     <p>Eight apps come with Pyxis. More can be installed with the App Installer.</p>
   </div>
@@ -621,8 +685,8 @@ dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: 
   <div class="apps">
     <div class="app">
       <div class="app-head"><span class="app-icon" style="background:#c87414"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><h3>Files</h3></div>
-      <p>Browse your home folder, Documents, Downloads, Pictures and the rest. List or grid view, sort, search, new folders, and how much space is left.</p>
-      <button class="shot" type="button"><img src="shots/tour-app-files.webp" alt="The Files app on the Home folder" loading="lazy" width="1280" height="800"></button>
+      <p>Browse your home folder, Documents, Downloads, Pictures and the rest. Places on one side and the folder on the other, with Go, View and New Folder at the bottom; on a narrow window it shows one pane at a time.</p>
+      <button class="shot" type="button"><img src="shots/tour-app-files.webp" alt="The Files app on the Home folder, with Favorites and Storage beside it and Go, View and New Folder at the bottom" loading="lazy" width="1280" height="800"></button>
     </div>
     <div class="app">
       <div class="app-head"><span class="app-icon" style="background:#d4a100"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg></span><h3>Notes</h3></div>
@@ -688,7 +752,7 @@ dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: 
 </section>
 
 <footer>
-  <span>Pyxis 0.1.0, alpha 5 · November 2026</span>
+  <span>Pyxis · updated for alpha 7 · December 2026</span>
   <span>Screenshots from a running Pyxis system at 1280 × 800.</span>
 </footer>
 

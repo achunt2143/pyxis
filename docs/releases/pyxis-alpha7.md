@@ -35,7 +35,7 @@ Alpha 7 ("Install, update, recover") is the release where Pyxis stops being a di
 
 - Settled **D3** (A/B images updated by `systemd-sysupdate`) and **D5** (Slint on `linuxkms` for Recovery).
 - New on-device suites, each run end to end in QEMU:
-  - `alpha7-install`: from the ISO to a blank disk and the first start of the new account, by clicks through the installer and through the setup service, with and without encryption.
+  - `alpha7-install`: from the ISO to a blank disk and the first start of the new account, by clicks through the installer and through the setup service, with and without encryption. Both installed disks were then started twice more: files written in the home, `/etc` and `/var` on one start were there on the next.
   - `alpha7-update`: A → B → a broken C that fails three times → back to B → Recovery starts C.
   - `alpha7-recovery`: three failed starts land in Recovery by themselves; reset keeping files, file check, copy to USB, start the reset version, erase everything, then first-boot setup on the erased disk.
   - `alpha7-luks`, `alpha7-live` (CD, USB and the Recovery entry), `alpha7-harness` and `alpha7-no-password-install`.
@@ -44,6 +44,7 @@ Alpha 7 ("Install, update, recover") is the release where Pyxis stops being a di
 
 ## Known issues
 
+- **This ISO is a development build.** It is the image every check above ran on, and the test harness needs its root console. So, unlike alpha 6's image: the console and the serial port open a root shell with no password, on the live medium and on every computer installed from it; packages install unsigned; and updates are checked against the development key. Use it in a VM or on a spare computer, not on one you share. A release build (login prompts, signed packages only) waits on the offline release key.
 - **Not yet run on real hardware.** Reference laptop 1 (alpha 7's last exit criterion) still has to be installed and booted. Until then every check above is a VM's.
 - **No release signing key yet.** Every channel and image here is signed with the development key, which only dev images trust. The release key is to be made offline and kept there; until it is, a release image has no Pyxis key to check updates against. TUF-style metadata, the written key ceremony and Secure Boot are alpha 12.
 - **In QEMU, an EFI variable write can kill the screen.** On QEMU 10.2.1 with virgl, writing an EFI variable while something draws (the installer's boot-entry step does) makes QEMU drop the guest's GL contexts: the installer may freeze on its progress page or the screen go black, though the install finishes and the disk boots. Real hardware is not affected; this is a QEMU bug.
@@ -53,4 +54,15 @@ Alpha 7 ("Install, update, recover") is the release where Pyxis stops being a di
 
 ## Trying it
 
-Build the install medium with `make iso`, then boot `target/iso/pyxis-<version>.iso` in QEMU with a blank disk (`scripts/serial-tests/alpha7-install/README.md` has the command line), or write it to a USB stick. `make run` still boots the dev image directly.
+Download `pyxis-0.7.0-alpha7.iso.xz` from the GitHub release, check it against `pyxis-0.7.0-alpha7.iso.xz.sha256`, and unpack it:
+
+```bash
+sha256sum -c pyxis-0.7.0-alpha7.iso.xz.sha256
+xz -d pyxis-0.7.0-alpha7.iso.xz
+```
+
+Then boot `pyxis-0.7.0-alpha7.iso` in a VM with UEFI firmware, 4 GB of memory and a blank disk of at least 16 GiB (`scripts/serial-tests/alpha7-install/README.md` has a QEMU command line), or write it to a USB stick and boot a spare computer from it. Choose "Try or install Pyxis" and the installer opens by itself.
+
+To build it yourself: `make image-dev && make iso` writes `target/iso/pyxis-<version>.iso`. `make run` still boots the dev image directly.
+
+For a visual walkthrough of Alpha 7, open [`docs/history/alpha7/index.html`](../history/alpha7/index.html), and the [feature guide](../feature-guide/index.html) for everything Pyxis does.
