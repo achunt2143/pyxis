@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pyxis alpha 7</title>
+<meta name="description" content="Alpha 7 (Install, update, recover): an installer on a USB stick or disc, disk encryption, A/B updates with automatic rollback, and Pyxis Recovery.">
+<style>
+:root{--bg:#fafbfc;--fg:#1c2230;--mut:#5b6577;--line:#dde2ea;--code:#eef1f6;--acc:#2f6fed}
+@media(prefers-color-scheme:dark){:root{--bg:#0e121b;--fg:#e4e8f0;--mut:#98a2b5;--line:#262d3b;--code:#171d29;--acc:#7aa5ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 80px}
+h1,h2,h3,h4{line-height:1.25;margin:2em 0 .6em}h1{margin-top:0;font-size:2.1rem}
+h2{border-bottom:1px solid var(--line);padding-bottom:.3em}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+code{background:var(--code);padding:.12em .35em;border-radius:5px;font-size:.88em}
+pre{background:var(--code);padding:14px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:var(--mut)}
+</style></head><body><main>
+<p><a href="../../">&larr; Pyxis docs</a> &middot; <a href="../../history/alpha7/">Alpha 7 tour &rarr;</a></p>
+<h1 dir="auto">Pyxis alpha 7</h1>
+<p dir="auto">Alpha 7 ("Install, update, recover") is the release where Pyxis stops being a disk image you boot in a VM and becomes a system you can install. It boots from a USB stick or a disc, installs itself to a disk, encrypts it if you ask, updates itself from a signed channel with automatic rollback, and comes with a recovery environment for when something goes wrong.</p>
+<h2 dir="auto">Highlights</h2>
+<ul dir="auto">
+<li><strong>An installer.</strong> <code class="notranslate">make iso</code> builds one hybrid UEFI image that boots from a USB stick or a disc. It starts a live session ("Try Pyxis") and opens <strong>Install Pyxis</strong>, a wizard built on Remochi: language, keyboard, disk, optional encryption, account, time zone, a review that asks you to type the disk's model, then progress and restart.</li>
+<li><strong>A/B system images.</strong> The system is read-only and lives in one of two slots, each with its own kernel image (UKI). Your data has its own partition. systemd-boot counts boot attempts, and a health check (Echo, Evo and the shell's first paint within two minutes) decides whether a new version is kept.</li>
+<li><strong>Updates with rollback.</strong> <code class="notranslate">org.pyxis.update</code> downloads a signed update into the other slot and boots it with three tries. If it never comes up healthy, the computer goes back to the version that worked, and <strong>Settings → Updates</strong> says which version it went back to and why.</li>
+<li><strong>Pyxis Recovery.</strong> A small recovery system of its own (under 64 MB) with a menu: start another version, reset Pyxis keeping your files, check and repair your files, copy them to a USB drive, reinstall from USB, read the logs, open a command line, erase everything. It is in the boot menu, and the computer starts it by itself after repeated failed boots.</li>
+<li><strong>Encrypted disks.</strong> Choose a passphrase in the installer and the data partition is LUKS2 (AES-XTS, Argon2id). Pyxis asks for it at every start, and Recovery asks before it touches your files.</li>
+</ul>
+<h2 dir="auto">Installing</h2>
+<ul dir="auto">
+<li>The install medium (<code class="notranslate">target/iso/pyxis-&lt;version&gt;.iso</code>) has two boot entries, "Try or install Pyxis" and "Pyxis Recovery", and carries the signed update channel, so an install needs no network.</li>
+<li>The installer never sees a device path: it picks a disk by an id the setup service gave it, the service refuses the medium it booted from, and nothing is written until the disk's model has been typed back.</li>
+<li>The account you make replaces the <code class="notranslate">geckouser</code> of earlier images. Everything that used to assume uid 1000 (bus permissions, Nova's app owner, the terminal, sound, file access, the lock screen) now looks up the session user.</li>
+<li>Your keyboard layout, time zone and language carry into the installed system. The layout is read from <code class="notranslate">/etc/default/keyboard</code>, because Debian replaces <code class="notranslate">vconsole.conf</code> with a link to it at every boot.</li>
+<li>Preinstalled images, and a computer after a reset, start in <strong>first-boot setup</strong>, the same app without the disk pages, which makes the account and sets its password.</li>
+</ul>
+<h2 dir="auto">Updating</h2>
+<ul dir="auto">
+<li>Updates come from a static channel (<code class="notranslate">scripts/pyxis-update-publish.py</code>): a GPG-signed index and full root images. Deltas come in beta.</li>
+<li><strong>Settings → Updates</strong> shows the version and channel, checks, downloads and restarts, keeps a history, and lets you pick dev, beta or stable. Downloading or changing the channel goes through the root-access dialog every time.</li>
+<li>Data migrations run on the first boot of a new version and only ever add or copy, so the older version can still read your data after a rollback.</li>
+<li>Installed packages now live in <code class="notranslate">/var/lib/pyxis/apps</code>, because the system is read-only. <strong>Packages built for alpha 6 must be rebuilt</strong> with this release's <code class="notranslate">pyxis-sdk</code>.</li>
+</ul>
+<h2 dir="auto">Polish</h2>
+<ul dir="auto">
+<li><strong>Files</strong> is redesigned on Remochi's time line: places and the folder as panes, commands in menus at the bottom, one pane at a time when the window is narrow.</li>
+<li>A scrub of every screen for text that explained the obvious, repeated its title or described internals. Settings lost about 45 such lines, the root-access prompt its paragraph about sudo, and empty states are short ("No notifications").</li>
+<li>With no password set, a root action such as installing a package is refused straight away with "Set a password in Settings → Users &amp; Lock first." It used to open a password dialog that could not be closed.</li>
+</ul>
+<h2 dir="auto">Under the hood</h2>
+<ul dir="auto">
+<li>Settled <strong>D3</strong> (A/B images updated by <code class="notranslate">systemd-sysupdate</code>) and <strong>D5</strong> (Slint on <code class="notranslate">linuxkms</code> for Recovery).</li>
+<li>New on-device suites, each run end to end in QEMU:
+<ul dir="auto">
+<li><code class="notranslate">alpha7-install</code>: from the ISO to a blank disk and the first start of the new account, by clicks through the installer and through the setup service, with and without encryption. Both installed disks were then started twice more: files written in the home, <code class="notranslate">/etc</code> and <code class="notranslate">/var</code> on one start were there on the next.</li>
+<li><code class="notranslate">alpha7-update</code>: A → B → a broken C that fails three times → back to B → Recovery starts C.</li>
+<li><code class="notranslate">alpha7-recovery</code>: three failed starts land in Recovery by themselves; reset keeping files, file check, copy to USB, start the reset version, erase everything, then first-boot setup on the erased disk.</li>
+<li><code class="notranslate">alpha7-luks</code>, <code class="notranslate">alpha7-live</code> (CD, USB and the Recovery entry), <code class="notranslate">alpha7-harness</code> and <code class="notranslate">alpha7-no-password-install</code>.</li>
+</ul>
+</li>
+<li>The test harness gained <code class="notranslate">--cdrom</code>, <code class="notranslate">--usb</code>, blank <code class="notranslate">--disk</code>s, a kept <code class="notranslate">--nvram</code>, <code class="notranslate">--update-server</code>, and <code class="notranslate">--boot-answer</code> for questions asked before any shell.</li>
+<li>Fixes found by those suites include: systemd-pull verifies with <code class="notranslate">gpg</code>, not <code class="notranslate">gpgv</code>; systemd-pull doesn't decompress zstd, so the channel uses xz; systemd-boot's one-shot entry is named without its boot counter; and a counted boot that ends in the emergency shell restarts rather than waiting there.</li>
+</ul>
+<h2 dir="auto">Known issues</h2>
+<ul dir="auto">
+<li><strong>This ISO is a development build.</strong> It is the image every check above ran on, and the test harness needs its root console. So, unlike alpha 6's image: the console and the serial port open a root shell with no password, on the live medium and on every computer installed from it; packages install unsigned; and updates are checked against the development key. Use it in a VM or on a spare computer, not on one you share. A release build (login prompts, signed packages only) waits on the offline release key.</li>
+<li><strong>Not yet run on real hardware.</strong> Reference laptop 1 (alpha 7's last exit criterion) still has to be installed and booted. Until then every check above is a VM's.</li>
+<li><strong>No release signing key yet.</strong> Every channel and image here is signed with the development key, which only dev images trust. The release key is to be made offline and kept there; until it is, a release image has no Pyxis key to check updates against. TUF-style metadata, the written key ceremony and Secure Boot are alpha 12.</li>
+<li><strong>In QEMU, an EFI variable write can kill the screen.</strong> On QEMU 10.2.1 with virgl, writing an EFI variable while something draws (the installer's boot-entry step does) makes QEMU drop the guest's GL contexts: the installer may freeze on its progress page or the screen go black, though the install finishes and the disk boots. Real hardware is not affected; this is a QEMU bug.</li>
+<li>On a serial console the LUKS passphrase is echoed as it is typed. The screen is not affected.</li>
+<li>The passphrase prompt at boot is plain text until alpha 8 draws it.</li>
+<li>Public images still leave out system sounds until Pyxis has its own (alpha 8).</li>
+</ul>
+<h2 dir="auto">Trying it</h2>
+<p dir="auto">Download <code class="notranslate">pyxis-0.7.0-alpha7.iso.xz</code> from the GitHub release, check it against <code class="notranslate">pyxis-0.7.0-alpha7.iso.xz.sha256</code>, and unpack it:</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">sha256sum -c pyxis-0.7.0-alpha7.iso.xz.sha256
+xz -d pyxis-0.7.0-alpha7.iso.xz</pre></div>
+<p dir="auto">Then boot <code class="notranslate">pyxis-0.7.0-alpha7.iso</code> in a VM with UEFI firmware, 4 GB of memory and a blank disk of at least 16 GiB (<code class="notranslate">scripts/serial-tests/alpha7-install/README.md</code> has a QEMU command line), or write it to a USB stick and boot a spare computer from it. Choose "Try or install Pyxis" and the installer opens by itself.</p>
+<p dir="auto">To build it yourself: <code class="notranslate">make image-dev &amp;&amp; make iso</code> writes <code class="notranslate">target/iso/pyxis-&lt;version&gt;.iso</code>. <code class="notranslate">make run</code> still boots the dev image directly.</p>
+<p dir="auto">For a visual walkthrough of Alpha 7, open <a href="../../history/alpha7/"><code class="notranslate">docs/history/alpha7/index.html</code></a>, and the <a href="../../feature-guide/">feature guide</a> for everything Pyxis does.</p></main></body></html>

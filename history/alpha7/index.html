@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pyxis alpha 7</title>
+<meta name="description" content="Pyxis alpha 7: install, update, recover.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap">
+<style>
+/* Layout: a long guided walk; each feature is a text column beside its screenshot, framed in Pyxis's waterdrop corner (16 4 16 16). */
+:root {
+  --paper: #f5f3f6;
+  --card: #ffffff;
+  --ink: #26222b;
+  --quiet: #6b6473;
+  --line: #e1dce5;
+  --chip: #ebe7ee;
+  --red: #e23d3d;      /* the spinner's red, deepened for text */
+  --blue: #2a7ea6;     /* the spinner's blue, deepened for text */
+  --yellow: #c98a00;   /* the spinner's yellow, deepened for text */
+  --red-fill: #ff4a4a;
+  --blue-fill: #69cdff;
+  --yellow-fill: #ffb80d;
+  --shadow: 0 1px 2px rgba(38,34,43,.06), 0 10px 30px rgba(38,34,43,.10);
+  --display: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --body: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --drop: 16px 4px 16px 16px;
+  --drop-sm: 10px 3px 10px 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+    --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+  --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--body); font-size: 17px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* ---------- top ---------- */
+header.top { padding-block: 56px 28px; display: grid; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 14px; color: var(--quiet); font-size: 13px; letter-spacing: .32em; text-transform: uppercase; }
+.brand .shapes { display: inline-flex; gap: 6px; }
+h1 { font-family: var(--display); font-weight: 300; font-size: clamp(56px, 11vw, 120px); letter-spacing: .28em; line-height: 1; margin-right: -.28em; }
+.lede { font-size: clamp(19px, 2.3vw, 23px); max-width: 42ch; color: var(--ink); }
+.lede em { font-style: italic; font-weight: 700; }
+.hero-shot { margin-top: 8px; }
+
+nav.chapters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px 0; }
+nav.chapters a {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink);
+  background: var(--chip); padding: 7px 14px 7px 11px; border-radius: var(--drop-sm); font-size: 14px;
+}
+nav.chapters a:hover { background: var(--line); }
+
+/* ---------- shots ---------- */
+.shot {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in;
+  border-radius: var(--drop); overflow: hidden; box-shadow: var(--shadow); line-height: 0;
+}
+.shot img { width: 100%; height: auto; display: block; }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+figcaption { font-size: 14px; color: var(--quiet); line-height: 1.45; }
+
+/* ---------- chapters ---------- */
+section.chapter { padding-block: 72px 8px; border-top: 1px solid var(--line); margin-top: 56px; }
+.chapter-head { display: grid; gap: 12px; margin-bottom: 40px; max-width: 62ch; }
+.eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: .28em; text-transform: uppercase; color: var(--quiet); }
+h2 { font-family: var(--display); font-weight: 300; font-size: clamp(34px, 5vw, 52px); letter-spacing: .18em; text-transform: uppercase; line-height: 1.1; }
+.chapter-head p { color: var(--quiet); font-size: 18px; }
+
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; padding-block: 36px; }
+.feature + .feature { border-top: 1px dashed var(--line); }
+.feature.flip > .text { order: 2; }
+.feature.wide { grid-template-columns: 1fr; }
+.feature .text { display: grid; gap: 14px; min-width: 0; }
+h3 { font-weight: 700; font-size: 24px; line-height: 1.25; }
+.def { font-size: 18px; }
+.def em { font-style: italic; font-weight: 700; }
+ul.can { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ul.can li { position: relative; padding-left: 22px; }
+ul.can li::before {
+  content: ""; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px;
+  border-radius: 4px 1px 4px 4px; background: var(--blue-fill);
+}
+
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+
+footer { padding-block: 64px 72px; color: var(--quiet); font-size: 14px; border-top: 1px solid var(--line); margin-top: 72px; display: grid; gap: 6px; }
+
+/* lightbox */
+dialog#zoom { padding: 0; border: 0; background: transparent; max-width: min(1400px, 96vw); width: 96vw; }
+dialog#zoom::backdrop { background: rgba(10, 8, 14, .82); }
+dialog#zoom img { width: 100%; height: auto; display: block; border-radius: var(--drop); }
+dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: center; }
+
+@media (max-width: 860px) {
+  .feature, .feature.flip { grid-template-columns: 1fr; gap: 22px; }
+  .feature.flip > .text { order: 0; }
+}
+@media (max-width: 520px) {
+  .duo { grid-template-columns: 1fr; }
+  h1 { letter-spacing: .18em; margin-right: -.18em; }
+}
+
+/* history additions */
+.pager { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pager a { text-decoration: none; display: grid; gap: 2px; padding: 14px 18px; background: var(--card);
+  border-radius: var(--drop); box-shadow: var(--shadow); min-width: 0; color: var(--ink); }
+.pager a small { color: var(--quiet); font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+.pager a:hover { background: var(--chip); }
+.pager .next { margin-left: auto; text-align: right; }
+.crumb { font-size: 14px; } .crumb a { text-decoration: none; }
+.note { background: var(--card); border-radius: var(--drop); box-shadow: var(--shadow); padding: 18px 22px; color: var(--quiet); font-size: 15px; }
+.note b { color: var(--ink); }
+ul.not li::before { background: var(--red-fill); }
+ul.came li::before { background: var(--yellow-fill); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="tri" viewBox="0 0 14 14"><path d="M1.5 2.5h11L7 12z" /></symbol>
+    <symbol id="sq" viewBox="0 0 14 14"><rect x="2" y="2" width="10" height="10" rx="1.5" /></symbol>
+    <symbol id="ci" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" /></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+<header class="top">
+  <p class="crumb"><a href="../../">Pyxis docs</a> &rsaquo; <a href="../">Release history</a></p>
+  <div class="brand">
+    <span class="shapes" aria-hidden="true"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg></span>
+    Alpha 7 &middot; December 2026
+  </div>
+  <h1>ALPHA 7</h1>
+  <p class="lede">Until now Pyxis was a disk image you booted in a VM. Alpha 7 makes it a system you can <em>install</em>, that <em>updates</em> itself with a way back, and that can <em>recover</em> when a start goes wrong.</p>
+  <figure class="hero-shot">
+    <button class="shot" type="button"><img src="shots/install-review.webp" alt="Install Pyxis on its review page: the disk will be erased, its model typed back to confirm, and the choices listed below" width="1280" height="800"></button>
+    <figcaption>The installer's last page. Nothing is written until the disk's model has been typed back.</figcaption>
+  </figure>
+  <nav class="chapters" aria-label="Sections">
+    <a href="#did"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</a>
+    <a href="#not"><svg width="12" height="12" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</a>
+    <a href="#next"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</a>
+    <a href="../../releases/alpha7/"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>Release notes</a>
+  </nav>
+  <p class="note"><b>About these pictures.</b> The installer, first-boot and desktop screenshots come from booting the Alpha 7 install medium and the disks it installed in QEMU, driven by the on-device suites. The update shown is a test build published to a scratch channel. The Recovery screens are Pyxis Recovery's own interface drawn off screen against test data, since a VM has no way to capture its display.</p>
+</header>
+
+<section class="chapter" id="did">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</div>
+    <h2>Install, update, recover</h2>
+    <p>One disc or USB stick installs Pyxis to a disk, the system lives in two read-only slots so an update always has somewhere to go back to, and a small recovery system of its own takes over when starts keep failing.</p>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>An installer</h3>
+      <p class="def"><code>make iso</code> builds one hybrid UEFI image that boots from a USB stick or a disc. It starts a live session and opens <em>Install Pyxis</em>, a wizard built on Remochi: language, keyboard, disk, encryption, account, time zone, review.</p>
+      <ul class="can">
+        <li>The installer never sees a device path: it picks a disk by an id the setup service gives it, and the service refuses the medium it booted from.</li>
+        <li>The medium carries the signed update channel, so an install needs no network.</li>
+        <li>The layout, time zone and language you choose carry into the installed system.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/install-welcome.webp" alt="Install Pyxis welcome page with the Pyxis icon, version 0.7.0-alpha7, and Try Pyxis and Install buttons" loading="lazy" width="1280" height="800"></button>
+        <figcaption>The live session opens the installer by itself; Try Pyxis leaves it for the desktop.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/install-disk.webp" alt="Install Pyxis disk page listing a 256 MB disk marked too small and a 26 GB disk selected" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Disks too small for Pyxis are listed but can't be chosen.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>Encrypted, if you ask</h3>
+      <p class="def">Choose a passphrase and the data partition is <em>LUKS2</em> (AES-XTS, Argon2id). Pyxis asks for it at every start, and Recovery asks before it touches your files.</p>
+      <ul class="can">
+        <li>The passphrase goes to the formatting tool on its standard input, never on a command line.</li>
+        <li>Installed both ways, plain and encrypted, by clicks through every page, then started three times: what was written on one start was there on the next.</li>
+      </ul>
+    </div>
+    <figure>
+      <button class="shot" type="button"><img src="shots/install-encryption.webp" alt="Install Pyxis encryption page with Encrypt the disk switched on, the passphrase entered twice and a warning that a forgotten passphrase cannot be recovered" loading="lazy" width="1280" height="800"></button>
+      <figcaption>The encryption page says once, plainly, what a forgotten passphrase costs.</figcaption>
+    </figure>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>From the progress page to your own account</h3>
+      <p class="def">The installer partitions the disk, writes the system into slot A, installs the boot loader and makes your account. The account replaces the <code>geckouser</code> of earlier images: everything that assumed uid 1000 now looks up the session user.</p>
+      <ul class="can">
+        <li>Preinstalled images, and a computer after Recovery erases it, start in <em>first-boot setup</em>: the same app without the disk pages.</li>
+        <li>A failed step ends with one sentence about what went wrong and unmounts everything it mounted.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/install-progress.webp" alt="Install Pyxis progress page reading Setting up encryption, step 3 of 7, with the spinner's shapes above a progress bar" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Progress, step by step, with the spinner's shapes.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/first-boot.webp" alt="Welcome to Pyxis first-boot window with the Pyxis icon, version 0.7.0-alpha7 and a Get started button" loading="lazy" width="1280" height="800"></button>
+        <figcaption>First-boot setup after an erase: it makes the account and sets its password.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>Updates with a way back</h3>
+      <p class="def">The system is read-only and lives in one of two slots, each with its own kernel image. An update is written into the other slot and started with three tries; a health check decides whether it is kept, and if it never comes up healthy the computer goes back to the version that worked.</p>
+      <ul class="can">
+        <li><em>Settings &rarr; Updates</em> checks, downloads and restarts, keeps a history, says which version it went back to and why, and lets you pick dev, beta or stable.</li>
+        <li>Downloading or changing the channel asks for your password every time.</li>
+        <li>Data migrations only ever add or copy, so the older version can still read your data after a rollback.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/updates.webp" alt="Settings Updates showing version 0.7.0-alpha7 on the dev channel and Pyxis 0.7.0-alpha7.1 available with Check now and Download update buttons" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Settings &rarr; Updates with a signed test update waiting on the dev channel.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/root-dialog.webp" alt="System settings password dialog over Settings Updates: Settings wants to change system settings, with Cancel and Unlock" loading="lazy" width="1280" height="800"></button>
+        <figcaption>The root-access dialog, the one place Pyxis asks for your password.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>Pyxis Recovery</h3>
+      <p class="def">A recovery system of its own, under 64 MB, written in Rust with <em>Slint</em> and drawn straight to the screen. It is in the boot menu, and the computer starts it by itself after three failed starts.</p>
+      <ul class="can">
+        <li>Start another version, reset Pyxis keeping your files, check and repair them, copy them to a USB drive, reinstall from USB, read the logs, open a command line, or erase everything.</li>
+        <li>Erasing asks you to type <code>erase everything</code>; an encrypted disk asks for its passphrase before anything else.</li>
+        <li>Verified end to end: three failed starts land in Recovery, which resets, checks, copies to a stick, starts the reset version, then erases the disk.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/recovery-menu.webp" alt="Pyxis Recovery menu with ten numbered actions from Start another version to Turn off, Erase everything in red" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Recovery's menu: every action numbered, the destructive one in red.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/recovery-reset.webp" alt="Pyxis Recovery asking Reset Pyxis? Accounts, settings and installed apps are removed; your files and apps' data stay" loading="lazy" width="1280" height="800"></button>
+        <figcaption>A reset says what goes and what stays before it does anything.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>When the files matter</h3>
+      <p class="def">Recovery opens an encrypted disk only for as long as an action needs it, and copies your home and every app's data to a USB drive in a dated folder.</p>
+      <ul class="can">
+        <li>The passphrase is asked on Recovery's own screen and the disk is closed again when the action ends.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/recovery-passphrase.webp" alt="Pyxis Recovery: Your files are locked, with a passphrase field" loading="lazy" width="1280" height="800"></button>
+        <figcaption>An encrypted disk asks first.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/recovery-copy.webp" alt="Pyxis Recovery working: copying home, with a progress bar" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Copying to a USB drive.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>Files, and fewer words</h3>
+      <p class="def"><em>Files</em> is redesigned on Remochi's time line: places and the folder as panes, commands in menus at the bottom. And every screen was combed for text that explained the obvious or repeated its title.</p>
+      <ul class="can">
+        <li>Settings lost about 45 such lines, and empty states are short.</li>
+        <li>With no password set, a root action is refused at once with &ldquo;Set a password in Settings &rarr; Users &amp; Lock first.&rdquo; instead of a dialog that couldn't be closed.</li>
+      </ul>
+    </div>
+    <figure>
+      <button class="shot" type="button"><img src="shots/files.webp" alt="Files redesigned: Favorites and Storage on the left, the Home folder on the right, Go and View menus and New Folder at the bottom" loading="lazy" width="1280" height="800"></button>
+      <figcaption>Files on Remochi: places, the folder, and its commands at the bottom.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="chapter" id="not">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</div>
+    <h2>What it couldn't do</h2>
+    <p>Every check in this release ran in a VM. These pieces wait on hardware, on a key, or on later alphas.</p>
+  </div>
+  <ul class="can not">
+    <li>Not yet installed on real hardware: reference laptop 1 is alpha 7's last open item.</li>
+    <li>No release signing key yet. The published ISO is a development build: its console opens a root shell, packages install unsigned, and updates are checked against the development key.</li>
+    <li>Updates are full images; deltas come in beta. TUF-style metadata and Secure Boot are alpha 12.</li>
+    <li>The passphrase prompt at boot is plain text until alpha 8 draws it, and public images still have no system sounds.</li>
+  </ul>
+</section>
+
+<section class="chapter" id="next">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</div>
+    <h2>Alpha 8: first impressions</h2>
+  </div>
+  <ul class="can came">
+    <li>A boot animation, and a drawn passphrase prompt in place of the text one.</li>
+    <li>Pyxis's own sounds, made from source so public images can carry them.</li>
+    <li>Brand assets and string catalogues ready for translation.</li>
+  </ul>
+</section>
+
+<footer>
+  <nav class="pager" aria-label="Other releases"><a class="prev" href="../alpha6/"><small>&larr; Earlier</small>Alpha 6: one name, firm ground</a></nav>
+  <span style="margin-top:28px">Pyxis alpha 7 &middot; December 2026. Installed from its own ISO in QEMU.</span>
+</footer>
+
+</div>
+<dialog id="zoom" aria-label="Enlarged screenshot">
+  <img id="zoom-img" alt="">
+  <p id="zoom-cap"></p>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('zoom'), img = document.getElementById('zoom-img'), cap = document.getElementById('zoom-cap');
+  document.querySelectorAll('button.shot').forEach(function (b) {
+    var i = b.querySelector('img');
+    b.setAttribute('aria-label', 'Enlarge: ' + i.alt);
+    b.addEventListener('click', function () {
+      img.src = i.src; img.alt = i.alt; cap.textContent = i.alt;
+      if (dlg.showModal) dlg.showModal();
+    });
+  });
+  dlg.addEventListener('click', function () { dlg.close(); });
+})();
+</script>
