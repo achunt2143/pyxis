@@ -11,6 +11,9 @@
 # one whose public half is system/update/import-pubring.dev.gpg.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+# The dev update key: this checkout's, else the main checkout's (a worktree has none).
+keydir=target/keys/update
+[ -d "$keydir" ] || keydir="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/target/keys/update"
 here=scripts/serial-tests/alpha7-update
 out=target/a7-update
 disk=$out/disk.qcow2
@@ -44,7 +47,7 @@ publish() {  # publish VERSION
     local v=$1
     scripts/pyxis-update-publish.py --base "$chan" --channel dev --version "$v" \
         --root-image "$out/$v/root.raw" --uki "$out/$v/pyxis.efi" --notes "alpha7-update test $v" \
-        --gpg-homedir target/keys/update --key "$key"
+        --gpg-homedir "$keydir" --key "$key"
     scripts/pyxis-update-publish.py --base "$chan" --channel dev --verify \
         --pubring system/update/import-pubring.dev.gpg
 }
@@ -85,7 +88,7 @@ for stage in "${stages[@]}"; do
         for try in 1 2 3; do
             harness "fail$try" --boot-timeout 400 --timeout 500 \
                 -c '. /var/tmp/a7/versions.env; cat /proc/cmdline; grep -q "pyxis_$C" /proc/cmdline && sleep 400; echo NOT-C' || true
-            grep -ao "root=PARTLABEL=pyxis_[^ ]*" "$out/fail$try.serial" | head -1
+            grep -ao "root=PARTLABEL=pyxis_[^ ]*" "$out/fail$try.serial" | head -1 || true
         done ;;
     run3) harness run3 --timeout 300 --script "$here/3-rolledback.txt" ;;
     recovery) python3 "$here/recovery.py" "$disk" "$nv" "$C" "$out/recovery.serial" ;;

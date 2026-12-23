@@ -74,8 +74,9 @@ pub const USER_GROUPS: [&str; 4] = ["video", "render", "audio", "input"];
 pub const RECOVERY_CANDIDATES: [&str; 4] =
     ["EFI/pyxis/pyxis-recovery.efi", "EFI/Linux/pyxis-recovery.efi", "pyxis/pyxis-recovery.efi", "pyxis-recovery.efi"];
 /// What the new ESP's `loader.conf` says (no menu unless a key is
-/// held while the machine starts; the newest slot is the default; the recovery entry sorts last on its own).
-const LOADER_CONF: &str = "default pyxis_*\ntimeout 0\n";
+/// held while the machine starts). No `default`: systemd-boot then takes the newest entry that
+/// still has tries, and Recovery when none does; a named default is started even without tries.
+const LOADER_CONF: &str = "timeout 0\n";
 /// libxcrypt refuses a passphrase of 512 bytes with its NUL.
 const PASSWORD_MAX_BYTES: usize = 511;
 
@@ -1774,6 +1775,9 @@ mod tests {
         assert_eq!(fs::read(esp_dir.join("EFI/Linux/pyxis_0.7.0+3.efi")).unwrap(), b"uki");
         assert_eq!(fs::read(esp_dir.join("EFI/Linux/pyxis-recovery.efi")).unwrap(), b"recovery");
         assert_eq!(fs::read_to_string(esp_dir.join("loader/loader.conf")).unwrap(), LOADER_CONF);
+        // systemd-boot obeys a `default` even when that entry has no tries left, which would keep
+        // a broken system restarting instead of reaching Recovery.
+        assert!(!LOADER_CONF.contains("default"));
 
         // Progress is monotone, ends at 1 and names the contract's steps.
         let sigs = fx.signals.lock();

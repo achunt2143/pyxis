@@ -38,9 +38,9 @@
 #   * Nothing skipped. Two things are approximations to look at:
 #     - the documents of Notes, Contacts and Tasks are seeded through the
 #       filesystem service (scope app:<id>), so each app has real content.
-#     - tour-power-dialog reaches Shut Down by Shift+Tab (the panel traps Tab,
-#       so Shift+Tab from the first control lands on the last, Shut Down) and
-#       Enter, since the button's position moves with the panel's height.
+#     - tour-power-dialog shows quick settings with its power choices open:
+#       Shift+Tab lands on the panel's last control (Power since alpha 8) and
+#       Enter opens them.
 #   * The geckouser password is set for the lock and root-dialog shots and is
 #     left set at the end (the lock is then not press-to-enter on this boot).
 #
@@ -169,6 +169,7 @@ lstart org.pyxis.files
 lretry org.pyxis.files
 flt org.pyxis.files
 echo "STATE files floating, focused: $(geom org.pyxis.files)"
+sleep 8
 #!shot tour-app-files
 cwin org.pyxis.files
 
@@ -177,6 +178,7 @@ lstart org.pyxis.notes
 lretry org.pyxis.notes
 flt org.pyxis.notes
 echo "STATE notes floating with four notes: $(geom org.pyxis.notes)"
+sleep 8
 #!shot tour-app-notes
 cwin org.pyxis.notes
 
@@ -185,6 +187,7 @@ lstart org.pyxis.contacts
 lretry org.pyxis.contacts
 flt org.pyxis.contacts
 echo "STATE contacts floating: $(geom org.pyxis.contacts)"
+sleep 20
 #!shot tour-app-contacts
 cwin org.pyxis.contacts
 
@@ -456,12 +459,12 @@ rm -f /var/tmp/pr.log /var/tmp/install1.log
 echo "=== 14. the Shut Down confirmation ==="
 #!pointer click 1220 18
 sleep 3
-# The panel traps Tab, so Shift+Tab from its first control lands on its last: Shut Down.
+# The panel traps Tab, so Shift+Tab from its first control lands on its last: Power.
 #!key shift tab
 sleep 1
 #!key ret
 sleep 3
-echo "STATE shut down confirmation dialog"
+echo "STATE power choices open"
 #!shot tour-power-dialog
 #!key esc
 sleep 2

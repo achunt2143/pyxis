@@ -30,7 +30,10 @@ harness() {  # harness NAME ARGS...: one run over the disk, transcript kept
 # A boot of A that fails its health check and restarts (which ends the run).
 failing_boot() {
     harness "$@" --boot-timeout 400 --timeout 500 -c 'cat /proc/cmdline; sleep 400; echo NOT-RESTARTED' || true
-    grep -ao "root=PARTLABEL=pyxis_[^ ]*" "$out/$1.serial" | head -1
+    # Since alpha 8 the restart can come before the serial shell does, so which root
+    # it was is printed only when the shell got that far; the restart is the check.
+    grep -ao "root=PARTLABEL=pyxis_[^ ]*" "$out/$1.serial" | head -1 || true
+    grep -aq "reboot: Restarting system" "$out/$1.serial" || { echo "$1: the boot did not restart"; exit 1; }
     if grep -aq NOT-RESTARTED "$out/$1.serial"; then echo "$1: the boot did not fail"; exit 1; fi
 }
 

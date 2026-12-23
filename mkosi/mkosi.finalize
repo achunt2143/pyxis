@@ -7,8 +7,11 @@ ln -sf ../run/systemd/resolve/stub-resolv.conf "${BUILDROOT}/etc/resolv.conf"
 
 # No boot menu unless a key is held down (Space). setup.rs LOADER_CONF writes the
 # same for an installed system. bootctl keeps a loader.conf it finds.
+# No `default` line, ever: systemd-boot obeys one even when that entry is out of tries, so
+# a broken system restarted for good instead of reaching Recovery. Left alone it takes the
+# newest entry that still works, and Recovery when none does (alpha7-recovery checks it).
 mkdir -p "${BUILDROOT}/efi/loader"
-printf 'default pyxis_*\ntimeout 0\n' > "${BUILDROOT}/efi/loader/loader.conf"
+printf 'timeout 0\n' > "${BUILDROOT}/efi/loader/loader.conf"
 
 # The recovery UKI (lane carina) goes on the ESP as "Pyxis Recovery". Built
 # separately by mkosi/recovery/build.sh into target/mkosi-recovery/. A release
