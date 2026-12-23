@@ -133,8 +133,9 @@ echo "SIGNALS-SUITE-MARKER" > "$(readlink /proc/$SH/fd/0)"; sleep 3; echo wrote-
 #!key ret
 sleep 4
 #!shot signals-terminal-closed
-#!must-not "appId": "org.pyxis.terminal"
-echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -o '"appId": "[^"]*"'
+# The window goes at once; its vela takes a few seconds more to exit on a busy host.
+#!must TERMINAL-GONE
+i=0; while [ $i -lt 20 ]; do echo-cli call org.pyxis.appHost ListRunningApps --interface org.pyxis.appHost --args '{}' | grep -q '"appId": "org.pyxis.terminal"' || break; sleep 1; i=$((i + 1)); done; [ $i -lt 20 ] && echo "TERMINAL-GONE after $((i + 4)) s" || echo TERMINAL-STILL-RUNNING
 
 echo "=== the Installer app subscribes to its progress (installer InstallProgress, InstallFailed) ==="
 #!must sessionId

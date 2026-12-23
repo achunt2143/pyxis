@@ -28,7 +28,7 @@ export A7_ENCRYPT=$enc
 medium=(--cdrom "$iso"); [ "${MEDIUM:-cdrom}" = usb ] && medium=(--usb "$iso")
 scripts/serial-test.py "${medium[@]}" --disk "blank:24G:$name" --keep-disk --nvram "$nv" "${push[@]}" \
     --memory 4096 --boot-timeout 400 --timeout 1300 --transcript "$out/1-live.serial" \
-    -c "export A7_ENCRYPT=$enc" --script "$script" > "$out/1-live.out" 2>&1; r1=$?
+    -c "export A7_ENCRYPT=$enc" --script "$script" --shot-dir "$out/shots" > "$out/1-live.out" 2>&1; r1=$?
 echo "1-live: exit $r1 ($(count "$out/1-live.out" '✓') passed, $(count "$out/1-live.out" '✗') failed)"
 if [ "$script" != "$here/1-live.txt" ]; then
     # The Restart button ends the run (QEMU runs with -no-reboot), so judge it by
