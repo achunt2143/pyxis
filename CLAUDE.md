@@ -1567,6 +1567,11 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   on the stick's second partition for ten minutes. Read those first.
 - Recovery blacklists i915, xe and amdgpu on purpose.
 - Wi-Fi is NetworkManager's, wired is systemd-networkd's.
+- **Apps have `localStorage` and IndexedDB** (two Gecko lists had to learn
+  `pyxis`: `dom/quota/OriginParser.cpp`, `netwerk/base/mozurl`). The first read
+  freezes the page until the disk answers, 6-8 s on a busy one: Pyxis's own apps
+  use Echo instead, and `safeGetItem` answers null on a device. Suite
+  `alpha8-app-storage`.
 
 ## Now playing and the media keys (Alpha 8)
 

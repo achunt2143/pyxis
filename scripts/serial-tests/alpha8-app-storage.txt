@@ -1,0 +1,16 @@
+# Alpha 8: an app may store data (localStorage and IndexedDB on pyxis://), and
+# it is still there at the next launch. A small page stands in for Notes.
+# On a busy host disk the first launch waits long on its flushes; run it with
+# PYXIS_DISK_CACHE=unsafe.
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw \
+#     --push scripts/serial-tests/storage-page:/usr/share/pyxis/apps/org.pyxis.notes/webroot \
+#     --script scripts/serial-tests/alpha8-app-storage.txt
+
+said() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | grep -o 'STORAGE [^"]*' | head -1; }
+call() { echo-cli call "org.pyxis.$1" "$2" --interface "org.pyxis.$1" --args "$3"; }
+run() { call nova Launch '{"appId":"org.pyxis.notes"}' > /dev/null; for i in $(seq 90); do S=$(said); [ -n "$S" ] && break; sleep .5; done; echo "$1 $S"; sleep 2; W=$(call evo ListWindows '{}' | awk '/"app_id"/ { on = index($0, "org.pyxis.notes") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'); call evo CloseWindow "{\"window_id\":$W}" > /dev/null; for i in $(seq 40); do [ -z "$(said)" ] && ! pgrep -f 'profiles/org.pyxis.note[s]' > /dev/null && break; sleep .5; done; echo "$1 closed after $i"; }
+#!must FIRST STORAGE local=1 idb=1
+run FIRST
+#!must SECOND STORAGE local=2 idb=2
+run SECOND

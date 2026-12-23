@@ -3,7 +3,7 @@
 # With Jukie's stand-in library (no account, no network), which is the half
 # that proves the wiring; build it in Jukie's duyo/ with
 # `npx vite build --mode mock --outDir DIR`, add dev/mock-musickit.js, and make
-# its `isAuthorized` true:
+# its `isAuthorized` true and its covers a PNG (Echo refuses its SVG ones):
 #
 #   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw \
 #     --push DIR:/usr/share/pyxis/apps/org.pyxis.jukie/webroot \
@@ -25,3 +25,26 @@ echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":
 #!must JUKIE-WINDOW
 [ -n "$W" ] && echo JUKIE''-WINDOW; ev MaximizeWindow "{\"window_id\":$W}" > /dev/null; sleep 8
 #!shot jukie-open
+echo "=== a song chosen in Jukie is what the system says is playing ==="
+#!pointer click 320 175
+sleep 3
+#!pointer click 320 222
+#!must PLAYING playing Drift Song
+for i in $(seq 20); do [ "$(status)" = playing ] && break; sleep .5; done; echo "PLAYING $(status) $(title)"
+#!must COVER data:image/png
+echo "COVER $(now | grep -o 'data:image/[a-z]*')"
+#!shot jukie-playing
+echo "=== the keyboard's keys reach it ==="
+#!key audioplay
+#!must PAUSED paused
+for i in $(seq 20); do [ "$(status)" = paused ] && break; sleep .5; done; echo "PAUSED $(status)"
+#!key audioplay
+#!must AGAIN playing
+for i in $(seq 20); do [ "$(status)" = playing ] && break; sleep .5; done; echo "AGAIN $(status)"
+echo "=== quick settings and the lock screen show it ==="
+#!pointer click 1224 18
+sleep 2
+#!shot jukie-quick
+#!pointer click 640 400
+sleep 1; ev Lock > /dev/null; sleep 3
+#!shot jukie-lock

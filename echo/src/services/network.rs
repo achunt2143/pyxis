@@ -639,6 +639,11 @@ fn nmcli_networks(iface: &str) -> Vec<Value> {
         .collect()
 }
 
+/// How often nmcli has asked for the password in what it has printed.
+fn times_asked(printed: &[u8]) -> usize {
+    String::from_utf8_lossy(printed).matches("Password (").count()
+}
+
 /// Joins `ssid`, or says in words for a person why not. A network whose
 /// password was wrong is forgotten again, or NetworkManager would keep trying it.
 fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::Result<(), String> {
@@ -672,6 +677,19 @@ fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::
                 let _ = writeln!(stdin, "{pw}");
             }
         }
+        // Given a wrong password nmcli asks again and offers the same one, until
+        // its time runs out: being asked a third time is the answer.
+        let (mut out, mut said) = (Vec::new(), [0u8; 1024]);
+        if let Some(mut stdout) = child.stdout.take() {
+            while let Ok(n @ 1..) = std::io::Read::read(&mut stdout, &mut said) {
+                out.extend_from_slice(&said[..n]);
+                if times_asked(&out) > 2 {
+                    let _ = child.kill();
+                    break;
+                }
+            }
+        }
+        let refused = times_asked(&out) > 1;
         let Ok(out) = child.wait_with_output() else {
             return Err("Could not join this network.".into());
         };
@@ -688,7 +706,7 @@ fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::
         let said = String::from_utf8_lossy(&out.stderr).to_lowercase();
         return Err(if out.status.code() == Some(10) {
             "That network is not in range.".into()
-        } else if said.contains("secrets") || said.contains("password") {
+        } else if refused || said.contains("secrets") || said.contains("password") {
             "The password was not accepted.".into()
         } else {
             "Could not join this network.".into()
@@ -889,5 +907,12 @@ BSS aa:bb:cc:dd:ee:ff(on wlan0)
         disconnect_wifi_in(&state, None).unwrap();
         let after: Value = serde_json::from_str(&fs::read_to_string(state.join("wifi.json")).unwrap()).unwrap();
         assert_eq!(after["autoConnect"], false);
+    }
+
+    #[test]
+    fn a_password_asked_for_again_was_wrong() {
+        let once = b"A password is required to access 'Home'.\nPassword (802-11-wireless-security.psk): ****\n";
+        assert_eq!(times_asked(once), 1);
+        assert_eq!(times_asked(&once.repeat(3)), 3);
     }
 }

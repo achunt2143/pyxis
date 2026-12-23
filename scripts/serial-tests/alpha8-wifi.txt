@@ -22,10 +22,10 @@ echo "SEEN $(net scanWifi | grep -c 'Pyxis Test')"
 net connectWifi '{"ssid":"Pyxis Test","password":"wrong-password"}'
 #!must "connected": true
 net connectWifi '{"ssid":"Pyxis Test","password":"mochi-mochi"}'
+# The address comes over the radio, so it proves the link carries traffic. (A
+# ping would not: both ends are this one computer, which answers itself.)
 #!must ADDRESS 10.9.0.
-echo "ADDRESS $(ip -4 -o addr show wlan0 | awk '{print $4}')"
-#!must PING-OK
-ping -c 1 -W 3 -I wlan0 10.9.0.1 > /dev/null && echo PING''-OK
+for i in $(seq 20); do A=$(ip -4 -o addr show wlan0 | awk '{print $4}'); [ -n "$A" ] && break; sleep .5; done; echo "ADDRESS $A"
 echo "=== the password is in no log and on no command line ==="
 #!must LOGGED 0
 echo "LOGGED $(cat /var/log/echo.log /var/log/evo.log /var/log/vela.log | grep -c 'mochi-m[o]chi\|wrong-pass[w]ord')"

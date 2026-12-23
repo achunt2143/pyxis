@@ -1,0 +1,29 @@
+The other half of dom/quota/OriginParser.cpp: a `pyxis://` address has an origin
+here too.
+
+Before a window may use localStorage, Gecko checks that the window belongs to
+the page asking. The window is only registered when this parser gives its
+address and its owner the same origin, and it had none for `pyxis://`, so the
+window was unknown and localStorage still threw NS_ERROR_FAILURE. (IndexedDB
+does not make that check.)
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/netwerk/base/mozurl/src/lib.rs b/netwerk/base/mozurl/src/lib.rs
+index 483eea0a27..acee6fda86 100644
+--- a/netwerk/base/mozurl/src/lib.rs
++++ b/netwerk/base/mozurl/src/lib.rs
+@@ -271,7 +271,7 @@ fn get_origin(url: &MozURL) -> Option<String> {
+         "blob" | "ftp" | "http" | "https" | "ws" | "wss" => {
+             Some(url.origin().ascii_serialization())
+         }
+-        "indexeddb" | "moz-extension" | "resource" => {
++        "indexeddb" | "moz-extension" | "pyxis" | "resource" => {
+             let host = url.host_str().unwrap_or("");
+ 
+             let port = url.port().or_else(|| default_port(url.scheme()));
