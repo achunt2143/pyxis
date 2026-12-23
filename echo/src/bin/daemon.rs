@@ -848,6 +848,7 @@ async fn register_all_services(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::err
     register_notification_handlers(bus).await?;
     register_sound_handlers(bus).await?;
     register_audio_handlers(bus).await?;
+    register_media_handlers(bus).await?;
 
     // ==================== TIME SERVICE ====================
     register_time_handlers(bus).await?;
@@ -955,6 +956,134 @@ async fn register_sound_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::e
     );
 
     info!("✓ Sound service handlers registered");
+    Ok(())
+}
+
+// ==================== MEDIA SERVICE HANDLERS ====================
+async fn register_media_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::error::Error>> {
+    use services::media::{
+        now_ms, MediaCenter, Outcome, MEDIA_IFACE, SIGNAL_COMMAND_REQUESTED,
+        SIGNAL_NOW_PLAYING_CHANGED,
+    };
+    info!("Registering media service handlers");
+
+    fn center() -> std::sync::MutexGuard<'static, MediaCenter> {
+        // A panic while holding it leaves plain data; keep serving.
+        MediaCenter::global().lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Signal what a call changed: the commands first, so a player that was
+    /// taken over hears "pause" before the new one is announced.
+    async fn publish(bus: &IPCBus, outcome: Outcome) {
+        for command in outcome.commands {
+            if let Err(e) = bus
+                .emit_signal(MEDIA_IFACE, SIGNAL_COMMAND_REQUESTED, json!(command))
+                .await
+            {
+                warn!("media command signal failed: {e}");
+            }
+        }
+        if outcome.changed {
+            let now = center().now_playing();
+            if let Err(e) = bus
+                .emit_signal(MEDIA_IFACE, SIGNAL_NOW_PLAYING_CHANGED, json!({ "nowPlaying": now }))
+                .await
+            {
+                warn!("media now-playing signal failed: {e}");
+            }
+        }
+    }
+
+    async fn reply(
+        bus: &IPCBus,
+        message_id: String,
+        outcome: anyhow::Result<Outcome>,
+    ) -> anyhow::Result<Message> {
+        match outcome {
+            Ok(outcome) => {
+                publish(bus, outcome).await;
+                Ok(Message::method_return(message_id, json!({ "success": true })))
+            }
+            Err(e) => Ok(Message::error(message_id, &format!("{e:#}"))),
+        }
+    }
+
+    bus.router().register_handler(
+        MEDIA_IFACE,
+        "getNowPlaying",
+        handler(move |msg| {
+            Box::pin(async move {
+                let now = center().now_playing();
+                Ok(Message::method_return(msg.header.message_id, json!({ "nowPlaying": now })))
+            })
+        })
+        .into(),
+    );
+
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        MEDIA_IFACE,
+        "update",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let outcome = center().update(&msg.body, now_ms());
+                reply(&bus, msg.header.message_id, outcome).await
+            })
+        })
+        .into(),
+    );
+
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        MEDIA_IFACE,
+        "release",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let app_id = msg.body.get("appId").and_then(|v| v.as_str()).unwrap_or("");
+                let outcome = center().release(app_id);
+                reply(&bus, msg.header.message_id, Ok(outcome)).await
+            })
+        })
+        .into(),
+    );
+
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        MEDIA_IFACE,
+        "command",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let outcome = center().command(&msg.body);
+                reply(&bus, msg.header.message_id, outcome).await
+            })
+        })
+        .into(),
+    );
+
+    // A player that closes or crashes stops being one.
+    let bus_clone = bus.clone();
+    bus.subscribe_signal(
+        services::APPHOST_IFACE,
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                if matches!(msg.header.method.as_str(), "AppStopped" | "AppCrashed") {
+                    if let Some(app_id) = msg.body.get("appId").and_then(|v| v.as_str()) {
+                        let outcome = center().release(app_id);
+                        publish(&bus, outcome).await;
+                    }
+                }
+                Ok(Message::method_return(msg.header.message_id, json!(null)))
+            })
+        })
+        .into(),
+    )
+    .await?;
+
+    info!("✓ Media service handlers registered");
     Ok(())
 }
 

@@ -225,6 +225,11 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             | "setDefaultInput" => AccessRule::Capability("audio"),
             _ => AccessRule::SystemOnly,
         },
+        "org.pyxis.media" => match method {
+            "update" | "release" => AccessRule::Capability("media"),
+            "getNowPlaying" | "command" => AccessRule::Capability("media:control"),
+            _ => AccessRule::SystemOnly,
+        },
         "org.pyxis.sound" => match method {
             "play" | "list" => AccessRule::Capability("audio"),
             _ => AccessRule::SystemOnly,
@@ -414,6 +419,19 @@ fn check_body_confinement(
                 return Err(format!(
                     "tier {:?} with no resolved app may not invoke privilege.{}",
                     peer.tier, method
+                ));
+            }
+        }
+    } else if destination == "org.pyxis.media" && matches!(method, "update" | "release") {
+        // A player is itself and nobody else: the id it publishes under is
+        // what the shell names, and where commands are delivered.
+        let claimed = body.get("appId").and_then(Value::as_str).unwrap_or("");
+        match ctx.app_id {
+            Some(caller) if claimed == caller => {}
+            caller => {
+                return Err(format!(
+                    "app {:?} may only publish media under its own appId (got '{}')",
+                    caller, claimed
                 ));
             }
         }
@@ -954,5 +972,23 @@ mod tests {
         assert_eq!(peer.gid, rustix::process::getegid().as_raw());
         assert_eq!(peer.pid, std::process::id());
         assert_eq!(peer.tier, classify_uid(peer.uid));
+    }
+
+    #[test]
+    fn an_app_publishes_media_only_as_itself_and_cannot_control_without_the_grant() {
+        let peer = PeerIdentity { uid: 10_001, gid: 10_001, pid: 42, tier: Tier::App };
+        let caps = vec!["media".to_string()];
+        let call = |method: &str, body: serde_json::Value, app_id: Option<&str>| {
+            let ctx = AppCallContext { app_id, granted_capabilities: Some(&caps) };
+            check_method_call_with_context(&peer, "org.pyxis.media", method, Some(&body), ctx)
+        };
+        let mine = serde_json::json!({ "appId": "org.pyxis.jukie" });
+        assert!(call("update", mine.clone(), Some("org.pyxis.jukie")).is_ok());
+        assert!(call("release", mine.clone(), Some("org.pyxis.jukie")).is_ok());
+        assert!(call("update", mine.clone(), Some("com.example.other")).is_err());
+        assert!(call("update", mine.clone(), None).is_err());
+        assert!(call("update", serde_json::json!({}), Some("org.pyxis.jukie")).is_err());
+        assert!(call("getNowPlaying", mine.clone(), Some("org.pyxis.jukie")).is_err());
+        assert!(call("command", mine, Some("org.pyxis.jukie")).is_err());
     }
 }

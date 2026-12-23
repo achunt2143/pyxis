@@ -15,6 +15,7 @@ pub mod deviceinfo;
 pub mod notification;
 pub mod sound;
 pub mod audio;
+pub mod media;
 pub mod process;
 pub mod system;
 pub mod terminal;

@@ -140,6 +140,8 @@
           "background",
           "power",
           "audio",
+          "media",
+          "media.control",
           "browser",
           "notifications.manage",
           "appmanager.install",

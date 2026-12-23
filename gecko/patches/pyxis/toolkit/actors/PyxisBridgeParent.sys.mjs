@@ -1110,6 +1110,14 @@ const BRIDGE_CAPABILITIES = {
     play: "audio",
     list: "audio",
   },
+  // Now playing. A player publishes under its own id (stamped below); reading
+  // and commanding other players is the privileged media:control.
+  media: {
+    update: "media",
+    release: "media",
+    getNowPlaying: "media:control",
+    command: "media:control",
+  },
   // Other apps: launching, closing and raising them, and the registry of
   // what is installed, each app's permissions included.
   nova: {
@@ -1251,6 +1259,12 @@ const BRIDGE_SIGNALS = {
     OutputChanged: "audio",
     InputVolumeChanged: "audio",
     InputChanged: "audio",
+  },
+  // CommandRequested reaches only the page of the app its appId names
+  // (forwardEventToContent), as Echo already sends it to that app alone.
+  media: {
+    NowPlayingChanged: "media:control",
+    CommandRequested: "media",
   },
   // One per key a set/delete/clear/reset changed: {key, value, previous,
   // exists}. The Settings app and the shell are different origins, so a
@@ -1514,6 +1528,11 @@ export class PyxisBridgeParent extends JSWindowActorParent {
     if (service === "notification" && method === "show") {
       params = { ...params, appId };
     }
+    // Who is playing is never the page's to say: it names the app on other
+    // surfaces and is where that player's commands are delivered.
+    if (service === "media" && (method === "update" || method === "release")) {
+      params = { ...params, appId };
+    }
     if (service === "privilege") {
       const obj = params && typeof params === "object" ? params : {};
       if (method === "Request" || method === "request") {
@@ -1655,6 +1674,13 @@ export class PyxisBridgeParent extends JSWindowActorParent {
     }
     const capability = tableCapability(BRIDGE_SIGNALS, service, eventName);
     if (capability === undefined) {
+      return;
+    }
+    if (
+      service === "media" &&
+      eventName === "CommandRequested" &&
+      data?.appId !== this._safeAppId()
+    ) {
       return;
     }
     if (capability !== null) {

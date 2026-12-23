@@ -286,6 +286,8 @@ impl IPCBus {
             let pid = peer.pid;
             if signal_policy::may_hear(rule, peer.uid, daemon_uid, || {
                 signal_policy::app_permissions_for_pid(pid)
+            }) && signal_policy::is_addressee(rule, &message.body, peer.uid, daemon_uid, || {
+                services::AppHost::global().app_id_for_pid(pid)
             }) {
                 let _ = tx.send(message.clone()).await;
                 if self.legacy.is_legacy(&id) {

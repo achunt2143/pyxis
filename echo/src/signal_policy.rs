@@ -17,6 +17,8 @@ pub enum SignalRule {
     Public,
     /// A peer whose app holds this capability.
     Capability(&'static str),
+    /// As `Capability`, but only the app the signal's `appId` names.
+    Addressed(&'static str),
     /// Root and the shell only (also: any `org.pyxis.*` signal not listed).
     Privileged,
 }
@@ -52,6 +54,8 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
             "audio",
             "VolumeChanged" | "OutputChanged" | "InputVolumeChanged" | "InputChanged",
         ) => Capability("audio"),
+        ("media", "NowPlayingChanged") => Capability("media:control"),
+        ("media", "CommandRequested") => Addressed("media"),
         ("settings", "SettingChanged") => Public,
         ("time", "TimezoneChanged") => Public,
         ("session", "LockChanged" | "UnlockFailed") => Capability("windows:manage"),
@@ -114,8 +118,24 @@ pub fn may_hear(
     match rule {
         SignalRule::Public => true,
         SignalRule::Privileged => false,
-        SignalRule::Capability(c) => caps().iter().any(|p| p == c),
+        SignalRule::Capability(c) | SignalRule::Addressed(c) => caps().iter().any(|p| p == c),
     }
+}
+
+/// Whether an addressed signal is this peer's: root and the shell hear every
+/// one, an app only those whose `appId` is its own. `true` for other rules.
+pub fn is_addressee(
+    rule: SignalRule,
+    body: &serde_json::Value,
+    peer_uid: u32,
+    daemon_uid: u32,
+    app_id: impl FnOnce() -> Option<String>,
+) -> bool {
+    if !matches!(rule, SignalRule::Addressed(_)) || is_privileged_uid(peer_uid, daemon_uid) {
+        return true;
+    }
+    let named = body.get("appId").and_then(serde_json::Value::as_str);
+    named.is_some() && app_id().as_deref() == named
 }
 
 /// Permissions of the app behind `pid`, resolved as method calls resolve them.
@@ -205,5 +225,24 @@ mod tests {
     fn caps_not_resolved_for_privileged_or_public() {
         let _ = may_hear(Capability("x"), 1000, 0, || panic!("resolved"));
         let _ = may_hear(Public, 1001, 0, || panic!("resolved"));
+    }
+
+    #[test]
+    fn a_media_command_reaches_only_the_player_it_names() {
+        let rule = signal_rule("org.pyxis.media", "CommandRequested");
+        assert_eq!(rule, Addressed("media"));
+        let body = serde_json::json!({ "appId": "org.pyxis.jukie", "verb": "pause" });
+        let app = |id: &'static str| move || Some(id.to_string());
+        assert!(is_addressee(rule, &body, 10_001, 0, app("org.pyxis.jukie")));
+        assert!(!is_addressee(rule, &body, 10_002, 0, app("com.example.other")));
+        assert!(!is_addressee(rule, &body, 10_002, 0, || None));
+        assert!(!is_addressee(rule, &serde_json::json!({}), 10_002, 0, || None));
+        assert!(is_addressee(rule, &body, 0, 0, || None), "root hears every one");
+        // And the app still needs the capability.
+        assert!(!may_hear(rule, 10_001, 0, Vec::new));
+        assert_eq!(
+            signal_rule("org.pyxis.media", "NowPlayingChanged"),
+            Capability("media:control")
+        );
     }
 }

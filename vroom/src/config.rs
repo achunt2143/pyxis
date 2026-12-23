@@ -49,6 +49,8 @@ pub const PERMISSIONS: &[&str] = &[
     "background",
     "power",
     "audio",
+    "media",
+    "media.control",
     "browser",
     "notifications.manage",
     "appmanager.install",
@@ -82,6 +84,7 @@ pub const PRIVILEGED_PERMISSIONS: &[&str] = &[
     "filesystem.apps",
     "system.update",
     "system.setup",
+    "media.control",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

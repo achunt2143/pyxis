@@ -435,6 +435,8 @@ pub const KNOWN_CAPABILITIES: &[&str] = &[
     "filesystem:apps",
     "system:update",
     "system:setup",
+    "media",
+    "media:control",
 ];
 
 /// The privileged subset of [`KNOWN_CAPABILITIES`] — the colon-vocabulary
@@ -458,6 +460,7 @@ pub const PRIVILEGED_CAPABILITIES: &[&str] = &[
     "filesystem:apps",
     "system:update",
     "system:setup",
+    "media:control",
 ];
 
 /// The permission vocabulary an `appinfo.json` may declare in
@@ -495,6 +498,8 @@ pub const APPINFO_PERMISSIONS: &[&str] = &[
     "filesystem.apps",
     "system.update",
     "system.setup",
+    "media",
+    "media.control",
 ];
 
 /// The privileged subset of [`APPINFO_PERMISSIONS`]: rights over *other*
@@ -528,6 +533,7 @@ pub const PRIVILEGED_APPINFO_PERMISSIONS: &[&str] = &[
     "filesystem.apps",
     "system.update",
     "system.setup",
+    "media.control",
 ];
 
 /// Platform trust list for [`PRIVILEGED_APPINFO_PERMISSIONS`].
@@ -598,6 +604,8 @@ pub fn appinfo_permission_to_capability(perm: &str) -> Option<&'static str> {
         "notifications.manage" => Some("notifications:manage"),
         "power" => Some("power"),
         "audio" => Some("audio"),
+        "media" => Some("media"),
+        "media.control" => Some("media:control"),
         // Plain `network` is the legacy declaration; it never covered more
         // than reading once the capability was split.
         "network" | "network.read" => Some("network:read"),
