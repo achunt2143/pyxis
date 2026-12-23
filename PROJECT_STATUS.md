@@ -1,5 +1,7 @@
 # Pyxis — Project Status & Module Overview
 
+> **Alpha 8 (`0.8.0-alpha8`, "First impressions"), on `release/alpha8`:** one animation from the maker's logo to the desktop with Flow, Pyxis's own sounds, the logo and brand kit, the message catalogue, Vela in Remochi's look, and the last apps (Notes, Contacts, Tasks, Settings) on panes. Release notes: `docs/releases/pyxis-alpha8.md`. **Open:** filming the start and timing Flow on reference laptop 1.
+>
 > **Alpha 7 (2026-12-21, "Install, update, recover"), released as `0.7.0-alpha7`, with two items left open:**
 > - **Install:** `make iso` builds a hybrid UEFI ISO/USB image (live session + "Pyxis Recovery" entry, the signed channel on board). **Install Pyxis** (`org.pyxis.setup`, Remochi) installs to a blank disk, optionally LUKS2, and makes the session user; first-boot setup covers preinstalled and erased machines (`echo/src/services/setup.rs`).
 > - **Update:** A/B read-only slots with per-slot UKIs, boot counting and a health check; `org.pyxis.update` drives `systemd-sysupdate`, Settings → Updates; add-or-copy-only migrations.

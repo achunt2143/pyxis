@@ -424,13 +424,13 @@ on. The webOS samples block any public image until they're replaced.
 - [x] Keep Remochi's [signature button caps](docs/identity/pyxis-identity.md#6-controls).
       Verified spacing, press feedback and accessible names across the shell,
       setup and apps, including long translated actions.
-- [ ] The rest of the bundled apps redesigned on Remochi's time line, as the
+- [x] The rest of the bundled apps redesigned on Remochi's time line, as the
       Terminal (alpha 6) and Files (alpha 7) were. Each has a concept canvas
       and a plan in `pyxis-experience/docs/`:
-      - Notes, Contacts and Tasks, as one family (`pim-makeover-plan.md`);
+      - Notes, Contacts and Tasks, as one family (`pim-makeover-plan.md`), done;
       - the App Installer (`installer-makeover-plan.md`), done;
       - Settings, whose Sound section takes in B's new controls
-        (`settings-makeover-plan.md`);
+        (`settings-makeover-plan.md`), done;
       - Vela (`vela-makeover-plan.md`), done: the plan's open tabs,
         bookmarks, history and search are the browser window's own start page
         (decided 2026-12-22), built from Remochi's components. Vela gives them
