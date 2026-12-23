@@ -1,0 +1,75 @@
+#!/bin/bash
+# Keeps the start-up logs of a session run from the install stick ON that stick,
+# in pyxis-logs/<live|basic|recovery>/ of its second partition (the FAT one the
+# firmware boots from), where any computer can read them.
+#
+# The live session and Recovery run from memory: when one of them stopped with
+# nothing on the screen, everything it knew was gone with the power. It runs in
+# the live initrd, the live system and Recovery (each installs this one file).
+# Only that partition is written, only between a mount and an unmount, so
+# pulling the stick out is safe; a disc or a write-protected stick is left alone.
+#
+# What is saved: the kernel's log, the journal, Evo's and the shell's logs, and
+# the list of devices. It stops by itself after ten minutes.
+set -u
+at=/run/pyxis/stick
+words=" $(cat /proc/cmdline) "
+case "$words" in
+    *" pyxis.recovery=1 "*) kind=recovery ;;
+    *" nomodeset "*) kind=basic ;;
+    *) kind=live ;;
+esac
+
+# The FAT partition beside the volume labelled PYXIS_<version>. An installed
+# Pyxis also has a partition called PYXIS-ESP; this never finds that one.
+stick() {
+    local link dev disk part
+    for link in /dev/disk/by-label/PYXIS_*; do
+        [ -e "$link" ] || continue
+        dev=$(readlink -f "$link"); dev=${dev##*/}
+        if [ -e "/sys/class/block/$dev/partition" ]; then
+            disk=$(readlink -f "/sys/class/block/$dev/.."); disk=${disk##*/}
+        else
+            disk=$dev
+        fi
+        for part in "/sys/class/block/$disk/$disk"*; do
+            [ "$(cat "$part/partition" 2>/dev/null)" = 2 ] && { echo "/dev/${part##*/}"; return 0; }
+        done
+    done
+    return 1
+}
+
+devices() {
+    local d
+    for d in /sys/bus/pci/devices/*; do
+        echo "${d##*/} class=$(cat "$d/class") id=$(cat "$d/vendor"):$(cat "$d/device") driver=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)"
+    done
+    ls -l /dev/dri 2>/dev/null
+    cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version 2>/dev/null
+}
+
+save() {
+    local dev to
+    dev=$(stick) || return 1
+    mkdir -p "$at"
+    mountpoint -q "$at" || mount -t vfat -o rw,flush,umask=022 "$dev" "$at" 2>/dev/null || return 1
+    to="$at/pyxis-logs/$kind"
+    if mkdir -p "$to" 2>/dev/null; then
+        dmesg | tail -c 2000000 > "$to/kernel.txt"
+        journalctl -b --no-pager -o short-monotonic 2>/dev/null | tail -c 2000000 > "$to/journal.txt"
+        for f in evo vela echo; do
+            [ -f "/var/log/$f.log" ] && tail -c 1000000 "/var/log/$f.log" > "$to/$f.txt"
+        done
+        { echo "saved $(cut -d' ' -f1 /proc/uptime) s after starting"; echo "$words"; devices; } > "$to/devices.txt"
+    fi
+    sync -f "$at" 2>/dev/null || sync
+    umount "$at"
+}
+
+mountpoint -q "$at" && umount "$at"
+# Often at first: a machine that freezes does so in its first half minute.
+while up=$(cut -d. -f1 /proc/uptime); [ "$up" -lt 600 ]; do
+    save
+    if [ "$up" -lt 60 ]; then sleep 1; else sleep 20; fi
+done
+exit 0

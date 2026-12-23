@@ -576,6 +576,13 @@ pub fn run_udev() {
                 }
             }
             UdevEvent::Removed { device_id } => {
+                // The firmware's display, replaced by a real driver that came
+                // late. Nothing drawn here can move to the new one: start again
+                // on it (pyxis-evo.service restarts Evo).
+                if device_id == data.backend_data.primary_gpu.dev_id() {
+                    error!("the main graphics device went away; starting again");
+                    data.running.store(false, Ordering::SeqCst);
+                }
                 if let Ok(node) = DrmNode::from_dev_id(device_id) {
                     data.device_removed(node)
                 }
@@ -865,8 +872,14 @@ impl EvoState<UdevData> {
             let display = unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::AddNode)? };
             let egl_device = EGLDevice::device_for_display(&display).map_err(DeviceAddError::AddNode)?;
 
+            // Drawn by the processor. Never for a second screen, which borrows
+            // the main GPU; but when this *is* the main one, it is that or no
+            // desktop: the splash used to stay up for good on such a machine.
             if egl_device.is_software() {
-                return Err(DeviceAddError::NoRenderNode);
+                if node.dev_id() != self.backend_data.primary_gpu.dev_id() {
+                    return Err(DeviceAddError::NoRenderNode);
+                }
+                warn!(%node, "no driver for this graphics chip: drawing in software");
             }
 
             let render_node = egl_device.try_get_render_node().ok().flatten().unwrap_or(node);

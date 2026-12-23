@@ -26,4 +26,10 @@ case "$variant" in *[!A-Za-z0-9_,-]*) variant="" ;; esac
 [ -n "$layout" ] && export XKB_DEFAULT_LAYOUT="$layout"
 [ -n "$variant" ] && export XKB_DEFAULT_VARIANT="$variant"
 
+# A graphics driver can still be loading. Until it has, the only display is the
+# one the firmware set up, which Evo would take and draw on in software, and lose
+# a moment later. So with no real GPU yet, wait for udev to finish: at once on a
+# machine that has none, at most 20 s on any.
+[ -e /dev/dri/renderD128 ] || udevadm settle --timeout=20 2>/dev/null
+
 exec /usr/bin/evo "$@"

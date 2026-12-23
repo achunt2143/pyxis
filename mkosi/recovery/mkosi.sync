@@ -42,6 +42,11 @@ rm -f "$out/usr/lib/modules/$krel/build"
 cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
 log "kernel $krel staged"
 
+# --- the logs of a Recovery started from the install stick, kept on it --------
+install -D -m 0755 "$root/system/libexec/live-logs" "$out/usr/libexec/pyxis/live-logs"
+mkdir -p "$out/usr/lib/systemd/system/sysinit.target.wants"
+ln -sfn ../pyxis-live-logs.service "$out/usr/lib/systemd/system/sysinit.target.wants/pyxis-live-logs.service"
+
 # --- keys that may sign install files ----------------------------------------
 # The same public rings sysupdate trusts (plan §4.1): the release ring
 # (system/update/import-pubring.gpg) in every build, and the dev ring

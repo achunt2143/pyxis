@@ -1,0 +1,15 @@
+[Unit]
+Description=Save this session's logs on the install stick (initrd)
+Documentation=file:///usr/libexec/pyxis/live-logs
+# Early, so the log of a graphics driver that stops the machine is there too.
+DefaultDependencies=no
+After=systemd-journald.service
+After=pyxis-live-root.service
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=pyxis.live=1
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/pyxis/live-logs
+Nice=10

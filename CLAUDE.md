@@ -1549,6 +1549,25 @@ to, by comparing window lists; it keeps only the lock and battery cues
   path is `/usr/share/pyxis/apps/org.pyxis.bloom/webroot`**: the old
   `apps/bloom` path pushes without an error and changes nothing.
 
+## Real hardware (Alpha 8)
+
+The first laptop trial (2026-12-23, 12th-gen Intel) froze on the splash, and
+Recovery showed nothing. A VM can't show what a laptop lacks:
+
+- **The kernel's laptop list** is the "Real PCs" part of `build-kernel.sh`;
+  `main` fails the build if the important ones were dropped. No Intel sound DSP
+  (SOF) yet: without its firmware package it silences the speakers.
+- **Evo draws in software only on the main GPU** (`udev.rs`), and `start-evo`
+  waits for udev first when there is no render node, so it doesn't take the
+  firmware's display while i915 is loading. If it does, it restarts when that
+  display goes.
+- **Reproduce "no driver"** with QEMU `-vga std`: the harness's
+  virtio-vga-gl hides the whole class.
+- **Logs**: a live session and Recovery write `pyxis-logs/<live|basic|recovery>/`
+  on the stick's second partition for ten minutes. Read those first.
+- Recovery blacklists i915, xe and amdgpu on purpose.
+- Wi-Fi is NetworkManager's, wired is systemd-networkd's.
+
 ## Now playing and the media keys (Alpha 8)
 
 `org.pyxis.media` (`echo/src/services/media.rs`) holds the active player; its
@@ -1561,7 +1580,7 @@ and on the lock screen, where it hides with `pyxis.lock.notifications = hidden`)
 - `media` also turns the DRM module on in that app's Gecko profile
   (`PLAYER_PREFS`, nova.rs).
 - **Jukie** (the user's music app, its own repository) goes into an image only
-  with `PYXIS_JUKIE_DIST=<dist with icon.png>`. The bundle holds their Apple
+  from `target/jukie/image/` (its built `dist` plus `icon.png`). The bundle holds their Apple
   developer token: never publish such an image. mkosi.sync refuses it on any
   channel but `dev`.
 - Suite `alpha8-media.txt`, with echo-cli as the player.

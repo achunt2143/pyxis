@@ -25,7 +25,7 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
   `toggleInputMute`, for the system only.
 - An app with the `media` permission gets protected playback (DRM) in its
   profile; every other app still goes without.
-- `PYXIS_JUKIE_DIST` puts Jukie, the music app, in a private dev image.
+- Jukie, the music app, goes into a private dev image from `target/jukie/image/`.
 - **Boot**: a Plymouth theme that keeps the maker's logo with our shapes beneath,
   the boot animation in Evo in time with Flow, the same in reverse at shutdown,
   a hidden boot menu (hold Space) and a start-up budget (`alpha8-boot-time`).
@@ -38,8 +38,19 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
 - Suites `alpha8-boot`, `alpha8-boot-time`, `alpha8-start-page`, `alpha8-titles`,
   `alpha8-visual-alert`, `alpha8-window-sounds`.
 
+- **Real PCs**: the kernel gains what a laptop needs and a VM never asked for
+  (MSI, x2APIC, IOMMU and interrupt remapping, Intel and AMD pin control, I2C
+  touchpads and touchscreens, USB-C, laptop vendors' drivers, Wi-Fi, Bluetooth).
+  Wi-Fi works, through NetworkManager.
+- The install stick keeps the logs of what was run from it
+  (`pyxis-logs/` on its second partition, `system/libexec/live-logs`), and its
+  menu has "Try or install Pyxis (basic graphics)".
+
 ### Changed (Alpha 8)
 
+- Evo draws in software when the graphics chip has no driver; it used to stop,
+  with the splash left on the screen for good.
+- Recovery loads no laptop graphics drivers: it draws on the firmware's picture.
 - Recovery: the night wallpaper, Lato, the logo's shapes.
 - vela: a new profile's bookmarks are Pyxis's five, not Mozilla's.
 - vela: Firefox Labs is off, so no window fetches Mozilla's experiments.

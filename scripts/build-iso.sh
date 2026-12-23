@@ -136,7 +136,9 @@ scripts/pyxis-update-publish.py --base "$chan" --channel dev --verify --pubring 
 
 # --- the live UKI -----------------------------------------------------------
 log "extra initrd (mkosi/live/initrd.extra) and the live UKI"
-(cd mkosi/live/initrd.extra && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) > "$work/live-extra.cpio"
+rm -rf "$work/initrd.extra"; cp -a mkosi/live/initrd.extra "$work/initrd.extra"
+install -m 0755 system/libexec/live-logs "$work/initrd.extra/usr/libexec/pyxis/live-logs"
+(cd "$work/initrd.extra" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) > "$work/live-extra.cpio"
 # systemd-stub from the image's own UKI (the tools tree ships only the signed
 # bootloader, no stub): its code sections without the payload ones.
 objcopy -R .osrel -R .cmdline -R .uname -R .linux -R .initrd "$mkosi_out/pyxis.efi" "$work/stub.efi"
@@ -163,17 +165,22 @@ mib=$(( bytes / 1048576 + 24 ))
 log "ESP image ${mib} MiB"
 rm -f "$esp"; truncate -s "${mib}M" "$esp"
 mkfs.vfat -F 32 -n PYXIS-ESP "$esp" >/dev/null
-entry_live="pyxis-live.conf"; entry_rec="pyxis-recovery.conf"
+entry_live="pyxis-live.conf"; entry_basic="pyxis-live-basic.conf"; entry_rec="pyxis-recovery.conf"
 case "$default_entry" in live) dflt="$entry_live" ;; recovery) dflt="$entry_rec" ;; *) die "PYXIS_ISO_DEFAULT: live or recovery" ;; esac
 { echo "default $dflt"; echo "timeout 3"; echo "console-mode keep"; echo "editor no"; } > "$work/loader.conf"
 printf 'title   Try or install Pyxis\nsort-key 10-live\nversion %s\nefi     /EFI/pyxis/live.efi\n' "$ver" > "$work/$entry_live"
+# The same system with the graphics drivers left out: the picture the firmware
+# set up, drawn in software. For a machine whose own driver shows nothing.
+# (systemd-stub takes an entry's options in place of its own command line
+# unless Secure Boot is on.)
+printf 'title   Try or install Pyxis (basic graphics)\nsort-key 20-live-basic\nversion %s\nefi     /EFI/pyxis/live.efi\noptions %s nomodeset\n' "$ver" "$cmdline" > "$work/$entry_basic"
 printf 'title   Pyxis Recovery\nsort-key 90-recovery\nversion %s\nefi     /EFI/pyxis/recovery.efi\n' "$ver" > "$work/$entry_rec"
 mmd -i "$esp" ::/EFI ::/EFI/BOOT ::/EFI/pyxis ::/loader ::/loader/entries
 mcopy -i "$esp" "$bootefi" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$esp" "$work/pyxis-live.efi" ::/EFI/pyxis/live.efi
 mcopy -i "$esp" "$recovery" ::/EFI/pyxis/recovery.efi
 mcopy -i "$esp" "$work/loader.conf" ::/loader/loader.conf
-mcopy -i "$esp" "$work/$entry_live" "$work/$entry_rec" ::/loader/entries/
+mcopy -i "$esp" "$work/$entry_live" "$work/$entry_basic" "$work/$entry_rec" ::/loader/entries/
 
 # --- the ISO tree and the image ---------------------------------------------
 tree="$work/tree"

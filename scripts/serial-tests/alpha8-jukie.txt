@@ -1,0 +1,27 @@
+# Alpha 8: Jukie on a device. Needs an image built with target/jukie/image/.
+#
+# With Jukie's stand-in library (no account, no network), which is the half
+# that proves the wiring; build it in Jukie's duyo/ with
+# `npx vite build --mode mock --outDir DIR`, add dev/mock-musickit.js, and make
+# its `isAuthorized` true:
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw \
+#     --push DIR:/usr/share/pyxis/apps/org.pyxis.jukie/webroot \
+#     --script scripts/serial-tests/alpha8-jukie.txt
+#
+# LOOK at jukie-open, jukie-playing, jukie-quick and jukie-lock.
+
+ev() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+now() { echo-cli call org.pyxis.media getNowPlaying --interface org.pyxis.media --args '{}' | tr -d '\n' | sed 's/"artwork": *"\(data:image\/[a-z]*\)[^"]*"/"artwork": "\1"/;s/  */ /g'; }
+status() { now | grep -o '"status": "[a-z]*"' | sed 's/.*: "//;s/"//'; }
+title() { now | grep -o '"title": "[^"]*"' | sed 's/.*: "//;s/"//'; }
+wid() { ev ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"window_id":/ { gsub(/[",:]/, ""); print $2; exit }'; }
+echo "=== it is installed, may play, and gets protected playback; Notes does not ==="
+#!must "media"
+echo-cli call org.pyxis.nova List --interface org.pyxis.nova --args '{}' | tr -d ' \n' | grep -o '"id":"org.pyxis.jukie".\{0,600\}' | grep -o '"permissions":\[[^]]*\]' | head -1
+#!must DRM 1 0
+echo "DRM $(grep -c 'media.eme.enabled", true' /var/lib/pyxis/profiles/org.pyxis.jukie/user.js) $(grep -c media.eme.enabled /var/lib/pyxis/profiles/org.pyxis.notes/user.js)"
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.jukie"}' > /dev/null; for i in $(seq 1 60); do W=$(wid org.pyxis.jukie); [ -n "$W" ] && break; sleep .5; done
+#!must JUKIE-WINDOW
+[ -n "$W" ] && echo JUKIE''-WINDOW; ev MaximizeWindow "{\"window_id\":$W}" > /dev/null; sleep 8
+#!shot jukie-open

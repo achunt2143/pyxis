@@ -3,11 +3,9 @@
 //! Provides network interface and connectivity information.
 //!
 //! Connectivity state is read straight from the kernel (`/sys/class/net`,
-//! `/proc/net/route`) rather than from NetworkManager. Pyxis boots BusyBox
-//! `udhcpc` under BusyBox init (`scripts/create-rootfs.sh`) and ships no
-//! NetworkManager at all, so the previous `nmcli` implementation reported
-//! `connected: false` on every machine regardless of its actual lease --
-//! the status bar showed "offline" over a working connection. `ip`-based
+//! `/proc/net/route`) rather than from NetworkManager, which has only
+//! Wi-Fi (the wired side is systemd-networkd's), so asking `nmcli` would call a
+//! wired machine offline. `ip`-based
 //! helpers further down are fine to keep: `iproute2` *is* in the image.
 
 use serde_json::{json, Value};

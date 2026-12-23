@@ -6,7 +6,9 @@ set -euo pipefail
 # these are Debian's units).
 systemctl set-default graphical.target
 systemctl enable systemd-networkd.service systemd-resolved.service \
-    systemd-timesyncd.service nftables.service tmp.mount
+    systemd-timesyncd.service nftables.service tmp.mount NetworkManager.service
+# Nothing at start-up waits for Wi-Fi.
+systemctl disable NetworkManager-wait-online.service
 # systemd-container's own update timers (enabled by Debian's preset) would check
 # for updates and reboot behind the update service's back; Echo's
 # org.pyxis.update drives systemd-sysupdate itself (plan section 4.4).
