@@ -200,10 +200,10 @@ impl NetworkService {
         }))
     }
 
-    pub fn connect_wifi(ssid: &str, password: Option<&str>) -> Result<Value> {
+    pub fn connect_wifi(ssid: &str, password: Option<&str>, hidden: bool) -> Result<Value> {
         let state_dir = network_state_dir();
         let wifi_ifaces = wireless_interfaces();
-        connect_wifi_in(&state_dir, wifi_ifaces.first().map(String::as_str), ssid, password)
+        connect_wifi_in(&state_dir, wifi_ifaces.first().map(String::as_str), ssid, password, hidden)
     }
 
     pub fn disconnect_wifi() -> Result<Value> {
@@ -357,6 +357,14 @@ fn connection_name(iface: &NetInterface) -> String {
     iface.name.clone()
 }
 
+/// Whether `ip addr` says the interface is turned on, and whether it has a link:
+/// `2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu ...`.
+fn link_flags(ip_addr: &str) -> (bool, bool) {
+    let flags = ip_addr.lines().next().and_then(|l| Some(l.split_once('<')?.1.split_once('>')?.0)).unwrap_or("");
+    let has = |flag| flags.split(',').any(|f| f == flag);
+    (has("UP"), has("LOWER_UP"))
+}
+
 fn get_interface_info(name: &str) -> Result<Value> {
     let output = Command::new("ip")
         .args(&["addr", "show", name])
@@ -366,12 +374,9 @@ fn get_interface_info(name: &str) -> Result<Value> {
     let mut ipv4 = String::new();
     let mut ipv6 = String::new();
     let mut mac_address = String::new();
-    let mut is_up = false;
+    let (is_up, is_running) = link_flags(&output_str);
 
     for line in output_str.lines() {
-        if line.contains("UP") && line.contains("RUNNING") {
-            is_up = true;
-        }
         if line.contains("link/ether") {
             if let Some(mac) = line.split_whitespace().nth(1) {
                 mac_address = mac.to_string();
@@ -404,7 +409,9 @@ fn get_interface_info(name: &str) -> Result<Value> {
         "ipv6": ipv6,
         "macAddress": mac_address,
         "isUp": is_up,
-        "isRunning": is_up,
+        "isRunning": is_running,
+        // Hardware, not something the kernel made up (lo, dummy0, sit0).
+        "physical": Path::new(&format!("/sys/class/net/{name}/device")).exists(),
         "mtu": 1500
     }))
 }
@@ -561,6 +568,7 @@ fn connect_wifi_in(
     iface: Option<&str>,
     ssid: &str,
     password: Option<&str>,
+    hidden: bool,
 ) -> Result<Value> {
     let clean_ssid = ssid.trim();
     if clean_ssid.is_empty() || clean_ssid.len() > 64 {
@@ -602,7 +610,7 @@ fn connect_wifi_in(
     // With no radio the network is only remembered.
     let (success, connected, note) = match iface {
         None => (true, false, "Saved for when there is a Wi-Fi adapter".to_string()),
-        Some(ifname) => match nmcli_join(ifname, clean_ssid, password.filter(|p| !p.is_empty())) {
+        Some(ifname) => match nmcli_join(ifname, clean_ssid, password.filter(|p| !p.is_empty()), hidden) {
             Ok(()) => (true, true, format!("Connected to {clean_ssid}")),
             Err(why) => (false, false, why),
         },
@@ -646,7 +654,9 @@ fn times_asked(printed: &[u8]) -> usize {
 
 /// Joins `ssid`, or says in words for a person why not. A network whose
 /// password was wrong is forgotten again, or NetworkManager would keep trying it.
-fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::Result<(), String> {
+///
+/// `hidden`: the network doesn't say its name, so it is asked for by name.
+fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>, hidden: bool) -> std::result::Result<(), String> {
     let known = || -> std::collections::HashSet<String> {
         Command::new("nmcli")
             .args(["-t", "-f", "UUID", "con", "show"])
@@ -664,6 +674,7 @@ fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::
         // program on the machine.
         let child = Command::new("nmcli")
             .args(["--wait", "30", "--ask", "dev", "wifi", "connect", ssid, "ifname", ifname])
+            .args(if hidden { &["hidden", "yes"][..] } else { &[] })
             .env("LC_ALL", "C")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -857,13 +868,21 @@ BSS aa:bb:cc:dd:ee:ff(on wlan0)
             ("StudioNet", Some("pa\nss")),
             ("StudioNet", Some("pa\0ss")),
         ] {
-            assert!(connect_wifi_in(&state, None, ssid, pw).is_err(), "should refuse {ssid:?} / {pw:?}");
+            assert!(connect_wifi_in(&state, None, ssid, pw, false).is_err(), "should refuse {ssid:?} / {pw:?}");
         }
         // Refused before the profile is written.
         assert!(!state.join("wifi.json").exists());
 
         // Ordinary values still pass (no interface, so nmcli is not run).
-        assert!(connect_wifi_in(&state, None, "Studio Net", Some("correct horse")).is_ok());
+        assert!(connect_wifi_in(&state, None, "Studio Net", Some("correct horse"), false).is_ok());
+    }
+
+    #[test]
+    fn a_connection_in_use_is_up() {
+        assert_eq!(link_flags("2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP\n"), (true, true));
+        assert_eq!(link_flags("3: wlan0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 state DOWN\n"), (true, false));
+        assert_eq!(link_flags("4: eth1: <BROADCAST,MULTICAST> mtu 1500 state DOWN\n"), (false, false));
+        assert_eq!(link_flags(""), (false, false));
     }
 
     #[test]
@@ -897,7 +916,7 @@ BSS aa:bb:cc:dd:ee:ff(on wlan0)
         assert_eq!(host_res["hostname"], "pyxis-workstation");
         assert_eq!(fs::read_to_string(&hostname_file).unwrap(), "pyxis-workstation\n");
 
-        let wifi_res = connect_wifi_in(&state, None, "StudioNet", Some("secret123")).unwrap();
+        let wifi_res = connect_wifi_in(&state, None, "StudioNet", Some("secret123"), false).unwrap();
         assert_eq!(wifi_res["saved"], true);
         let saved: Value = serde_json::from_str(&fs::read_to_string(state.join("wifi.json")).unwrap()).unwrap();
         assert_eq!(saved["ssid"], "StudioNet");

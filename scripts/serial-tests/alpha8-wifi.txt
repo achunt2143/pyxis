@@ -31,3 +31,10 @@ echo "=== the password is in no log and on no command line ==="
 echo "LOGGED $(cat /var/log/echo.log /var/log/evo.log /var/log/vela.log | grep -c 'mochi-m[o]chi\|wrong-pass[w]ord')"
 #!must KNOWN 1
 echo "KNOWN $(nmcli -t -f TYPE con show | grep -c wireless)"
+#!must WIRE-UP 1
+echo "WIRE-UP $(net getInterfaces | tr -d ' \n' | grep -o '{[^}]*"type":"ethernet"[^}]*}' | grep '"physical":true' | grep -c '"isUp":true')"
+echo "=== a network that hides its name joins when asked for by name ==="
+nmcli -t -f UUID,TYPE con show | sed -n 's/:.*wireless//p' | xargs -r nmcli con delete uuid > /dev/null; pkill -f 'wpa_supplicant.*run/ap[.]conf'; sleep 1
+sed -i 's/Pyxis Test/Pyxis Attic/; s/mode=2/mode=2\n ignore_broadcast_ssid=1/' /run/ap.conf; wpa_supplicant -B -i wlan1 -c /run/ap.conf > /dev/null; sleep 6
+#!must "connected": true
+net connectWifi '{"ssid":"Pyxis Attic","password":"mochi-mochi","hidden":true}'

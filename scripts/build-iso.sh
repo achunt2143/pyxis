@@ -139,6 +139,11 @@ log "extra initrd (mkosi/live/initrd.extra) and the live UKI"
 rm -rf "$work/initrd.extra"; cp -a mkosi/live/initrd.extra "$work/initrd.extra"
 install -m 0755 system/libexec/live-logs "$work/initrd.extra/usr/libexec/pyxis/live-logs"
 (cd "$work/initrd.extra" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) > "$work/live-extra.cpio"
+# The installed system's whole initrd: mkosi adds the kernel's modules and their
+# firmware to initrd.cpio.zst only as it makes the UKI. Without them the stick
+# had no graphics driver until half way through the splash (initrd-gpu).
+objcopy --dump-section .initrd="$work/system-initrd" "$mkosi_out/pyxis.efi" "$work/uki-copy.efi"
+rm -f "$work/uki-copy.efi"
 # systemd-stub from the image's own UKI (the tools tree ships only the signed
 # bootloader, no stub): its code sections without the payload ones.
 objcopy -R .osrel -R .cmdline -R .uname -R .linux -R .initrd "$mkosi_out/pyxis.efi" "$work/stub.efi"
@@ -150,7 +155,7 @@ PYTHONPATH="$tools/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}" \
 python3 "$tools/usr/bin/ukify" build \
     --stub "$work/stub.efi" \
     --linux "$mkosi_out/pyxis.vmlinuz" \
-    --initrd "$mkosi_out/initrd.cpio.zst" --initrd "$work/live-extra.cpio" \
+    --initrd "$work/system-initrd" --initrd "$work/live-extra.cpio" \
     --cmdline "$cmdline" --os-release "@$work/live-os-release" \
     --output "$work/pyxis-live.efi" >&2
 

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Load this machine's graphics driver before the splash draws anything.
+#
+# Until its driver loads, a screen is the plain framebuffer the firmware set up.
+# The driver takes that away as it starts, and with it whatever was being drawn:
+# a splash begun too early went black and started again in the middle. Loaded
+# first, the driver keeps the firmware's picture up and the splash has one
+# display from its first frame to Evo's.
+#
+# modprobe returns when the driver has the screen. With `nomodeset`, a blacklist
+# (Recovery) or no driver it does nothing, and the splash has the framebuffer.
+devices="${PYXIS_PCI_DEVICES:-/sys/bus/pci/devices}"
+for dev in "$devices"/*; do
+    [ -r "$dev/class" ] && [ -r "$dev/modalias" ] || continue
+    case "$(cat "$dev/class")" in 0x03*) ;; *) continue ;; esac
+    timeout 8 ${PYXIS_MODPROBE:-modprobe} -abq "$(cat "$dev/modalias")"
+done
+exit 0

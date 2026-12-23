@@ -147,7 +147,8 @@ force_kconfig() {
 
   # Laptop and desktop GPUs. Modules: amdgpu and xe are large and need
   # firmware from the root file system (mkosi.conf.d/10-packages.conf), which
-  # the initrd does not carry; simpledrm draws the splash until udev loads them
+  # mkosi packs into the initrd with them. initrd-gpu loads the machine's
+  # own before the splash starts; simpledrm draws it where there is none
   # (plymouth.use-simpledrm in mkosi.conf, or Plymouth waits DeviceTimeout).
   # MODULE_SIG_ALL signs them, which the forced lockdown below requires.
   ensure_y CONFIG_BACKLIGHT_CLASS_DEVICE
@@ -155,6 +156,10 @@ force_kconfig() {
   ensure_m CONFIG_DRM_I915
   ensure_m CONFIG_DRM_XE
   ensure_m CONFIG_DRM_AMDGPU
+  # QEMU's plain display (-vga std). A module on purpose: like a laptop's GPU it
+  # takes the screen from the firmware's framebuffer, so a VM can show what that
+  # does to the splash.
+  ensure_m CONFIG_DRM_BOCHS
   ensure_y CONFIG_DRM_AMD_DC
   # Sound over HDMI and DisplayPort comes with those GPUs.
   ensure_y CONFIG_SND_HDA_CODEC_HDMI
@@ -432,7 +437,7 @@ main() {
   # which is how the image shipped with no laptop GPU driver until alpha 8.
   local want
   for want in CONFIG_ACPI_BGRT=y CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y \
-              CONFIG_DRM_I915=m CONFIG_DRM_XE=m CONFIG_DRM_AMDGPU=m \
+              CONFIG_DRM_I915=m CONFIG_DRM_XE=m CONFIG_DRM_AMDGPU=m CONFIG_DRM_BOCHS=m \
               CONFIG_DRM_AMD_DC=y CONFIG_MODULE_SIG_ALL=y \
               CONFIG_PCI_MSI=y CONFIG_X86_X2APIC=y CONFIG_IRQ_REMAP=y CONFIG_INTEL_IOMMU=y \
               CONFIG_AMD_IOMMU=y CONFIG_PINCTRL_ALDERLAKE=y CONFIG_I2C_HID_ACPI=y \

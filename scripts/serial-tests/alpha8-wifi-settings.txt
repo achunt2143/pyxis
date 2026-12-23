@@ -1,0 +1,28 @@
+# Alpha 8: the way into a Wi-Fi network opens under the network tapped, wherever
+# it is in the list. Seven pretend access points (mac80211_hwsim) make it long.
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-wifi-settings.txt
+#
+# LOOK at wifi-list, wifi-tapped (the password box is under the tapped network,
+# whole, with the cursor in it) and wifi-typed.
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"]; exit } on = 0 }'; }
+rm -f /var/lib/pyxis/profiles/org.pyxis.settings/xulstore.json
+modprobe mac80211_hwsim radios=8; sleep 3; nft flush ruleset
+n=0; for name in "Upstairs" "Mochi House" "Kitchen" "Library" "Corner Cafe" "Studio" "Garden"; do n=$((n+1)); nmcli dev set wlan$n managed no; sec='key_mgmt=WPA-PSK\n psk="mochi-mochi"'; [ $n = 5 ] && sec='key_mgmt=NONE'; printf "network={\n ssid=\"$name\"\n mode=2\n frequency=$((2407 + n * 5))\n $sec\n}\n" > /run/ap$n.conf; wpa_supplicant -B -i wlan$n -c /run/ap$n.conf > /dev/null; done; sleep 6
+#!must HEARD 7
+echo "HEARD $(echo-cli call org.pyxis.network scanWifi --interface org.pyxis.network --args '{}' | grep -c '"ssid"')"
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'
+i=0; while [ $i -lt 40 ] && [ -z "$(geom org.pyxis.settings)" ]; do sleep .5; i=$((i+1)); done; sleep 18
+read SX SY SW SH <<< "$(geom org.pyxis.settings)"; echo "settings $SX,$SY ${SW}x$SH"
+#!shot wifi-settings
+#!pointer click 160 400
+sleep 5
+#!shot wifi-list
+# The lowest network the list shows without scrolling.
+#!pointer click 440 660
+sleep 2
+#!shot wifi-tapped
+#!type mochi-mochi
+sleep 1
+#!shot wifi-typed

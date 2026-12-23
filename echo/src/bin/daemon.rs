@@ -524,6 +524,7 @@ async fn handle_connection(
                                 &dest,
                                 &message.header.method,
                                 &message.body,
+                                running_live(),
                             ) {
                                 Hold::None => {}
                                 Hold::Refuse => {
@@ -696,12 +697,21 @@ enum Hold {
     Refuse,
 }
 
+/// Whether this is the install medium's own system, which keeps nothing.
+fn running_live() -> bool {
+    static LIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LIVE.get_or_init(|| {
+        std::fs::read_to_string("/proc/cmdline").is_ok_and(|c| c.split_whitespace().any(|t| t == "pyxis.live=1"))
+    })
+}
+
 fn hold_decision(
     tier: pyxis_echo::security::Tier,
     resolved_app_id: Option<&str>,
     dest: &str,
     method: &str,
     body: &serde_json::Value,
+    live: bool,
 ) -> Hold {
     use pyxis_echo::security::Tier;
     if tier == Tier::Root {
@@ -710,6 +720,11 @@ fn hold_decision(
     let Some(req) = pyxis_echo::actions::action_for(dest, method, body) else {
         return Hold::None;
     };
+    // Started from the install stick, the account has no password to ask for,
+    // and what it joins or renames is gone at the next start.
+    if live && req.action == pyxis_echo::actions::NETWORK_MANAGE && (tier == Tier::Shell || resolved_app_id.is_some()) {
+        return Hold::None;
+    }
     match tier {
         Tier::Shell => Hold::Ask("org.pyxis.bloom".to_string(), req),
         _ => match resolved_app_id.map(str::trim).filter(|s| !s.is_empty()) {
@@ -2280,8 +2295,9 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
             Box::pin(async move {
                 let ssid = msg.body.get("ssid").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let password = msg.body.get("password").and_then(|v| v.as_str()).map(str::to_string);
+                let hidden = msg.body.get("hidden").and_then(|v| v.as_bool()).unwrap_or(false);
                 match tokio::task::spawn_blocking(move || {
-                    services::network::NetworkService::connect_wifi(&ssid, password.as_deref())
+                    services::network::NetworkService::connect_wifi(&ssid, password.as_deref(), hidden)
                 })
                 .await?
                 {
@@ -3597,29 +3613,46 @@ mod hold_tests {
     #[test]
     fn root_never_holds() {
         let b = json!({"path": "/tmp/x.ipk"});
-        assert_eq!(hold_decision(Tier::Root, None, "org.pyxis.installer", "Install", &b), Hold::None);
+        assert_eq!(hold_decision(Tier::Root, None, "org.pyxis.installer", "Install", &b, false), Hold::None);
     }
 
     #[test]
     fn shell_holds_as_bloom_and_app_as_its_id() {
         let b = json!({"path": "/tmp/x.ipk"});
-        match hold_decision(Tier::Shell, None, "org.pyxis.installer", "Install", &b) {
+        match hold_decision(Tier::Shell, None, "org.pyxis.installer", "Install", &b, false) {
             Hold::Ask(id, req) => {
                 assert_eq!(id, "org.pyxis.bloom");
                 assert_eq!(req.action, "package.install");
             }
             other => panic!("{other:?}"),
         }
-        match hold_decision(Tier::App, Some("org.pyxis.settings"), "org.pyxis.installer", "Install", &b) {
+        match hold_decision(Tier::App, Some("org.pyxis.settings"), "org.pyxis.installer", "Install", &b, false) {
             Hold::Ask(id, _) => assert_eq!(id, "org.pyxis.settings"),
             other => panic!("{other:?}"),
         }
     }
 
     #[test]
+    fn the_live_system_joins_a_network_without_asking() {
+        let b = json!({"ssid": "Home", "password": "p"});
+        let net = |tier, app, live| hold_decision(tier, app, "org.pyxis.network", "connectWifi", &b, live);
+        let settings = Some("org.pyxis.settings");
+        assert_eq!(net(Tier::App, settings, true), Hold::None);
+        assert_eq!(net(Tier::Shell, None, true), Hold::None);
+        assert!(matches!(net(Tier::App, settings, false), Hold::Ask(..)));
+        // An app Echo can't name is still refused, and nothing else is let through.
+        assert_eq!(net(Tier::App, None, true), Hold::Refuse);
+        let pkg = json!({"path": "/home/x/a.ipk"});
+        assert!(matches!(
+            hold_decision(Tier::App, settings, "org.pyxis.installer", "Install", &pkg, true),
+            Hold::Ask(..)
+        ));
+    }
+
+    #[test]
     fn unresolved_app_is_refused_and_plain_calls_pass() {
         let b = json!({"path": "/tmp/x.ipk"});
-        assert_eq!(hold_decision(Tier::App, None, "org.pyxis.installer", "Install", &b), Hold::Refuse);
-        assert_eq!(hold_decision(Tier::Shell, None, "org.pyxis.audio", "setVolume", &json!({})), Hold::None);
+        assert_eq!(hold_decision(Tier::App, None, "org.pyxis.installer", "Install", &b, false), Hold::Refuse);
+        assert_eq!(hold_decision(Tier::Shell, None, "org.pyxis.audio", "setVolume", &json!({}), false), Hold::None);
     }
 }

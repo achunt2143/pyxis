@@ -1563,6 +1563,14 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   display goes.
 - **Reproduce "no driver"** with QEMU `-vga std`: the harness's
   virtio-vga-gl hides the whole class.
+- **The graphics driver loads before the splash** (`initrd-gpu`, run by
+  plymouth-start). Loaded later, it takes the firmware's framebuffer away from a
+  splash already drawing. The stick's initrd is the installed one whole, taken
+  out of the UKI: `initrd.cpio.zst` alone has no drivers. `-vga std` has the
+  same late driver (bochs), but its picture survives the swap: the order is in
+  the journal, not in a film.
+- **A live session joins networks without the root-access dialog**
+  (`hold_decision`): its account has no password to ask for.
 - **Logs**: a live session and Recovery write `pyxis-logs/<live|basic|recovery>/`
   on the stick's second partition for ten minutes. Read those first.
 - Recovery blacklists i915, xe and amdgpu on purpose.
