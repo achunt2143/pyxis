@@ -1291,6 +1291,56 @@ async fn register_audio_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::e
         .into(),
     );
 
+    // The keyboard's volume keys, from Evo. Not in security.rs's table, so
+    // only the system may call them; apps set a level instead.
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        AUDIO_IFACE,
+        "stepVolume",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let result = match msg.body.get("step").and_then(|v| v.as_i64()) {
+                    Some(step) if step != 0 => AudioService::step_volume(step).await,
+                    _ => Err(anyhow::anyhow!("stepVolume needs a whole `step`, in per cent")),
+                };
+                if result.is_ok() {
+                    services::sound::volume_tick();
+                }
+                reply(&bus, msg.header.message_id, result, Some(SIGNAL_VOLUME_CHANGED)).await
+            })
+        })
+        .into(),
+    );
+
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        AUDIO_IFACE,
+        "toggleMute",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let result = AudioService::toggle_mute().await;
+                reply(&bus, msg.header.message_id, result, Some(SIGNAL_VOLUME_CHANGED)).await
+            })
+        })
+        .into(),
+    );
+
+    let bus_clone = bus.clone();
+    bus.router().register_handler(
+        AUDIO_IFACE,
+        "toggleInputMute",
+        handler(move |msg| {
+            let bus = bus_clone.clone();
+            Box::pin(async move {
+                let result = AudioService::toggle_input_mute().await;
+                reply(&bus, msg.header.message_id, result, Some(SIGNAL_INPUT_VOLUME_CHANGED)).await
+            })
+        })
+        .into(),
+    );
+
     info!("✓ Audio service handlers registered");
     Ok(())
 }

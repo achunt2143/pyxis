@@ -56,6 +56,7 @@ pub(crate) mod flash;
 pub(crate) mod frost;
 pub(crate) mod identity;
 pub(crate) mod lock;
+pub(crate) mod media_keys;
 pub(crate) mod minimize;
 pub(crate) mod overlay;
 pub(crate) mod placement;

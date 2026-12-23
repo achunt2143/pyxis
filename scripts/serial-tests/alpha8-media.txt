@@ -1,0 +1,91 @@
+# Alpha 8: now playing, from the keyboard to the screen. A player is stood in
+# for with echo-cli, so this needs no music app and no account.
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-media.txt
+#
+# LOOK at media-quick.png (the card at the top of quick settings) and
+# media-lock.png (the card above the name, bottom left).
+
+md() { echo-cli call org.pyxis.media "$1" --interface org.pyxis.media --args "$2"; }
+play() { md update "{\"appId\":\"org.pyxis.notes\",\"status\":\"$1\",\"title\":\"Velvet Song\",\"artist\":\"Aurora Lane\",\"album\":\"Orbit Hours\",\"duration\":200,\"position\":70,\"can\":[\"play\",\"pause\",\"next\",\"previous\",\"seek\"]}" | grep -c '"success": true'; }
+au() { echo-cli call org.pyxis.audio "$1" --interface org.pyxis.audio --args "${2:-{\}}"; }
+vol() { au getVolume | tr -d ' ",\n{}' | sed 's/.*muted:\([a-z]*\).*volume:\([0-9]*\).*/\2 \1/;s/.*volume:\([0-9]*\)muted:\([a-z]*\).*/\1 \2/'; }
+hear() { rm -f /tmp/cmd; echo-cli watch --interface org.pyxis.media --signal CommandRequested --seconds "$1" > /tmp/cmd 2>&1 & sleep 1; }
+heard() { grep -o '"verb": *"[a-z]*"' /tmp/cmd | sed 's/.*"\([a-z]*\)"$/\1/' | tr '\n' ' '; }
+rect() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | tr -d ' \n'; }
+echo "=== the media keys reach the player ==="
+#!must 1
+play playing
+hear 6
+#!key audioplay
+#!key audionext
+#!key audioprev
+sleep 6
+#!must KEYS pause next previous
+echo "KEYS $(heard)"
+#!must 1
+play paused
+hear 4
+#!key audioplay
+sleep 4
+#!must PAUSED-KEY play
+echo "PAUSED-KEY $(heard)"
+echo "=== the volume keys ==="
+au setVolume '{"volume":50}' > /dev/null; au setMute '{"muted":false}' > /dev/null
+#!key volumeup
+sleep 1
+#!must UP 55 false
+echo "UP $(vol)"
+#!key volumedown
+#!key volumedown
+sleep 1
+#!must DOWN 45 false
+echo "DOWN $(vol)"
+#!key audiomute
+sleep 1
+#!must MUTE 45 true
+echo "MUTE $(vol)"
+#!key volumeup
+sleep 1
+#!must UNMUTED 50 false
+echo "UNMUTED $(vol)"
+#!keydown volumedown
+sleep 1
+#!keyup volumedown
+sleep 1; H=$(vol); sleep 1
+#!must HELD-REPEATS
+[ "${H% *}" -lt 40 ] && echo HELD''-REPEATS "$H"
+#!must LET-GO-STOPS
+[ "$H" = "$(vol)" ] && echo LET-GO''-STOPS
+echo "=== the card in quick settings ==="
+#!must 1
+play playing
+#!pointer click 1210 18
+sleep 3
+#!shot media-quick
+hear 4
+#!pointer click 1184 158
+sleep 4
+#!must CARD pause
+echo "CARD $(heard)"
+#!key esc
+sleep 1
+echo "=== on the lock screen: the keys and the card still work, and it stays locked ==="
+echo-cli call org.pyxis.session lock --interface org.pyxis.session > /dev/null; sleep 3
+#!shot media-lock
+hear 7
+#!key audionext
+#!pointer click 300 700
+#!key volumeup
+sleep 7
+#!must LOCKED-KEYS next pause
+echo "LOCKED-KEYS $(heard)"
+#!must LOCKED-VOLUME-UP
+[ "$(vol | cut -d' ' -f1)" -gt "${H% *}" ] && echo LOCKED-VOLUME''-UP
+#!must STILL "locked":true
+echo "STILL $(echo-cli call org.pyxis.evo GetLockState --interface org.pyxis.evo --args '{}' | tr -d ' \n' | grep -o '"locked":[a-z]*' | head -1)"
+echo "=== Bloom was allowed to ask, and nothing plays once it is let go ==="
+#!must REFUSED 0
+echo "REFUSED $(grep -c "capability denied.*media" /var/log/vela.log 2>/dev/null)"
+#!must "nowPlaying": null
+md release '{"appId":"org.pyxis.notes"}' > /dev/null; md getNowPlaying '{}'

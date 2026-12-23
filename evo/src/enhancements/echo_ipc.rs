@@ -933,6 +933,15 @@ impl GeckoEchoService {
         )
     }
 
+    /// What a media or volume key asks for (`shell/media_keys.rs`). Not waited
+    /// on: a machine with nothing playing refuses, and that is only logged.
+    pub fn media_key_remote(&self, service: &str, method: &str, body: serde_json::Value) -> Result<()> {
+        self.notify(
+            EchoMessage::method_call(service.to_string(), service.to_string(), method.to_string(), body),
+            method,
+        )
+    }
+
     /// Detach a surface from its AppHost session. See `bind_surface_remote`
     /// for why this must not touch `AppHost::global()`, and why it does not
     /// wait.

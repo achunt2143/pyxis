@@ -74,6 +74,27 @@ impl AudioService {
         Self::set_mute_for(DEFAULT_SINK, muted).await
     }
 
+    /// One press of a volume key. `wpctl` does the sum, so two quick presses
+    /// can't both start from the same reading. Turning it up is also how
+    /// people unmute.
+    pub async fn step_volume(step: i64) -> Result<Volume> {
+        run("wpctl", &["set-volume", "-l", "1.0", DEFAULT_SINK, &step_arg(step)]).await?;
+        if step > 0 {
+            run("wpctl", &["set-mute", DEFAULT_SINK, "0"]).await?;
+        }
+        Self::volume().await
+    }
+
+    pub async fn toggle_mute() -> Result<Volume> {
+        run("wpctl", &["set-mute", DEFAULT_SINK, "toggle"]).await?;
+        Self::volume().await
+    }
+
+    pub async fn toggle_input_mute() -> Result<Volume> {
+        run("wpctl", &["set-mute", DEFAULT_SOURCE, "toggle"]).await?;
+        Self::input_volume().await
+    }
+
     pub async fn input_volume() -> Result<Volume> {
         Self::volume_for(DEFAULT_SOURCE).await
     }
@@ -136,6 +157,12 @@ async fn run(program: &str, args: &[&str]) -> Result<String> {
         ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// A step in per cent as `wpctl` writes it: `5%+`, `5%-`.
+fn step_arg(step: i64) -> String {
+    let sign = if step < 0 { '-' } else { '+' };
+    format!("{}%{sign}", step.unsigned_abs().min(100))
 }
 
 /// `wpctl get-volume`'s one line: `Volume: 0.40`, with ` [MUTED]` appended
@@ -205,6 +232,13 @@ mod tests {
         // Another client can push a sink past 100%. Report it as full.
         assert_eq!(parse_volume("Volume: 1.53").unwrap().volume, 100);
         assert!(parse_volume("Could not connect to PipeWire").is_err());
+    }
+
+    #[test]
+    fn a_step_is_written_the_way_wpctl_reads_it() {
+        assert_eq!(step_arg(5), "5%+");
+        assert_eq!(step_arg(-5), "5%-");
+        assert_eq!(step_arg(-900), "100%-");
     }
 
     #[test]

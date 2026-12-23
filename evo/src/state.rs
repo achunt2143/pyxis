@@ -2085,6 +2085,7 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
         self.lock_tick();
         self.reveal_tick();
         self.switcher_tick();
+        self.media_keys_tick();
         self.minimize_landed_tick();
         self.cues_tick();
         self.busy_tick();

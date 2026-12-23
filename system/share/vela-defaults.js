@@ -33,7 +33,8 @@ pref("browser.backup.enabled", false);
 
 // DRM and video-call codecs are fetched from Google and Cisco for each profile,
 // and web push holds a connection open for each: only the browser needs them
-// (Nova turns both back on in its profile).
+// (Nova turns both back on in its profile, and
+// DRM for an app with the `media` permission).
 pref("media.gmp-manager.updateEnabled", false);
 pref("media.gmp-provider.enabled", false);
 pref("dom.push.connection.enabled", false);

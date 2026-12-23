@@ -18,7 +18,14 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
 - **Now playing** (`org.pyxis.media`, `echo/src/services/media.rs`): an app says
   what it is playing (`media`, under its own id only); reading the active player
   and asking it to play, pause, skip or seek is the privileged `media.control`,
-  and a command reaches only the player it names. Nothing on screen reads it yet.
+  and a command reaches only the player it names. Bloom shows it in quick settings
+  and on the lock screen. Suite `alpha8-media`.
+- **Media and volume keys** (`evo/src/shell/media_keys.rs`), over any app and
+  while locked. `org.pyxis.audio` gains `stepVolume`, `toggleMute` and
+  `toggleInputMute`, for the system only.
+- An app with the `media` permission gets protected playback (DRM) in its
+  profile; every other app still goes without.
+- `PYXIS_JUKIE_DIST` puts Jukie, the music app, in a private dev image.
 - **Boot**: a Plymouth theme that keeps the maker's logo with our shapes beneath,
   the boot animation in Evo in time with Flow, the same in reverse at shutdown,
   a hidden boot menu (hold Space) and a start-up budget (`alpha8-boot-time`).

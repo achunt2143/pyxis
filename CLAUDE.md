@@ -1549,6 +1549,23 @@ to, by comparing window lists; it keeps only the lock and battery cues
   path is `/usr/share/pyxis/apps/org.pyxis.bloom/webroot`**: the old
   `apps/bloom` path pushes without an error and changes nothing.
 
+## Now playing and the media keys (Alpha 8)
+
+`org.pyxis.media` (`echo/src/services/media.rs`) holds the active player; its
+header has the rules. An app publishes with `media`; Bloom reads and commands
+with `media:control` (`useNowPlaying`, `NowPlayingCard.tsx` in quick settings
+and on the lock screen, where it hides with `pyxis.lock.notifications = hidden`).
+
+- Evo takes the media and volume keys whoever has the keyboard, locked or not
+  (`evo/src/shell/media_keys.rs`), and does the repeating for a held volume key.
+- `media` also turns the DRM module on in that app's Gecko profile
+  (`PLAYER_PREFS`, nova.rs).
+- **Jukie** (the user's music app, its own repository) goes into an image only
+  with `PYXIS_JUKIE_DIST=<dist with icon.png>`. The bundle holds their Apple
+  developer token: never publish such an image. mkosi.sync refuses it on any
+  channel but `dev`.
+- Suite `alpha8-media.txt`, with echo-cli as the player.
+
 ## Known code-level issues to track
 
 - `echo/src/services/appmanager.rs` was deleted in alpha 6: Nova supersedes it, and its unverified tarball-install path went with it (packages now need a detached signature, see `echo/src/services/package_sig.rs`).

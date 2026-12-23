@@ -1853,6 +1853,7 @@ stage_bloom_app() {
     "browser",
     "settings:write",
     "windows:manage",
+    "media:control",
     "filesystem:apps"
   ]
 }

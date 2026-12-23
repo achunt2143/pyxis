@@ -1,5 +1,6 @@
 use std::convert::TryInto;
 
+use crate::shell::media_keys::MediaKey;
 use crate::{focus::PointerFocusTarget, shell::FullscreenSurface, EvoState};
 
 #[cfg(feature = "udev")]
@@ -162,7 +163,17 @@ impl<BackendData: Backend> EvoState<BackendData> {
             self.enforce_lock_focus();
             self.suppressed_keys.clear();
             self.super_tap = false;
-            keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| FilterResult::Forward);
+            // The media keys are the exception: turning the music down does
+            // not need a password, and the page has no use for them.
+            let media = keyboard.input(self, keycode, state, serial, time, |_, _, handle| {
+                match MediaKey::from_keysym(handle.modified_sym()) {
+                    Some(key) => FilterResult::Intercept(key),
+                    None => FilterResult::Forward,
+                }
+            });
+            if let Some(key) = media {
+                self.media_key(key, state == KeyState::Pressed);
+            }
             return KeyAction::None;
         }
 
@@ -197,6 +208,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
             .unwrap_or(false);
         let mut super_tap = self.super_tap && !inhibited;
         let mut tapped = false;
+        let mut media = None;
         // Escape while Alt+Tab is on cancels it (and is not the client's).
         let switching = self.switcher_active() && !inhibited;
 
@@ -217,6 +229,12 @@ impl<BackendData: Backend> EvoState<BackendData> {
                 // so that we can decide on a release if the key
                 // should be forwarded to the client or not.
                 let is_super = matches!(keysym, Keysym::Super_L | Keysym::Super_R);
+                // The same key whoever is typing, a game included.
+                if let Some(key) = MediaKey::from_keysym(keysym) {
+                    super_tap = false;
+                    media = Some(key);
+                    return FilterResult::Intercept(KeyAction::None);
+                }
                 if let KeyState::Pressed = state {
                     // Super then nothing else, released, is a tap.
                     super_tap = is_super && !inhibited;
@@ -257,6 +275,9 @@ impl<BackendData: Backend> EvoState<BackendData> {
 
         self.suppressed_keys = suppressed_keys;
         self.super_tap = super_tap;
+        if let Some(key) = media {
+            self.media_key(key, state == KeyState::Pressed);
+        }
         if tapped && !crate::shell::lock::input_locked() {
             #[cfg(feature = "echo-ipc")]
             let _ = self.echo_service.read().emit_shortcut_triggered("launcher");

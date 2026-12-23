@@ -116,6 +116,19 @@ fn browser_start_prefs() -> String {
     )
 }
 
+/// Extra prefs for an app that holds `media`: streaming services play only
+/// through the DRM module, which vela-defaults.js keeps off for apps so each
+/// profile doesn't fetch one from Google that it will never use.
+const PLAYER_PREFS: &str = "// A music or video player: protected playback.\n\
+     user_pref(\"media.eme.enabled\", true);\n\
+     user_pref(\"media.gmp-manager.updateEnabled\", true);\n\
+     user_pref(\"media.gmp-provider.enabled\", true);\n";
+
+/// Whether an app says it plays things (the `media` permission).
+fn is_player(permissions: &[String]) -> bool {
+    permissions.iter().any(|p| p == "media")
+}
+
 // --- Who an app runs as. Two users, on purpose:
 //
 // - **geckouser** (1000) is the shell: the boot script's vela, Bloom and its
@@ -1238,7 +1251,7 @@ impl Nova {
                 // preferred path — it additionally enforces single-instance.
                 // Native ipk apps don't run under vela and need no profile.
                 if !entry.is_native() {
-                    if let Err(e) = self.ensure_profile_dir(&entry.manifest.id) {
+                    if let Err(e) = self.ensure_profile_dir(&entry.manifest.id, is_player(&entry.manifest.permissions)) {
                         tracing::warn!(
                             "nova: profile dir setup for '{}' failed: {}",
                             entry.manifest.id,
@@ -1907,7 +1920,7 @@ impl Nova {
         }
 
         if !entry.is_native() {
-            self.ensure_profile_dir(app_id)?;
+            self.ensure_profile_dir(app_id, is_player(&entry.manifest.permissions))?;
         }
         self.write_native_manifest(&entry)?;
 
@@ -2089,7 +2102,7 @@ impl Nova {
         profiles_root: &Path,
         target_url: Option<&str>,
     ) -> Result<(&'static str, Vec<String>, HashMap<String, String>)> {
-        self.ensure_profile_dir_at(profiles_root, Self::EXTERNAL_BROWSER_APP_ID)?;
+        self.ensure_profile_dir_at(profiles_root, Self::EXTERNAL_BROWSER_APP_ID, false)?;
         if profiles_root == Path::new(PROFILES_ROOT) {
             Self::ensure_app_home(Self::EXTERNAL_BROWSER_APP_ID);
         }
@@ -2256,8 +2269,8 @@ impl Nova {
     // state now comes from the xdg `suspended` hint Evo sends the client;
     // `AppHost::suspend`/`resume` remain as explicit calls.
 
-    fn ensure_profile_dir(&self, app_id: &str) -> Result<()> {
-        self.ensure_profile_dir_at(Path::new(PROFILES_ROOT), app_id)?;
+    fn ensure_profile_dir(&self, app_id: &str, player: bool) -> Result<()> {
+        self.ensure_profile_dir_at(Path::new(PROFILES_ROOT), app_id, player)?;
         Self::ensure_app_home(app_id);
         Ok(())
     }
@@ -2273,7 +2286,7 @@ impl Nova {
         }
     }
 
-    fn ensure_profile_dir_at(&self, profiles_root: &Path, app_id: &str) -> Result<()> {
+    fn ensure_profile_dir_at(&self, profiles_root: &Path, app_id: &str, player: bool) -> Result<()> {
         // The shell's profile is prepare-shell-profile's alone. This runs as
         // Echo starts, beside it: on a slow disk Nova wrote last, the shell's
         // user.js lost the lines that make the overlay transparent, and the
@@ -2306,7 +2319,7 @@ impl Nova {
                 let _ = fs::set_permissions(app_home, fs::Permissions::from_mode(0o750));
             }
         }
-        self.write_profile_prefs(&dir, app_id)?;
+        self.write_profile_prefs(&dir, app_id, player)?;
         Ok(())
     }
 
@@ -2323,7 +2336,7 @@ impl Nova {
     /// as `user.js` (re-applied every startup) owned by the app user so the
     /// unprivileged vela process can read it. Kept in lockstep with
     /// create-rootfs.sh's PREFS heredoc.
-    fn write_profile_prefs(&self, dir: &Path, app_id: &str) -> Result<()> {
+    fn write_profile_prefs(&self, dir: &Path, app_id: &str, player: bool) -> Result<()> {
         let prefs = r#"// Pyxis rendering prefs -- kept in lockstep with scripts/create-rootfs.sh.
 user_pref("gfx.webrender.all", true);
 user_pref("gfx.webrender.software", false);
@@ -2421,6 +2434,9 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
             // A single-purpose window never uses a new tab. Avoid building a
             // hidden about:newtab alongside its first visible frames.
             prefs.push_str("user_pref(\"browser.newtab.preload\", false);\n");
+        }
+        if player {
+            prefs.push_str(PLAYER_PREFS);
         }
         let path = dir.join("user.js");
         // The profile dir is the app user's, and root writes into it, so the
@@ -3353,8 +3369,8 @@ mod tar_tests {
         fs::create_dir_all(&shell).unwrap();
         fs::write(shell.join("user.js"), "the boot script's").unwrap();
         let nova = Nova::new();
-        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom").unwrap();
-        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom-overlay").unwrap();
+        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom", false).unwrap();
+        nova.ensure_profile_dir_at(dir.path(), "org.pyxis.bloom-overlay", false).unwrap();
         assert_eq!(fs::read_to_string(shell.join("user.js")).unwrap(), "the boot script's");
         assert!(!dir.path().join("org.pyxis.bloom-overlay").exists());
     }
@@ -3391,7 +3407,7 @@ mod tar_tests {
         let read = |app: &str| {
             let d = dir.path().join(app);
             fs::create_dir_all(&d).unwrap();
-            nova.write_profile_prefs(&d, app).unwrap();
+            nova.write_profile_prefs(&d, app, app == "player").unwrap();
             fs::read_to_string(d.join("user.js")).unwrap()
         };
         let browser = read(Nova::EXTERNAL_BROWSER_APP_ID);
@@ -3402,6 +3418,11 @@ mod tar_tests {
         let notes = read("notes");
         let no_preload = r#"user_pref("browser.newtab.preload", false);"#;
         assert!(notes.contains(no_preload));
+        // Only a player gets the DRM module, and it stays an ordinary app.
+        let player = read("player");
+        assert!(player.contains(PLAYER_PREFS) && player.contains(no_preload));
+        assert!(!notes.contains("media.eme.enabled"));
+        assert!(is_player(&["media".into()]) && !is_player(&["media:control".into(), "audio".into()]));
         assert!(include_str!("../../../system/share/shell-user.js").contains(no_preload));
         assert!(!browser.contains("browser.newtab.preload"));
         assert!(!notes.contains("pyxis.newtab.url") && !notes.contains("browser.startup.homepage\""));

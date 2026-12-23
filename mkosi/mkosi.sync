@@ -203,6 +203,7 @@ if [ -d "$exp/dist" ]; then
     "browser",
     "settings:write",
     "windows:manage",
+    "media:control",
     "filesystem:apps"
   ]
 }
@@ -219,6 +220,39 @@ stage_app org.pyxis.tasks     tasks     Tasks           pim       windowed  '"fi
 stage_app org.pyxis.settings  settings  Settings        system    windowed  '"power","audio","network","settings:write"'
 stage_app org.pyxis.installer installer "App Installer" system    windowed  '"appManager:install","appManager:manage"'
 stage_app org.pyxis.setup     setup     "Install Pyxis" system    maximized '"system:setup","power"'
+
+# Jukie, the music app, from its own repository's build: only when asked for
+# (PYXIS_JUKIE_DIST=<its built dist>), and only on the dev channel. Its bundle
+# holds the builder's own Apple developer token, so an image with it in is for
+# the person who built it and is not to be published.
+if [ -n "${PYXIS_JUKIE_DIST:-}" ]; then
+    if [ "$channel" != dev ]; then
+        log "ERROR: PYXIS_JUKIE_DIST is set for the '$channel' channel; Jukie's token must not be published"
+        exit 1
+    fi
+    if [ ! -f "$PYXIS_JUKIE_DIST/index.html" ] || [ ! -f "$PYXIS_JUKIE_DIST/icon.png" ]; then
+        log "ERROR: no index.html and icon.png in PYXIS_JUKIE_DIST=$PYXIS_JUKIE_DIST"
+        exit 1
+    fi
+    jukie="$out/$apps_dir/org.pyxis.jukie"
+    copy_tree a "$PYXIS_JUKIE_DIST" "$jukie/webroot"
+    cat > "$jukie/manifest.webapp" <<'EOF'
+{
+  "id": "org.pyxis.jukie",
+  "name": "Jukie",
+  "version": "0.1.0",
+  "type": "web",
+  "entry": "index.html",
+  "icons": { "256": "/icon.png" },
+  "accent": "#69cdff",
+  "category": "media",
+  "singleInstance": true,
+  "display": "windowed",
+  "permissions": ["media"]
+}
+EOF
+    log "staged Jukie (PRIVATE IMAGE: it holds an Apple developer token)"
+fi
 
 # The original Alpha 8 theme ships in both profiles. Never package the
 # unrelated, untracked system-sounds/ samples from older development trees.
