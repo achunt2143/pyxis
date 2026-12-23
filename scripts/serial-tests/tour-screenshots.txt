@@ -204,8 +204,8 @@ lstart org.pyxis.settings
 lretry org.pyxis.settings
 sleep 3
 read SX SY SW SH SID _ <<< "$(geom org.pyxis.settings)"; CX=$SX; CY=$((SY + 32)); echo "settings (maximized on a first run): $SX,$SY ${SW}x$SH id=$SID, content at $CX,$CY"
-# Rail rows are 50 px apart: appearance 147, sound, accessibility, network, datetime 347, users 397, system 447, about 497.
-ROW_APP=$((CY + 147)); ROW_DT=$((CY + 347)); ROW_USERS=$((CY + 397)); ROW_SYS=$((CY + 447)); RX=$((CX + 131))
+# Rail rows are 56 px apart: appearance 164, sound, accessibility, network, datetime 388, users 444, system 500, updates, about 612.
+ROW_APP=$((CY + 164)); ROW_DT=$((CY + 388)); ROW_USERS=$((CY + 444)); ROW_SYS=$((CY + 500)); RX=$((CX + 131))
 #!pointer click $RX $ROW_APP
 sleep 2
 flt org.pyxis.settings

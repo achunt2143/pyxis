@@ -17,7 +17,7 @@
 #
 # Clicks are placed inside the Settings window from its frame (ListWindows)
 # plus the 32 px title bar, at offsets measured in the dev server at the
-# device's client size (1280x648, a first-run window opens maximized). If a
+# device's client size (1280x668, a first-run window opens maximized). If a
 # layout change moves them, LOOK at settings-live-*.png and re-measure (the
 # selectors are in the lane P hand-over: data-wallpaper, data-theme-choice,
 # data-settings-section, data-timezone-search, data-timezone).
@@ -48,14 +48,15 @@ sleep 20
 read SX SY SW SH SID <<< "$(geom org.pyxis.settings)"; CX=$SX; CY=$((SY + 32)); echo "settings: $SX,$SY ${SW}x$SH id=$SID content at $CX,$CY"
 #!must SETTINGS-UP
 test -n "$SID" -a "$SW" = 1280 && echo SETTINGS-UP || echo "SETTINGS-NOT-MAXIMIZED $SX,$SY ${SW}x$SH"
-AX=$((CX + 131)); AY=$((CY + 116)); echo "appearance $AX,$AY"
+AX=$((CX + 160)); AY=$((CY + 164)); echo "appearance $AX,$AY"
 #!pointer click $AX $AY
 sleep 2
 
 echo "=== a wallpaper picked in Settings reaches the shell, live ==="
-# Measured on device with the alpha 8 Settings (2026-12-22): Sunset's own radio,
+# Measured with the alpha 8 Settings (2026-12-22), with the "Password" pane the dev
+# image's account without one brings up at the right (it narrows the page): Sunset's radio,
 # under its picture.
-WX=$((CX + 767)); WY=$((CY + 483)); echo "sunset thumbnail $WX,$WY"
+WX=$((CX + 1029)); WY=$((CY + 472)); echo "sunset thumbnail $WX,$WY"
 #!pointer click $WX $WY
 #!must SETTINGS-WROTE
 waitset pyxis.wallpaper sunset 10 SETTINGS-WROTE
@@ -64,7 +65,7 @@ waitlog "PYXIS-WALLPAPER-SETTING wallpaper=sunset" 10 SHELL-HEARD-SETTINGS "SHEL
 grep -a "PYXIS-WALLPAPER-SETTING" /var/log/vela.log | tail -2
 
 echo "=== the theme, both ways ==="
-DX=$((CX + 675)); DY=$((CY + 178)); echo "dark $DX,$DY"
+DX=$((CX + 510)); DY=$((CY + 214)); echo "dark $DX,$DY"
 #!pointer click $DX $DY
 #!must THEME-DARK
 waitset pyxis.theme dark 10 THEME-DARK
@@ -81,23 +82,21 @@ sleep 3
 echo "=== the time zone, from Settings' Date & Time page ==="
 #!must timezone
 tcall getClock
-TX=$((CX + 131)); TY=$((CY + 352)); echo "date and time $TX,$TY"
+TX=$((CX + 160)); TY=$((CY + 388)); echo "date and time $TX,$TY"
 #!pointer click $TX $TY
 sleep 2
 ( echo-cli watch --signal TimezoneChanged --seconds 25 > /var/tmp/tz-signal.log 2>&1 & ) ; sleep 1
-# Aim at the middle of the search box and of the first result, not their edges:
-# remochi 0.4's Prelude font sets text a few px taller on the device than in a
-# desktop browser (the box is 273-307 below the content's top in Chrome,
-# 281-314 on the device), and 280 was one pixel above it on the device.
-# Since 2026-11-15 the box is a remochi Input (taller), under the current
-# zone's line: 304-338 below the content's top on the device, the first
-# result's row 351-402 (shot settings-live-datetime).
-QX=$((CX + 762)); QY=$((CY + 322)); echo "search $QX,$QY"
+# The zones are in a pane beside the section (alpha 8): open it, then search. Every
+# click aims at a middle, since type sits a few px lower on the device.
+ZX=$((CX + 600)); ZY=$((CY + 423)); echo "time zone row $ZX,$ZY"
+#!pointer click $ZX $ZY
+sleep 3
+QX=$((CX + 960)); QY=$((CY + 223)); echo "search $QX,$QY"
 #!pointer click $QX $QY
 sleep 1
 #!type Tokyo
 sleep 2
-OX=$((CX + 767)); OY=$((CY + 376)); echo "first result $OX,$OY"
+OX=$((CX + 900)); OY=$((CY + 287)); echo "first result $OX,$OY"
 #!pointer click $OX $OY
 sleep 4
 #!must Asia/Tokyo
@@ -124,7 +123,7 @@ sleep 3
 #!shot settings-live-topbar
 
 echo "=== About reads the real system ==="
-BX=$((CX + 131)); BY=$((CY + 587)); echo "about $BX,$BY"
+BX=$((CX + 160)); BY=$((CY + 612)); echo "about $BX,$BY"
 #!pointer click $BX $BY
 sleep 3
 #!must-not uniform
