@@ -1,0 +1,45 @@
+#!/bin/sh
+# What Evo would wait for before its first frame, done while the splash still
+# moves. Nothing is drawn between the splash letting go of the screen and Evo's
+# first frame, and on a laptop (Galaxy Book2, 2026-12-23) that was three seconds
+# of still picture: 1.7 s for one input device to wake as it was first opened,
+# 1.4 s to read the graphics libraries off a USB stick.
+#
+# The devices stay open for a while: one that is open already opens at once.
+# Never longer than PYXIS_WARM_LIMIT; what isn't ready by then Evo waits for.
+limit=${PYXIS_WARM_LIMIT:-4}
+inputs=${PYXIS_INPUTS:-/dev/input}
+libs=${PYXIS_LIBS:-/usr/lib/x86_64-linux-gnu}
+ready=$(mktemp -d "${PYXIS_WARM_DIR:-/run}/warm-evo.XXXXXX") || exit 0
+
+want=1
+for dev in "$inputs"/event*; do
+    [ -e "$dev" ] || continue
+    want=$((want + 1))
+    # Marked whether or not it opens: a device that refuses is not waited for.
+    (
+        trap ': > "$ready/${dev##*/}"' EXIT
+        exec 3< "$dev"
+        : > "$ready/${dev##*/}"
+        trap - EXIT
+        exec sleep "${PYXIS_WARM_HOLD:-40}"
+    ) > /dev/null 2>&1 &
+done
+
+# The driver whole, then the rest as the loader itself would touch it.
+(
+    cat "$libs"/libgallium-*.so /usr/bin/evo
+    set -- "$libs"/libgallium-*.so
+    [ -e "$1" ] && LD_BIND_NOW=1 LD_PRELOAD="$1 $libs/libEGL_mesa.so.0" /bin/true
+    : > "$ready/libs"
+) > /dev/null 2>&1 &
+
+ticks=$((limit * 20))
+while [ "$ticks" -gt 0 ]; do
+    set -- "$ready"/*
+    [ -e "$1" ] && [ "$#" -ge "$want" ] && break
+    sleep 0.05
+    ticks=$((ticks - 1))
+done
+rm -rf "$ready"
+exit 0

@@ -1,0 +1,14 @@
+[Unit]
+Description=Wake what Evo needs while the splash still moves
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service pyxis-test-overlay.service
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+# Stays "active", so the devices it holds open stay open until Evo has them.
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/warm-evo
+TimeoutStartSec=10
