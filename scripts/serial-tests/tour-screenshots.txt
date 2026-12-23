@@ -169,7 +169,7 @@ lstart org.pyxis.files
 lretry org.pyxis.files
 flt org.pyxis.files
 echo "STATE files floating, focused: $(geom org.pyxis.files)"
-sleep 8
+sleep 15
 #!shot tour-app-files
 cwin org.pyxis.files
 
@@ -178,7 +178,7 @@ lstart org.pyxis.notes
 lretry org.pyxis.notes
 flt org.pyxis.notes
 echo "STATE notes floating with four notes: $(geom org.pyxis.notes)"
-sleep 8
+sleep 15
 #!shot tour-app-notes
 cwin org.pyxis.notes
 
