@@ -143,6 +143,13 @@ install -m 0755 system/libexec/live-logs "$work/initrd.extra/usr/libexec/pyxis/l
 # firmware to initrd.cpio.zst only as it makes the UKI. Without them the stick
 # had no graphics driver until half way through the splash (initrd-gpu).
 objcopy --dump-section .initrd="$work/system-initrd" "$mkosi_out/pyxis.efi" "$work/uki-copy.efi"
+# A driver that starts in the initrd without its firmware is dead for the whole
+# session (mkosi.conf, KernelModulesInitrdExclude).
+{ zstd -dcq "$work/system-initrd" 2>/dev/null || true; } | cpio -t --quiet 2>/dev/null > "$work/initrd-files" || true
+grep -q '/i915\.ko' "$work/initrd-files" || { echo "the initrd has no graphics driver (or could not be listed)" >&2; exit 1; }
+if grep -E '/kernel/(drivers/(net|bluetooth)|net|sound)/.*\.ko' "$work/initrd-files"; then
+  echo "these drivers would start in the initrd, without their firmware" >&2; exit 1
+fi
 rm -f "$work/uki-copy.efi"
 # systemd-stub from the image's own UKI (the tools tree ships only the signed
 # bootloader, no stub): its code sections without the payload ones.

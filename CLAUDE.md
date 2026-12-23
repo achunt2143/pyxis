@@ -1569,6 +1569,9 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   out of the UKI: `initrd.cpio.zst` alone has no drivers. `-vga std` has the
   same late driver (bochs), but its picture survives the swap: the order is in
   the journal, not in a film.
+- **No network, Bluetooth or sound driver in the initrd**
+  (`KernelModulesInitrdExclude`, mkosi.conf): started there without its
+  firmware, a driver gives up for good, and Settings says there is no adapter.
 - **Nothing draws between the splash's last frame and Evo's first**, so
   `pyxis-splash-handover` runs last, and `pyxis-warm-evo` has by then opened the
   input devices and read the graphics libraries. On the laptop that stretch was
