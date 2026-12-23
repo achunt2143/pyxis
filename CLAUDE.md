@@ -1572,6 +1572,10 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
 - **No network, Bluetooth or sound driver in the initrd**
   (`KernelModulesInitrdExclude`, mkosi.conf): started there without its
   firmware, a driver gives up for good, and Settings says there is no adapter.
+- **Test without the dev marker too**: `/etc/pyxis/dev-image` makes `/usr`
+  writable, which hid that no built-in app opened on a release image (Nova wrote
+  its launch files there; they go to `/var/lib/pyxis/nova/native`).
+  `scripts/usb-install.sh` makes an installed Pyxis on a stick without it.
 - **Nothing draws between the splash's last frame and Evo's first**, so
   `pyxis-splash-handover` runs last, and `pyxis-warm-evo` has by then opened the
   input devices and read the graphics libraries. On the laptop that stretch was

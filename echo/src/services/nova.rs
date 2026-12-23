@@ -71,7 +71,8 @@ const PYXIS_APPS_ROOT: &str = USER_APPS_ROOT;
 /// Directories under the apps root that are not apps: opkg's `dest` keeps
 /// its status file and `info/` in `<dest>/var/lib/opkg`. Skipped silently.
 const NOT_APP_DIRS: &[&str] = &["var"];
-/// Nova-owned root for the derived native `manifest.json` of ipk apps.
+/// Nova-owned root for the derived native `manifest.json` of the image's own
+/// apps and ipk apps.
 /// Deliberately NOT the app dir itself: a web app's staged payload may
 /// legitimately contain its own `manifest.json` (a PWA manifest), and
 /// the app dir is opkg-owned — Nova must not write into
@@ -892,6 +893,18 @@ enum ManifestSource {
     /// `appinfo.json` under the shared data root; opkg owns the files,
     /// Nova only indexes/launches.
     AppInfo,
+}
+
+/// Where Nova writes an app's derived `manifest.json`; AppHost looks in all of
+/// these. Only a `nova.Install` app's own directory is Nova's to write in: the
+/// image's apps are on the read-only system partition (writable only on a dev
+/// image, so writing there worked everywhere but on a release one), and an
+/// ipk's belong to opkg.
+fn native_manifest_path(entry: &RegistryEntry) -> PathBuf {
+    match entry.tier {
+        AppTier::User => entry.app_dir.join("manifest.json"),
+        AppTier::System | AppTier::Opkg => Path::new(NOVA_NATIVE_ROOT).join(&entry.manifest.id).join("manifest.json"),
+    }
 }
 
 /// An app's *provenance*: which root it was discovered in, and therefore who
@@ -2632,22 +2645,10 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
 
     /// Write a derived `manifest.json` where AppHost will find it.
     fn write_manifest_json(&self, entry: &RegistryEntry, native: Value) -> Result<()> {
-        // For manifest.webapp apps it is written next to manifest.webapp —
-        // AppHost reads /usr/share/pyxis/apps/<id>/manifest.json today
-        // (see the apps_root() dual-root change alongside this), so writing
-        // it into whichever root this app actually lives in (system or
-        // user) keeps AppHost's existing lookup unchanged. For ipk apps the
-        // app dir is opkg-owned (and a web payload may carry its own PWA
-        // manifest.json), so the derived manifest goes to the Nova-owned
-        // NOVA_NATIVE_ROOT, which AppHost scans as a third root.
-        let out_path = match entry.source() {
-            ManifestSource::WebApp => entry.app_dir.join("manifest.json"),
-            ManifestSource::AppInfo => {
-                let dir = Path::new(NOVA_NATIVE_ROOT).join(&entry.manifest.id);
-                fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
-                dir.join("manifest.json")
-            }
-        };
+        let out_path = native_manifest_path(entry);
+        if let Some(dir) = out_path.parent() {
+            fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+        }
         let text = serde_json::to_string_pretty(&native)?;
         fs::write(&out_path, text).with_context(|| format!("write {}", out_path.display()))?;
         Ok(())
@@ -4006,6 +4007,18 @@ mod tar_tests {
         }"#;
         let info = AppInfoManifest::parse(raw, "installer").unwrap();
         assert_eq!(info.required_permissions.len(), 2);
+    }
+
+    /// The image's apps are on a read-only partition: a launch file written
+    /// beside one made every app fail to open on a release image.
+    #[test]
+    fn launch_files_stay_out_of_the_system_partition() {
+        let path = |dir: &str, tier| native_manifest_path(&entry_with_icon(dir, "", tier));
+        for tier in [AppTier::System, AppTier::Opkg] {
+            assert!(path("/usr/share/pyxis/apps/x", tier).starts_with(NOVA_NATIVE_ROOT), "{tier:?}");
+        }
+        let user = "/var/lib/pyxis/apps/x";
+        assert_eq!(path(user, AppTier::User), Path::new(user).join("manifest.json"));
     }
 
     /// Build a minimal registry entry for projection tests.
