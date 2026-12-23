@@ -22,6 +22,9 @@ pub const SECRET_CALLS: &[(&str, &str)] = &[
     (crate::services::accounts::ACCOUNTS_IFACE, crate::services::accounts::METHOD_SET_PASSWORD),
     (crate::services::privilege::PRIVILEGE_SERVICE, "Authenticate"),
     (crate::services::privilege::PRIVILEGE_SERVICE, "authenticate"),
+    (crate::services::setup::SETUP_IFACE, "install"),
+    (crate::services::setup::SETUP_IFACE, "createAccount"),
+    ("org.pyxis.network", "connectWifi"),
 ];
 
 /// What a logged secret body reads as.
@@ -222,6 +225,9 @@ mod tests {
         let calls = [
             ("org.pyxis.session", "unlock", serde_json::json!({ "password": secret })),
             ("org.pyxis.accounts", "setPassword", serde_json::json!({ "user": "u", "current": secret, "new": secret })),
+            ("org.pyxis.setup", "install", serde_json::json!({ "passphrase": secret })),
+            ("org.pyxis.setup", "createAccount", serde_json::json!({ "password": secret })),
+            ("org.pyxis.network", "connectWifi", serde_json::json!({ "ssid": "Home", "password": secret })),
             // A miscased name finds no handler but must not print either.
             ("org.pyxis.SESSION", "Unlock", serde_json::json!({ "password": secret })),
         ];

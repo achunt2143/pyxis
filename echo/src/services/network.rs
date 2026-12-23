@@ -163,6 +163,23 @@ impl NetworkService {
             }));
         };
 
+        // NetworkManager scans too, and a radio does one scan at a time: asked
+        // while one is running, nmcli lists nothing and `iw` says "busy". So an
+        // empty answer is asked again before it is believed.
+        for attempt in 0..4 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            let networks = nmcli_networks(&iface);
+            if !networks.is_empty() {
+                return Ok(json!({
+                    "networks": networks,
+                    "wirelessAvailable": true,
+                    "interface": iface,
+                }));
+            }
+        }
+
         let _ = Command::new("ip").args(["link", "set", &iface, "up"]).output();
         if let Ok(output) = Command::new("iw").args(["dev", &iface, "scan"]).output() {
             if output.status.success() {
@@ -175,25 +192,11 @@ impl NetworkService {
             }
         }
 
-        if let Ok(output) = Command::new("nmcli")
-            .args(["-t", "-f", "SSID,SIGNAL,SECURITY,ACTIVE", "dev", "wifi", "list"])
-            .output()
-        {
-            if output.status.success() {
-                let networks = parse_nmcli_scan(&String::from_utf8_lossy(&output.stdout));
-                return Ok(json!({
-                    "networks": networks,
-                    "wirelessAvailable": true,
-                    "interface": iface,
-                }));
-            }
-        }
-
         Ok(json!({
             "networks": [],
             "wirelessAvailable": true,
             "interface": iface,
-            "error": "Unable to scan wireless networks (iw/nmcli unavailable or scan busy)"
+            "error": "Could not find any Wi-Fi networks."
         }))
     }
 
@@ -344,10 +347,10 @@ fn is_wireless(iface: &str) -> bool {
 /// beats showing an empty string.
 fn connection_name(iface: &NetInterface) -> String {
     if iface.is_wireless {
-        if let Ok(output) = Command::new("iwgetid").arg("-r").output() {
-            let ssid = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !ssid.is_empty() {
-                return ssid;
+        if let Ok(output) = Command::new("iw").args(["dev", &iface.name, "link"]).output() {
+            let said = String::from_utf8_lossy(&output.stdout).into_owned();
+            if let Some(ssid) = said.lines().find_map(|l| l.trim().strip_prefix("SSID: ")) {
+                return ssid.to_string();
             }
         }
     }
@@ -496,11 +499,25 @@ fn parse_iw_scan(output: &str) -> Vec<Value> {
     results
 }
 
+/// Fields of one `nmcli -t` line: `:` between them, `\\:` and `\\\\` inside one.
+fn split_nmcli(line: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => parts.last_mut().unwrap().extend(chars.next()),
+            ':' => parts.push(String::new()),
+            c => parts.last_mut().unwrap().push(c),
+        }
+    }
+    parts
+}
+
 fn parse_nmcli_scan(output: &str) -> Vec<Value> {
     output
         .lines()
         .filter_map(|line| {
-            let parts: Vec<&str> = line.split(':').collect();
+            let parts = split_nmcli(line);
             if parts.len() < 4 {
                 return None;
             }
@@ -582,38 +599,102 @@ fn connect_wifi_in(
     });
     atomic_write(&profile_path, serde_json::to_string_pretty(&profile)?.as_bytes())?;
 
-    let mut connected = false;
-    let mut note = String::from("Saved Wi-Fi profile");
-    if let Some(ifname) = iface {
-        if let Ok(out) = Command::new("nmcli")
-            .args(match password.filter(|p| !p.is_empty()) {
-                Some(pw) => vec!["dev", "wifi", "connect", clean_ssid, "password", pw, "ifname", ifname],
-                None => vec!["dev", "wifi", "connect", clean_ssid, "ifname", ifname],
-            })
-            .output()
-        {
-            if out.status.success() {
-                connected = true;
-                note = format!("Connected to {clean_ssid} on {ifname}");
-            }
-        }
-        if !connected {
-            let mut cmd = Command::new("wpa_cli");
-            if cmd.args(["-i", ifname, "status"]).output().is_ok() {
-                let _ = Command::new("wpa_cli").args(["-i", ifname, "reconfigure"]).output();
-                note = format!("Saved profile and requested wpa_supplicant connect on {ifname}");
-            }
-        }
+    // With no radio the network is only remembered.
+    let (success, connected, note) = match iface {
+        None => (true, false, "Saved for when there is a Wi-Fi adapter".to_string()),
+        Some(ifname) => match nmcli_join(ifname, clean_ssid, password.filter(|p| !p.is_empty())) {
+            Ok(()) => (true, true, format!("Connected to {clean_ssid}")),
+            Err(why) => (false, false, why),
+        },
+    };
+    if iface.is_some() && !connected {
+        let _ = fs::remove_file(&profile_path);
     }
 
     Ok(json!({
-        "success": true,
+        "success": success,
         "ssid": clean_ssid,
         "interface": iface,
         "connected": connected,
-        "saved": true,
+        "saved": success,
         "message": note
     }))
+}
+
+/// What the radio hears now, strongest first as nmcli lists it, each name once.
+fn nmcli_networks(iface: &str) -> Vec<Value> {
+    let Ok(output) = Command::new("nmcli")
+        .args(["-t", "-f", "SSID,SIGNAL,SECURITY,ACTIVE", "dev", "wifi", "list", "ifname", iface, "--rescan", "yes"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    let mut seen = std::collections::HashSet::new();
+    parse_nmcli_scan(&String::from_utf8_lossy(&output.stdout))
+        .into_iter()
+        .filter(|n| seen.insert(n["ssid"].as_str().unwrap_or("").to_string()))
+        .collect()
+}
+
+/// Joins `ssid`, or says in words for a person why not. A network whose
+/// password was wrong is forgotten again, or NetworkManager would keep trying it.
+fn nmcli_join(ifname: &str, ssid: &str, password: Option<&str>) -> std::result::Result<(), String> {
+    let known = || -> std::collections::HashSet<String> {
+        Command::new("nmcli")
+            .args(["-t", "-f", "UUID", "con", "show"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+    let before = known();
+    for attempt in 0..4 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            nmcli_networks(ifname);
+        }
+        // The password goes in on stdin: a command line is readable by every
+        // program on the machine.
+        let child = Command::new("nmcli")
+            .args(["--wait", "30", "--ask", "dev", "wifi", "connect", ssid, "ifname", ifname])
+            .env("LC_ALL", "C")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn();
+        let Ok(mut child) = child else {
+            return Err("Wi-Fi isn't available on this system.".into());
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            if let Some(pw) = password {
+                let _ = writeln!(stdin, "{pw}");
+            }
+        }
+        let Ok(out) = child.wait_with_output() else {
+            return Err("Could not join this network.".into());
+        };
+        if out.status.success() {
+            return Ok(());
+        }
+        // 10: "No network with SSID ... found", which a busy radio also says.
+        if out.status.code() == Some(10) && attempt < 3 {
+            continue;
+        }
+        for uuid in known().difference(&before) {
+            let _ = Command::new("nmcli").args(["con", "delete", "uuid", uuid]).output();
+        }
+        let said = String::from_utf8_lossy(&out.stderr).to_lowercase();
+        return Err(if out.status.code() == Some(10) {
+            "That network is not in range.".into()
+        } else if said.contains("secrets") || said.contains("password") {
+            "The password was not accepted.".into()
+        } else {
+            "Could not join this network.".into()
+        });
+    }
+    Err("That network is not in range.".into())
 }
 
 fn disconnect_wifi_in(state_dir: &Path, iface: Option<&str>) -> Result<Value> {
@@ -765,6 +846,15 @@ BSS aa:bb:cc:dd:ee:ff(on wlan0)
 
         // Ordinary values still pass (no interface, so nmcli is not run).
         assert!(connect_wifi_in(&state, None, "Studio Net", Some("correct horse")).is_ok());
+    }
+
+    #[test]
+    fn a_network_name_may_hold_a_colon() {
+        let list = parse_nmcli_scan("Cafe\\: guests:71:WPA2:no\nHome:90::yes\n:40:WPA2:no\n");
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["ssid"], "Cafe: guests");
+        assert_eq!(list[1]["security"], "Open");
+        assert_eq!(list[1]["connected"], true);
     }
 
     #[test]

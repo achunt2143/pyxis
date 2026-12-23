@@ -1,0 +1,33 @@
+# Alpha 8: Wi-Fi, with two pretend radios (mac80211_hwsim): one is the access
+# point, the other is this computer's. No real network is touched.
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-wifi.txt
+
+net() { echo-cli call org.pyxis.network "$1" --interface org.pyxis.network --args "${2:-{\}}"; }
+echo "=== the radios appear, NetworkManager has them and leaves the wire alone ==="
+#!must RADIOS 2
+modprobe mac80211_hwsim radios=2; sleep 4; echo "RADIOS $(ls -d /sys/class/net/wlan* | wc -l)"
+#!must WIRED unmanaged
+echo "WIRED $(nmcli -t -f TYPE,STATE dev | sed -n 's/^ethernet://p' | head -1)"
+echo "=== an access point on the second ==="
+nmcli dev set wlan1 managed no; nft flush ruleset
+printf '[Match]\nName=wlan1\n[Network]\nAddress=10.9.0.1/24\nDHCPServer=yes\n' > /run/systemd/network/10-ap.network; networkctl reload
+printf 'network={\n ssid="Pyxis Test"\n mode=2\n frequency=2412\n key_mgmt=WPA-PSK\n psk="mochi-mochi"\n}\n' > /run/ap.conf
+#!must AP-UP
+wpa_supplicant -B -i wlan1 -c /run/ap.conf > /dev/null; sleep 6; iw dev wlan1 info | grep -q 'type AP' && echo AP''-UP
+echo "=== Echo sees it, refuses the wrong password, joins with the right one ==="
+#!must SEEN 1
+echo "SEEN $(net scanWifi | grep -c 'Pyxis Test')"
+#!must The password was not accepted
+net connectWifi '{"ssid":"Pyxis Test","password":"wrong-password"}'
+#!must "connected": true
+net connectWifi '{"ssid":"Pyxis Test","password":"mochi-mochi"}'
+#!must ADDRESS 10.9.0.
+echo "ADDRESS $(ip -4 -o addr show wlan0 | awk '{print $4}')"
+#!must PING-OK
+ping -c 1 -W 3 -I wlan0 10.9.0.1 > /dev/null && echo PING''-OK
+echo "=== the password is in no log and on no command line ==="
+#!must LOGGED 0
+echo "LOGGED $(cat /var/log/echo.log /var/log/evo.log /var/log/vela.log | grep -c 'mochi-m[o]chi\|wrong-pass[w]ord')"
+#!must KNOWN 1
+echo "KNOWN $(nmcli -t -f TYPE con show | grep -c wireless)"

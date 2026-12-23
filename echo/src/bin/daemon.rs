@@ -2264,7 +2264,7 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
         "scanWifi",
         handler(move |msg| {
             Box::pin(async move {
-                match services::network::NetworkService::scan_wifi() {
+                match tokio::task::spawn_blocking(services::network::NetworkService::scan_wifi).await? {
                     Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
                     Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
                 }
@@ -2278,9 +2278,13 @@ async fn register_network_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std:
         "connectWifi",
         handler(move |msg| {
             Box::pin(async move {
-                let ssid = msg.body.get("ssid").and_then(|v| v.as_str()).unwrap_or("");
-                let password = msg.body.get("password").and_then(|v| v.as_str());
-                match services::network::NetworkService::connect_wifi(ssid, password) {
+                let ssid = msg.body.get("ssid").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let password = msg.body.get("password").and_then(|v| v.as_str()).map(str::to_string);
+                match tokio::task::spawn_blocking(move || {
+                    services::network::NetworkService::connect_wifi(&ssid, password.as_deref())
+                })
+                .await?
+                {
                     Ok(result) => Ok(Message::method_return(msg.header.message_id, result)),
                     Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
                 }

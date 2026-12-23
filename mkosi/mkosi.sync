@@ -120,6 +120,11 @@ if [ -x "$vela_dist/vela" ]; then
     # create-rootfs.sh stage_gecko for the "Couldn't load XPCOM" story).
     copy_tree L "$vela_dist" "$out/usr/lib/pyxis-gecko"
     install -m 0644 "$root/system/share/vela-defaults.js" "$out/usr/lib/pyxis-gecko/browser/defaults/preferences/00-pyxis.js"
+    # The bridge is plain script, copied into vela's build when that was last
+    # made. Take today's, or an image refuses calls the source allows.
+    for f in "$root"/gecko/patches/pyxis/toolkit/actors/PyxisBridge*.sys.mjs; do
+        install -m 0644 "$f" "$out/usr/lib/pyxis-gecko/actors/$(basename "$f")"
+    done
     # Unstripped, libxul alone is 2.3 GiB and the root slot is 3 GiB: never
     # skip this quietly. (A tools tree built before binutils and file joined
     # ToolsTreePackages has neither; move target/mkosi/tools aside to rebuild it.)
@@ -245,7 +250,7 @@ if [ -d "$jukie_dist" ]; then
   "version": "0.1.0",
   "type": "web",
   "entry": "index.html",
-  "icons": { "256": "/icon.png" },
+  "icons": { "256": "icon.png" },
   "accent": "#69cdff",
   "category": "media",
   "singleInstance": true,

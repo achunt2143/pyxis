@@ -21,7 +21,6 @@ use crate::{
 };
 #[cfg(feature = "screencopy")]
 use crate::enhancements::screencopy::PendingCapture;
-#[cfg(feature = "renderer_sync")]
 use smithay::backend::drm::compositor::PrimaryPlaneElement;
 #[cfg(feature = "egl")]
 use smithay::backend::renderer::ImportEgl;
@@ -1833,9 +1832,13 @@ fn render_surface<'a>(
         .drm_output
         .render_frame(renderer, &elements, clear_color, frame_mode)
         .map(|render_frame_result| {
-            #[cfg(feature = "renderer_sync")]
-            if let PrimaryPlaneElement::Swapchain(element) = render_frame_result.primary_element {
-                element.sync.wait();
+            // Drawing in software (or on a display that takes no fence), the
+            // screen would show the frame while blocks of it are still being
+            // drawn: wait for it.
+            if cfg!(feature = "renderer_sync") || render_frame_result.needs_sync() {
+                if let PrimaryPlaneElement::Swapchain(element) = &render_frame_result.primary_element {
+                    let _ = element.sync.wait();
+                }
             }
             (!render_frame_result.is_empty, render_frame_result.states)
         })

@@ -48,6 +48,11 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
 
 ### Changed (Alpha 8)
 
+- Apps can use `localStorage` and IndexedDB: Gecko refused both on `pyxis://`.
+- Wi-Fi: a scan asked for while another runs is asked again, a join that fails
+  says why and is forgotten, and the password is on no command line.
+- Echo's log no longer holds the Wi-Fi password, or the installer's.
+- Software drawing no longer shows half-drawn frames.
 - Evo draws in software when the graphics chip has no driver; it used to stop,
   with the splash left on the screen for good.
 - Recovery loads no laptop graphics drivers: it draws on the firmware's picture.

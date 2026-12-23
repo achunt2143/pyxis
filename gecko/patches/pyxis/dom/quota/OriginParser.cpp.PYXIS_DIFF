@@ -1,0 +1,27 @@
+Apps may store data. Gecko keeps localStorage and IndexedDB per origin, and its
+quota manager refuses an origin whose scheme is not on this list, so on
+`pyxis://<app-id>` every localStorage call threw NS_ERROR_FAILURE. The SDK
+worked around it (safeStorage.ts); code Pyxis did not write can't: Apple's
+MusicKit reads localStorage as it loads, and Jukie had no player at all.
+
+Each app is its own origin in its own profile, so nothing is shared by this.
+
+════════════════════════════════════════════════════════════════════════
+The unified diff below is generated from the checkout and is applied with
+  git apply gecko/patches/pyxis/<path>.PYXIS_DIFF
+(or `patch -p1 <`). Everything above this line is rationale, not content;
+git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
+════════════════════════════════════════════════════════════════════════
+
+diff --git a/dom/quota/OriginParser.cpp b/dom/quota/OriginParser.cpp
+index 2d4203727b..0c1bbbddf3 100644
+--- a/dom/quota/OriginParser.cpp
++++ b/dom/quota/OriginParser.cpp
+@@ -137,6 +137,7 @@ void OriginParser::HandleScheme(const nsDependentCSubstring& aToken) {
+       (isFile = aToken.EqualsLiteral("file")) || aToken.EqualsLiteral("app") ||
+       aToken.EqualsLiteral("resource") ||
+       aToken.EqualsLiteral("moz-extension") ||
++      aToken.EqualsLiteral("pyxis") ||
+       (isChrome = aToken.EqualsLiteral(kChromeOrigin)) ||
+       aToken.EqualsLiteral("uuid")) {
+     mScheme = aToken;
