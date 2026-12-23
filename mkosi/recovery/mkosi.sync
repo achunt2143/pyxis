@@ -39,6 +39,12 @@ fi
 mkdir -p "$out/usr/lib/modules/$krel"
 cp -a "$target/kernel-modules/lib/modules/$krel/." "$out/usr/lib/modules/$krel/"
 rm -f "$out/usr/lib/modules/$krel/build"
+# Recovery has 64 MB to fit in, no network, no sound and no use for a graphics
+# driver (mkosi.conf blacklists them); keyboards, storage and USB stay.
+for d in drivers/gpu/drm drivers/net drivers/bluetooth drivers/media drivers/iio sound net; do
+    rm -rf "$out/usr/lib/modules/$krel/kernel/$d"
+done
+depmod -b "$out/usr" "$krel" 2>/dev/null || /sbin/depmod -b "$out/usr" "$krel"
 cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"
 log "kernel $krel staged"
 
