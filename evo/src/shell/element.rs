@@ -16,7 +16,7 @@ use smithay::{
     backend::input::ButtonState,
     input::{
         pointer::{
-            AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
+            AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
             GestureSwipeUpdateEvent, MotionEvent, PointerTarget, RelativeMotionEvent,
         },
@@ -43,7 +43,7 @@ use smithay::{
     },
 };
 
-use super::ssd::{DecorationRenderElement, HEADER_BAR_HEIGHT, RESIZE_BAND};
+use super::ssd::{DecorationRenderElement, HEADER_BAR_HEIGHT, RESIZE_BAND, TOUCH_RESIZE_BAND};
 use crate::anim::shader::{self, ClippedSurface, GlesAccess};
 use super::xdg::{OVERLAY_APP_ID, SHELL_APP_ID};
 use crate::{focus::PointerFocusTarget, state::Backend, EvoState};
@@ -212,6 +212,23 @@ impl WindowElement {
         self.ssd_resize_band().is_some_and(|(frame, outer)| {
             outer.to_f64().contains(point) && !frame.to_f64().contains(point)
         })
+    }
+
+    /// The frame, as `surface_under` would report it, when `point`
+    /// (render-origin space) is in the wider band a finger resizes from.
+    /// The caller asks only when nothing but the desktop is beneath.
+    pub fn touch_resize_under(
+        &self,
+        point: Point<f64, Logical>,
+    ) -> Option<(PointerFocusTarget, Point<i32, Logical>)> {
+        let frame = self.ssd_resizable_frame()?;
+        let band = TOUCH_RESIZE_BAND;
+        let outer = Rectangle::new(
+            frame.loc - Point::from((band, band)),
+            frame.size + Size::from((2 * band, 2 * band)),
+        );
+        (outer.to_f64().contains(point) && !frame.to_f64().contains(point))
+            .then(|| (PointerFocusTarget::SSD(SSD(self.clone())), frame.loc))
     }
 
     /// How much taller server-side decoration makes the window than its
@@ -500,23 +517,27 @@ impl<BackendData: Backend> PointerTarget<EvoState<BackendData>> for SSD {
     fn enter(
         &self,
         _seat: &Seat<EvoState<BackendData>>,
-        _data: &mut EvoState<BackendData>,
+        data: &mut EvoState<BackendData>,
         event: &MotionEvent,
     ) {
         if self.0.is_ssd() {
         let mut state = self.0.decoration_state();
             state.header_bar.pointer_enter(event.location);
+            let icon = state.header_bar.resize_edge().map_or(CursorIcon::Default, |edge| edge.cursor());
+            data.cursor_status = CursorImageStatus::Named(icon);
         }
     }
     fn motion(
         &self,
         _seat: &Seat<EvoState<BackendData>>,
-        _data: &mut EvoState<BackendData>,
+        data: &mut EvoState<BackendData>,
         event: &MotionEvent,
     ) {
         if self.0.is_ssd() {
         let mut state = self.0.decoration_state();
             state.header_bar.pointer_enter(event.location);
+            let icon = state.header_bar.resize_edge().map_or(CursorIcon::Default, |edge| edge.cursor());
+            data.cursor_status = CursorImageStatus::Named(icon);
         }
     }
     fn relative_motion(

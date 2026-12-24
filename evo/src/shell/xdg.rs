@@ -6,7 +6,10 @@ use smithay::{
         space::SpaceElement, PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy,
         Space, Window, WindowSurfaceType,
     },
-    input::{pointer::Focus, Seat},
+    input::{
+        pointer::{CursorImageStatus, Focus},
+        Seat,
+    },
     reexports::{
         wayland_protocols::xdg::{decoration as xdg_decoration, shell::server::xdg_toplevel},
         wayland_server::{
@@ -973,6 +976,8 @@ impl<BackendData: Backend> EvoState<BackendData> {
         };
 
         pointer.set_grab(self, grab, serial, Focus::Clear);
+        // After the grab: taking the focus away put the arrow back.
+        self.cursor_status = CursorImageStatus::Named(edges.cursor());
     }
 
     pub fn move_request_xdg(

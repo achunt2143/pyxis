@@ -1342,6 +1342,26 @@ impl EvoState<UdevData> {
         )
     }
 
+    /// The window whose wide touch band `pos` is in, topmost first, when a
+    /// touch there would otherwise reach only the desktop. A window beneath,
+    /// the bar and the dock keep every touch that lands on them.
+    fn touch_resize_under(
+        &self,
+        pos: Point<f64, Logical>,
+    ) -> Option<(crate::shell::WindowElement, (PointerFocusTarget, Point<f64, Logical>))> {
+        if crate::shell::lock::input_locked() {
+            return None;
+        }
+        if self.space.element_under(pos).is_some_and(|(window, _)| !window.is_shell()) {
+            return None;
+        }
+        self.space.elements().rev().find_map(|window| {
+            let origin = self.space.element_location(window)? - window.geometry().loc;
+            let (target, loc) = window.touch_resize_under(pos - origin.to_f64())?;
+            Some((window.clone(), (target, (loc + origin).to_f64())))
+        })
+    }
+
     fn on_touch_down<B: InputBackend>(&mut self, evt: B::TouchDownEvent) {
         let Some(handle) = self.seat.get_touch() else {
             return;
@@ -1352,9 +1372,16 @@ impl EvoState<UdevData> {
         };
 
         let serial = SCOUNTER.next_serial();
-        self.update_keyboard_focus(touch_location, serial);
-
-        let under = self.surface_under(touch_location);
+        let under = match self.touch_resize_under(touch_location) {
+            Some((window, target)) if !handle.is_grabbed() => {
+                self.focus_window(&window);
+                Some(target)
+            }
+            _ => {
+                self.update_keyboard_focus(touch_location, serial);
+                self.surface_under(touch_location)
+            }
+        };
         handle.down(
             self,
             under,

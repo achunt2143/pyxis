@@ -1126,8 +1126,8 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
                     )
                     .expect("Failed to attach X11 Window Manager");
 
-                    let cursor = Cursor::load();
-                    let image = cursor.get_image(1, Duration::ZERO);
+                    let mut cursor = Cursor::load();
+                    let image = cursor.get_image(Default::default(), 1, Duration::ZERO);
                     wm.set_cursor(
                         &image.pixels_rgba,
                         Size::from((image.width as u16, image.height as u16)),

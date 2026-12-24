@@ -753,10 +753,14 @@ const BUTTON_WIDTH: u32 = 32;
 
 /// Depth of the invisible band around an SSD frame that starts a resize.
 /// It lies outside the visible window (see `WindowElement::ssd_resize_band`).
-pub const RESIZE_BAND: i32 = 8;
-/// How far a corner's diagonal grab reaches along each edge: the band plus
-/// the frame's largest corner curve.
-const RESIZE_CORNER: i32 = RESIZE_BAND + FRAME_RADII.0[0] as i32;
+pub const RESIZE_BAND: i32 = 12;
+/// The same band for a finger, which can't hit 12 px. Only where the desktop
+/// is beneath, so it takes no touch from another window
+/// (`WindowElement::touch_resize_under`).
+pub const TOUCH_RESIZE_BAND: i32 = 28;
+/// How far a corner's diagonal grab reaches along each edge past the band:
+/// the frame's largest corner curve and a little of the straight.
+const RESIZE_CORNER: i32 = FRAME_RADII.0[0] as i32 + 8;
 /// The smallest frame a resize will make: the three buttons plus a little
 /// title, over a strip of client. Below about three buttons wide, the
 /// button hit-tests' `width - BUTTON_WIDTH * n` had nothing left to mean.
@@ -861,7 +865,12 @@ impl HeaderBar {
     /// frame. `pointer_loc` is frame-relative, so the band is whatever lies
     /// outside `0..width` × `0..window_height`.
     #[cfg(feature = "decorations")]
-    fn resize_edge(&self) -> Option<ResizeEdge> {
+    pub(crate) fn resize_edge(&self) -> Option<ResizeEdge> {
+        self.resize_edge_within(RESIZE_BAND)
+    }
+
+    #[cfg(feature = "decorations")]
+    fn resize_edge_within(&self, band: i32) -> Option<ResizeEdge> {
         use crate::enhancements::decorations::{resize_handle_at, ResizeHandle};
 
         let loc = self.pointer_loc?;
@@ -871,12 +880,12 @@ impl HeaderBar {
             return None;
         }
         let outer = WindowGeometry {
-            x: -RESIZE_BAND,
-            y: -RESIZE_BAND,
-            width: (w + 2 * RESIZE_BAND) as u32,
-            height: (h + 2 * RESIZE_BAND) as u32,
+            x: -band,
+            y: -band,
+            width: (w + 2 * band) as u32,
+            height: (h + 2 * band) as u32,
         };
-        Some(match resize_handle_at(x, y, &outer, RESIZE_BAND, RESIZE_CORNER)? {
+        Some(match resize_handle_at(x, y, &outer, band, band + RESIZE_CORNER)? {
             ResizeHandle::Top => ResizeEdge::TOP,
             ResizeHandle::Bottom => ResizeEdge::BOTTOM,
             ResizeHandle::Left => ResizeEdge::LEFT,
@@ -889,7 +898,12 @@ impl HeaderBar {
     }
 
     #[cfg(not(feature = "decorations"))]
-    fn resize_edge(&self) -> Option<ResizeEdge> {
+    pub(crate) fn resize_edge(&self) -> Option<ResizeEdge> {
+        None
+    }
+
+    #[cfg(not(feature = "decorations"))]
+    fn resize_edge_within(&self, _band: i32) -> Option<ResizeEdge> {
         None
     }
     
@@ -1187,8 +1201,12 @@ impl HeaderBar {
         window: &WindowElement,
         serial: Serial,
     ) {
-        // For touch, we only handle move (not button clicks on touch down).
-        // The resize band is pointer-only: a touch there does nothing.
+        // A touch down moves or resizes; the buttons act on touch up.
+        if let Some(edges) = self.resize_edge_within(TOUCH_RESIZE_BAND) {
+            info!("SSD resize band touch: edges={:?}", edges);
+            self.handle_resize(seat, state, window, serial, edges);
+            return;
+        }
         match self.header_point().as_ref() {
             Some(loc) if loc.x >= self.width.saturating_sub(BUTTON_WIDTH) as f64 => {}
             Some(loc) if loc.x >= self.width.saturating_sub(BUTTON_WIDTH * 2) as f64 => {}
@@ -1821,6 +1839,38 @@ mod tests {
         let plain = TitleSource { label: super::super::identity::title_label(None, "xterm"), icon: None, colors };
         let (pw, _, _) = rasterize_label(&plain, 400).unwrap();
         assert!(pw < w, "no icon, no name");
+    }
+
+    #[test]
+    #[cfg(feature = "decorations")]
+    fn the_band_around_a_frame_says_which_way_it_resizes() {
+        use smithay::input::pointer::CursorIcon;
+        let mut bar = HeaderBar::new();
+        bar.width = 400;
+        bar.window_height = 300;
+        let mut at = |x: f64, y: f64| {
+            bar.pointer_enter((x, y).into());
+            (bar.resize_edge(), bar.resize_edge_within(TOUCH_RESIZE_BAND))
+        };
+        let band = RESIZE_BAND as f64;
+        for (x, y, edge, cursor) in [
+            (200.0, -band, ResizeEdge::TOP, CursorIcon::NsResize),
+            (200.0, 299.0 + band, ResizeEdge::BOTTOM, CursorIcon::NsResize),
+            (-band, 150.0, ResizeEdge::LEFT, CursorIcon::EwResize),
+            (399.0 + band, 150.0, ResizeEdge::RIGHT, CursorIcon::EwResize),
+            (-1.0, 20.0, ResizeEdge::TOP_LEFT, CursorIcon::NwseResize),
+            (380.0, -1.0, ResizeEdge::TOP_RIGHT, CursorIcon::NeswResize),
+            (20.0, 300.0, ResizeEdge::BOTTOM_LEFT, CursorIcon::NeswResize),
+            (400.0, 280.0, ResizeEdge::BOTTOM_RIGHT, CursorIcon::NwseResize),
+        ] {
+            assert_eq!(at(x, y), (Some(edge), Some(edge)), "at {x},{y}");
+            assert_eq!(edge.cursor(), cursor);
+        }
+        // Nothing inside the frame; past the pointer's band, a finger only.
+        assert_eq!(at(0.0, 150.0), (None, None));
+        assert_eq!(at(399.0, 299.0), (None, None));
+        assert_eq!(at(-band - 1.0, 150.0), (None, Some(ResizeEdge::LEFT)));
+        assert_eq!(at(-(TOUCH_RESIZE_BAND as f64) - 1.0, 150.0), (None, None));
     }
 
     #[test]

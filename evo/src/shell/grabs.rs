@@ -4,7 +4,7 @@ use smithay::{
     desktop::{space::SpaceElement, WindowSurface},
     input::{
         pointer::{
-            AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
+            AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
             GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab,
             PointerInnerHandle, RelativeMotionEvent,
@@ -297,6 +297,20 @@ bitflags::bitflags! {
         const RIGHT = 8;
         const TOP_RIGHT = 9;
         const BOTTOM_RIGHT = 10;
+    }
+}
+
+impl ResizeEdge {
+    /// The pointer that says "drag here to resize": the double-headed arrow
+    /// along the way the edge moves.
+    pub fn cursor(self) -> CursorIcon {
+        match self {
+            Self::TOP | Self::BOTTOM => CursorIcon::NsResize,
+            Self::LEFT | Self::RIGHT => CursorIcon::EwResize,
+            Self::TOP_LEFT | Self::BOTTOM_RIGHT => CursorIcon::NwseResize,
+            Self::TOP_RIGHT | Self::BOTTOM_LEFT => CursorIcon::NeswResize,
+            _ => CursorIcon::Default,
+        }
     }
 }
 
@@ -808,6 +822,9 @@ impl<BackendData: Backend> PointerGrab<EvoState<BackendData>> for PointerResizeS
 
     fn unset(&mut self, data: &mut EvoState<BackendData>) {
         cancel_resize_on_unset(data, &self.window);
+        // The grab held the resize arrow; whatever is under the pointer now
+        // sets its own when the focus comes back.
+        data.cursor_status = CursorImageStatus::default_named();
     }
 }
 

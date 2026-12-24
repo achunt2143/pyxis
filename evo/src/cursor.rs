@@ -1,5 +1,6 @@
-use std::{io::Read, time::Duration};
+use std::{collections::HashMap, io::Read, time::Duration};
 
+use smithay::input::pointer::CursorIcon;
 use tracing::warn;
 use xcursor::{
     parser::{parse_xcursor, Image},
@@ -9,7 +10,12 @@ use xcursor::{
 static FALLBACK_CURSOR_DATA: &[u8] = include_bytes!("../resources/cursor.rgba");
 
 pub struct Cursor {
+    theme: CursorTheme,
+    /// The arrow: what a shape the theme lacks falls back to.
     icons: Vec<Image>,
+    /// The other shapes, read from disk the first time each is shown. `None`
+    /// is a shape the theme doesn't have.
+    shapes: HashMap<CursorIcon, Option<Vec<Image>>>,
     size: u32,
 }
 
@@ -24,7 +30,7 @@ impl Cursor {
             .unwrap_or(24);
 
         let theme = CursorTheme::load(&name);
-        let icons = load_icon(&theme)
+        let icons = load_icon(&theme, "default")
             .map_err(|err| warn!("Unable to load xcursor: {}, using fallback cursor", err))
             .unwrap_or_else(|_| {
                 vec![Image {
@@ -39,12 +45,27 @@ impl Cursor {
                 }]
             });
 
-        Cursor { icons, size }
+        Cursor { theme, icons, shapes: HashMap::new(), size }
     }
 
-    pub fn get_image(&self, scale: u32, time: Duration) -> Image {
+    pub fn get_image(&mut self, icon: CursorIcon, scale: u32, time: Duration) -> Image {
         let size = self.size * scale;
-        frame(time.as_millis() as u32, size, &self.icons)
+        let images = if icon == CursorIcon::Default {
+            &self.icons
+        } else {
+            let theme = &self.theme;
+            self.shapes
+                .entry(icon)
+                .or_insert_with(|| {
+                    std::iter::once(icon.name())
+                        .chain(icon.alt_names().iter().copied())
+                        .find_map(|name| load_icon(theme, name).ok())
+                        .filter(|images| !images.is_empty())
+                })
+                .as_ref()
+                .unwrap_or(&self.icons)
+        };
+        frame(time.as_millis() as u32, size, images)
     }
 }
 
@@ -79,16 +100,16 @@ fn frame(mut millis: u32, size: u32, images: &[Image]) -> Image {
 
 #[derive(thiserror::Error, Debug)]
 enum Error {
-    #[error("Theme has no default cursor")]
-    NoDefaultCursor,
+    #[error("Theme has no such cursor")]
+    NotInTheme,
     #[error("Error opening xcursor file: {0}")]
     File(#[from] std::io::Error),
     #[error("Failed to parse XCursor file")]
     Parse,
 }
 
-fn load_icon(theme: &CursorTheme) -> Result<Vec<Image>, Error> {
-    let icon_path = theme.load_icon("default").ok_or(Error::NoDefaultCursor)?;
+fn load_icon(theme: &CursorTheme, name: &str) -> Result<Vec<Image>, Error> {
+    let icon_path = theme.load_icon(name).ok_or(Error::NotInTheme)?;
     let mut cursor_file = std::fs::File::open(icon_path)?;
     let mut cursor_data = Vec::new();
     cursor_file.read_to_end(&mut cursor_data)?;

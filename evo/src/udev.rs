@@ -1596,10 +1596,15 @@ impl EvoState<UdevData> {
         // the cursor image would stay rendered at 1x while everything else
         // scaled, looking undersized relative to the rest of the desktop.
         let cursor_scale = output.current_scale().integer_scale().max(1) as u32;
+        let cursor_icon = match self.cursor_status {
+            CursorImageStatus::Named(icon) => icon,
+            _ => Default::default(),
+        };
         let frame = self
             .backend_data
             .pointer_image
-            .get_image(cursor_scale, self.clock.now().into());
+            .get_image(cursor_icon, cursor_scale, self.clock.now().into());
+        let pointer_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
 
         let primary_gpu = self.backend_data.primary_gpu;
         let render_node = surface.render_node.unwrap_or(primary_gpu);
@@ -1639,6 +1644,7 @@ impl EvoState<UdevData> {
             &output,
             self.pointer.current_location(),
             &pointer_image,
+            pointer_hotspot,
             &mut self.backend_data.pointer_element,
             &self.dnd_icon,
             &mut self.cursor_status,
@@ -1738,6 +1744,7 @@ fn render_surface<'a>(
     output: &Output,
     pointer_location: Point<f64, Logical>,
     pointer_image: &MemoryRenderBuffer,
+    pointer_hotspot: Point<i32, Logical>,
     pointer_element: &mut PointerElement,
     dnd_icon: &Option<DndIcon>,
     cursor_status: &mut CursorImageStatus,
@@ -1762,7 +1769,7 @@ fn render_surface<'a>(
                     .hotspot
             })
         } else {
-            (0, 0).into()
+            pointer_hotspot
         };
         let cursor_pos = pointer_location - output_geometry.loc.to_f64();
 

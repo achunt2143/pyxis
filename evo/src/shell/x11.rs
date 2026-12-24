@@ -2,7 +2,10 @@ use std::{cell::RefCell, os::unix::io::OwnedFd};
 
 use smithay::{
     desktop::{space::{RenderZindex, SpaceElement}, Window},
-    input::{pointer::Focus, Seat},
+    input::{
+        pointer::{CursorImageStatus, Focus},
+        Seat,
+    },
     utils::{Logical, Rectangle, Serial, SERIAL_COUNTER},
     wayland::{
         compositor::with_states,
@@ -453,6 +456,8 @@ impl<BackendData: Backend> EvoState<BackendData> {
         };
         let grab_serial = serial.unwrap_or_else(|| SERIAL_COUNTER.next_serial());
         pointer.set_grab(self, grab, grab_serial, Focus::Clear);
+        // After the grab: taking the focus away put the arrow back.
+        self.cursor_status = CursorImageStatus::Named(edges.cursor());
     }
 
     pub fn maximize_request_x11(&mut self, window: &X11Surface) {

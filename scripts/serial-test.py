@@ -57,6 +57,9 @@ which is read from the guest shell, so a suite can aim at a window it has
 just measured. Pointer bugs like #7's
 press/release double-dispatch no longer need a human at `make run`.
 
+`#!touch tap X Y` and `#!touch drag X1 Y1 X2 Y2` do the same with one finger.
+Only a suite that uses them boots with a touchscreen.
+
 And type: the virtio keyboard takes key events the same way. `#!type TEXT`
 types the rest of the line one key at a time (letters, digits, space and a
 little punctuation), and `#!key QCODE...` presses one chord of QEMU qcodes,
@@ -488,7 +491,7 @@ class Guest:
                  initrd: Path | None = None, append: str = "",
                  cdrom: Path | None = None, disks: list[Disk] | None = None,
                  nvram_path: Path | None = None, boot_cdrom_first: bool = False,
-                 usb: Path | None = None) -> None:
+                 usb: Path | None = None, touch: bool = False) -> None:
         # Next to the image, NOT tempfile.mkdtemp(). /tmp is a 16 GB tmpfs on
         # this machine — i.e. RAM — so putting a qcow2 overlay there means the
         # guest's writes are backed by the host's memory, competing with the
@@ -621,6 +624,7 @@ class Guest:
             # it through libinput like any mouse; nothing moves until a suite
             # sends an event.
             "-device", "virtio-tablet-pci",
+            *(["-device", "virtio-multitouch-pci"] if touch else []),
             "-netdev", "user,id=net0",
             "-device", "e1000,netdev=net0",
             # Everything the guest sends and receives, for whoever asks what a
@@ -964,6 +968,41 @@ class Guest:
             time.sleep(0.1)
         return True, f"pointer {spec}: ok"
 
+    def touch(self, spec: str) -> tuple[bool, str]:
+        """One finger on the virtio touchscreen: `tap X Y` or
+        `drag X1 Y1 X2 Y2`, paced like `pointer`. `$NAME` works too."""
+        words = [self.run(f'echo "{w}"').strip() if re.fullmatch(r"\$\w+", w) else w for w in spec.split()]
+        try:
+            action, nums = words[0], [int(n) for n in words[1:]]
+        except (IndexError, ValueError):
+            return False, f"bad touch step {spec!r} (resolved: {' '.join(words)})"
+        if {"tap": 2, "drag": 4}.get(action) != len(nums):
+            return False, f"bad touch step {spec!r}: tap X Y, drag X1 Y1 X2 Y2"
+
+        def mtt(kind: str, tracking: int = 0, axis: str = "x", value: int = 0) -> dict:
+            return {"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": tracking,
+                                            "axis": axis, "value": value}}
+
+        def at(x: int, y: int) -> list[dict]:
+            return [mtt("data", axis=axis, value=min(-(-v * ABS_RANGE // size), ABS_RANGE - 1))
+                    for axis, v, size in (("x", x, SCREEN_W), ("y", y, SCREEN_H))]
+
+        def finger(down: bool) -> dict:
+            return {"type": "btn", "data": {"down": down, "button": "touch"}}
+
+        steps = [[mtt("begin"), *at(nums[0], nums[1]), finger(True)]]
+        if action == "drag":
+            (x1, y1, x2, y2), n = nums, 12
+            steps += [[mtt("update"), *at(x1 + (x2 - x1) * i // n, y1 + (y2 - y1) * i // n)]
+                      for i in range(1, n + 1)]
+        steps.append([mtt("end", tracking=-1), finger(False)])
+        for events in steps:
+            res = self.qmp(execute="input-send-event", arguments={"events": events})
+            if "error" in res:
+                return False, f"touch {spec}: {res['error'].get('desc', res['error'])}"
+            time.sleep(0.1)
+        return True, f"touch {spec}: ok"
+
     def key(self, *qcodes: str) -> tuple[bool, str]:
         """Press `qcodes` together as one chord, then release them."""
         def event(code: str, down: bool) -> dict:
@@ -1142,7 +1181,7 @@ def main() -> int:
                 # A misspelt directive must not quietly become a no-op or,
                 # worse, a vacuous must-not (anything not "must" was one).
                 kind = line[2:].split(" ", 1)[0]
-                if kind not in ("must", "must-not", "shot", "pointer", "listen", "type", "key",
+                if kind not in ("must", "must-not", "shot", "pointer", "touch", "listen", "type", "key",
                                 "keydown", "keyup"):
                     sys.exit(f"{args.script}: unknown directive {line!r}")
                 commands.append(line)
@@ -1198,7 +1237,8 @@ def main() -> int:
         print(f"[update-server] {args.update_server} at {server.url}")
     guest = Guest(image, not args.no_overlay, args.memory, log, pushes,
                   args.kernel, args.initrd if args.kernel else None, args.append,
-                  args.cdrom, disks, args.nvram, args.boot == "cdrom", args.usb)
+                  args.cdrom, disks, args.nvram, args.boot == "cdrom", args.usb,
+                  touch=any(c.startswith("#!touch") for c in commands))
     failures = 0
     for spec in args.boot_answer:
         pattern, sep, text = spec.partition("=")
@@ -1264,6 +1304,11 @@ def main() -> int:
                     failures += 1
             elif cmd.startswith("#!pointer"):
                 step_ok, out = guest.pointer(cmd[len("#!pointer"):].strip())
+                print(f"\n\033[1m[{out}]\033[0m")
+                if not step_ok:
+                    failures += 1
+            elif cmd.startswith("#!touch"):
+                step_ok, out = guest.touch(cmd[len("#!touch"):].strip())
                 print(f"\n\033[1m[{out}]\033[0m")
                 if not step_ok:
                     failures += 1

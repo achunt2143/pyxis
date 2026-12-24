@@ -83,7 +83,7 @@ where
     {
         match &self.status {
             CursorImageStatus::Hidden => vec![],
-            // Always render `Default` for a named shape.
+            // The buffer is the shape's own picture (udev.rs, `cursor_icon`).
             CursorImageStatus::Named(_) => {
                 if let Some(buffer) = self.buffer.as_ref() {
                     vec![PointerRenderElement::<R>::from(

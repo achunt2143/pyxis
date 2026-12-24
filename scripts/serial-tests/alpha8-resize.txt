@@ -1,0 +1,87 @@
+# Alpha 8: resizing that can be found. The pointer turns into a resize arrow
+# at a window's edges and corners and keeps it through the drag, the band is
+# 12 px, and a finger resizes from a wider one (28 px) where the desktop is.
+#
+#   scripts/serial-test.py --script scripts/serial-tests/alpha8-resize.txt
+#
+# LOOK at target/serial-shots/rz-*.png: taken with the pointer drawn in
+# (grim -c). alpha5-resize.txt checks the sizes a mouse drag makes, corner by
+# corner; this one checks what that suite can't: the arrow, and touch.
+
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"]; exit } on = 0 }'; }
+
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
+for i in $(seq 40); do read X Y W H ID <<< "$(geom org.pyxis.files)"; [ -n "$H" ] && break; sleep 0.5; done; sleep 6; echo "window $ID"
+echo-cli call org.pyxis.evo UnmaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$ID}" | grep success
+sleep 2
+# Room for the bands on every side: wide insets shrink and move the window.
+#!must "success": true
+echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":80,"bottom":120,"left":60,"right":60}' | grep '"success"'
+sleep 3
+read X Y W H ID <<< "$(geom org.pyxis.files)"; echo "x=$X y=$Y w=$W h=$H"
+#!must ROOM
+test "$X" -ge 40 -a "$Y" -ge 70 -a $((X + W)) -le 1240 -a $((Y + H)) -le 700 && echo ROOM || echo NO-SPACE
+
+echo "=== the arrow at each edge and corner ==="
+CX=$((X + W / 2)); CY=$((Y + H / 2)); L=$((X - 6)); R=$((X + W + 5)); T=$((Y - 6)); B=$((Y + H + 5))
+#!pointer move $R $CY
+#!shot rz-right -c
+#!pointer move $CX $B
+#!shot rz-bottom -c
+#!pointer move $R $B
+#!shot rz-corner-br -c
+#!pointer move $L $B
+#!shot rz-corner-bl -c
+#!pointer move $CX $CY
+#!shot rz-inside -c
+#!pointer move $L $CY
+#!shot rz-left -c
+OUT=$((X - 30))
+#!pointer move $OUT $CY
+#!shot rz-outside -c
+
+echo "=== it stays through the drag, 11 px out from the edge ==="
+G=$((X + W + 10)); G2=$((G - 120))
+#!pointer down $G $CY
+#!pointer move $G2 $CY
+sleep 1
+#!shot rz-dragging -c
+#!pointer up
+sleep 2
+read X1 Y1 W1 H1 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X1 w=$W1 (want $((W - 120)))"
+#!must MOUSE-OK
+test "$W1" -eq $((W - 120)) -a "$X1" = "$X" -a "$H1" = "$H" && echo MOUSE-OK || echo "wrong size"
+
+echo "=== a finger, 22 px outside the right edge ==="
+FX=$((X1 + W1 + 22)); FX2=$((FX - 80))
+#!touch drag $FX $CY $FX2 $CY
+sleep 2
+read X2 Y2 W2 H2 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X2 w=$W2 (want $((W1 - 80)))"
+#!must TOUCH-OK
+test "$W2" -eq $((W1 - 80)) -a "$X2" = "$X1" -a "$H2" = "$H1" && echo TOUCH-OK || echo "wrong size"
+echo "=== a finger on the bottom left corner ==="
+FX=$((X2 - 18)); FY=$((Y2 + H2 + 18)); FX2=$((FX + 60)); FY2=$((FY - 50))
+#!touch drag $FX $FY $FX2 $FY2
+sleep 2
+read X3 Y3 W3 H3 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X3 y=$Y3 w=$W3 h=$H3"
+#!must CORNER-OK
+test "$W3" -eq $((W2 - 60)) -a "$H3" -eq $((H2 - 50)) -a "$X3" -eq $((X2 + 60)) -a "$Y3" = "$Y2" && echo CORNER-OK || echo "wrong size"
+echo "=== controls: inside the frame, and too far out, nothing resizes ==="
+FX=$((X3 + W3 - 20)); FX2=$((FX - 80)); FAR=$((X3 + W3 + 40)); FAR2=$((FAR - 30))
+#!touch drag $FX $CY $FX2 $CY
+#!touch drag $FAR $CY $FAR2 $CY
+sleep 2
+read X4 Y4 W4 H4 ID <<< "$(geom org.pyxis.files)"; echo "after: w=$W4 h=$H4"
+#!must SAME
+test "$W4 $H4 $X4 $Y4" = "$W3 $H3 $X3 $Y3" && echo SAME || echo CHANGED
+echo "=== a finger still moves a window by its title bar ==="
+TX=$((X4 + 200)); TY=$((Y4 + 14)); TX2=$((TX + 40)); TY2=$((TY + 30))
+#!touch drag $TX $TY $TX2 $TY2
+sleep 2
+read X5 Y5 W5 H5 ID <<< "$(geom org.pyxis.files)"; echo "after: x=$X5 y=$Y5"
+#!must MOVED
+test "$X5" -eq $((X4 + 40)) -a "$Y5" -eq $((Y4 + 30)) -a "$W5" = "$W4" && echo MOVED || echo "wrong place"
+#!must-not panicked
+grep -a -E 'panicked|SSD resize band' /var/log/evo.log | tail -5; journalctl -u pyxis-evo --no-pager 2>/dev/null | grep -a -E 'panicked|SSD resize band' | tail -5

@@ -5,6 +5,8 @@
 #
 #   scripts/usb-install.sh prepare IMAGE DIR   no root; IMAGE is target/mkosi/pyxis.raw
 #   sudo scripts/usb-install.sh write DIR DISK erases DISK, /dev/disk/by-id/usb-... only
+#   sudo scripts/usb-install.sh update DIR DISK  a newer system onto such a stick;
+#                                              accounts, files and settings stay
 #
 # DISK may be a plain file, which is how it is tried in a VM: write the file, then
 # run `grow DISK` inside a VM that has it as a USB disk.
@@ -55,10 +57,11 @@ grow() {
     sync "$node"
 }
 
-write() {
-    local dir=$1 disk=$2 sectors p label start size name
+# Checks what was prepared and that DISK is a USB disk nothing is using, and
+# keeps udev off it until this ends. Sets `sectors`.
+claim() { # claim DIR DISK
+    local dir=$1 disk=$2 p
     [ -s "$dir/sums" ] || die "nothing prepared in $dir"
-    label=$(cat "$dir/label")
     if [ -f "$disk" ]; then
         sectors=$(($(stat -c %s "$disk") / 512))
     else
@@ -71,43 +74,67 @@ write() {
         sectors=$(blockdev --getsz "$disk")
         exec 9< "$disk"; flock 9  # udev keeps off until this ends
     fi
-    [ "$sectors" -ge $((16 * 1000 * 1000 * 1000 / 512)) ] || die "Pyxis needs at least 16 GB"
     (cd "$dir" && sha256sum --quiet -c sums) || die "the prepared files are damaged"
+}
+
+copy() { # copy DIR DISK NAME N: write NAME.img to partition N
+    echo "Writing $3"
+    dd if="$1/$3.img" of="$2" bs=4M seek=$(($(part "$2" "$4" start) * 512)) oflag=seek_bytes conv=notrunc,fsync status=progress
+}
+
+check() { # check DIR DISK NAME N: read it back
+    local size
+    echo "Checking $3"
+    size=$(stat -c %s "$1/$3.img")
+    [ "$(dd if="$2" bs=4M skip=$(($(part "$2" "$4" start) * 512)) count="$size" iflag=skip_bytes,count_bytes status=none | sha256sum | cut -d' ' -f1)" \
+        = "$(sed -n "s/  $3.img//p" "$1/sums")" ] || die "what is on the stick is not what was written ($3)"
+}
+
+write() {
+    local dir=$1 disk=$2 sectors
+    claim "$dir" "$disk"
+    [ "$sectors" -ge $((16 * 1000 * 1000 * 1000 / 512)) ] || die "Pyxis needs at least 16 GB"
 
     echo "Partitioning"
     dd if=/dev/zero of="$disk" bs=$M count=1 conv=notrunc status=none
     sfdisk --quiet --wipe always --no-tell-kernel "$disk" <<EOF
 label: gpt
 size=1GiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="PYXIS-ESP"
-size=3GiB, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="$label"
+size=3GiB, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="$(cat "$dir/label")"
 size=3GiB, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="_empty"
 type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="pyxis-data"
 EOF
-    p=0
-    for name in esp root empty data; do
-        p=$((p + 1)); start=$(part "$disk" $p start)
-        [ $name = empty ] && continue
-        echo "Writing $name"
-        dd if="$dir/$name.img" of="$disk" bs=4M seek=$((start * 512)) oflag=seek_bytes conv=notrunc,fsync status=progress
-    done
+    copy "$dir" "$disk" esp 1; copy "$dir" "$disk" root 2; copy "$dir" "$disk" data 4
     if [ -b "$disk" ]; then blockdev --flushbufs "$disk"; fi
-    p=0
-    for name in esp root empty data; do
-        p=$((p + 1)); start=$(part "$disk" $p start)
-        [ $name = empty ] && continue
-        echo "Checking $name"
-        size=$(stat -c %s "$dir/$name.img")
-        [ "$(dd if="$disk" bs=4M skip=$((start * 512)) count="$size" iflag=skip_bytes,count_bytes status=none | sha256sum | cut -d' ' -f1)" \
-            = "$(sed -n "s/  $name.img//p" "$dir/sums")" ] || die "what is on the stick is not what was written ($name)"
-    done
+    check "$dir" "$disk" esp 1; check "$dir" "$disk" root 2; check "$dir" "$disk" data 4
     if [ -f "$disk" ]; then echo "written; grow it from a system that sees it as a disk"; return; fi
     grow "$disk"
     echo "PYXIS IS ON THE STICK"
 }
 
+# The system and its boot files, over the ones there. The storage partition is
+# never opened for writing: only partitions 1 and 2 are touched.
+update() {
+    local dir=$1 disk=$2 sectors n name names
+    claim "$dir" "$disk"
+    names=$(sfdisk -d "$disk" 2>/dev/null | sed -n 's/.*name="\([^"]*\)".*/\1/p' | tr '\n' ' ')
+    [ "$names" = "PYXIS-ESP $(cat "$dir/label") _empty pyxis-data " ] \
+        || die "this stick doesn't hold this version of Pyxis (found: ${names:-nothing}); nothing was changed"
+    for n in 1 2; do
+        name=$([ $n = 1 ] && echo esp || echo root)
+        [ "$(stat -c %s "$dir/$name.img")" -le $(($(part "$disk" $n size) * 512)) ] \
+            || die "$name is too big for its partition; nothing was changed"
+    done
+    copy "$dir" "$disk" esp 1; copy "$dir" "$disk" root 2
+    if [ -b "$disk" ]; then blockdev --flushbufs "$disk"; fi
+    check "$dir" "$disk" esp 1; check "$dir" "$disk" root 2
+    echo "PYXIS IS UPDATED; YOUR FILES ARE STILL THERE"
+}
+
 case "${1:-}" in
     prepare) [ $# = 3 ] || die "prepare IMAGE DIR"; prepare "$2" "$3" ;;
     write) [ $# = 3 ] || die "write DIR DISK"; write "$2" "$3" ;;
+    update) [ $# = 3 ] || die "update DIR DISK"; update "$2" "$3" ;;
     grow) [ $# = 2 ] || die "grow DISK"; exec 9< "$2"; flock 9; grow "$2"; echo GROWN ;;
-    *) sed -n '2,10p' "$0"; exit 2 ;;
+    *) sed -n '2,12p' "$0"; exit 2 ;;
 esac
