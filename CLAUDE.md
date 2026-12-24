@@ -1578,6 +1578,11 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   `scripts/usb-install.sh` makes an installed Pyxis on a stick without it.
   Its `update` puts a newer build of the same version on that stick and keeps the
   storage partition (accounts, files, settings); `write` erases it.
+- **One account's session starts, never two.** `Requires=` in a unit can't be
+  removed by a drop-in, so geckouser's PipeWire ran beside the real user's and
+  sometimes took the sound card: "Dummy Output", silence, on about every other
+  start of an installed system. The generator alone names the account now.
+  `scripts/usb-install.sh sound-logs` reads a stick's sound logs.
 - **Nothing draws between the splash's last frame and Evo's first**, so
   `pyxis-splash-handover` runs last, and `pyxis-warm-evo` has by then opened the
   input devices and read the graphics libraries. On the laptop that stretch was

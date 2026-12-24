@@ -2,8 +2,11 @@
 Description=Pyxis shell (Bloom in vela, as the session user)
 Documentation=file:///usr/share/doc/pyxis/README
 # session-user: user@1000 runs PipeWire/WirePlumber/pipewire-pulse; the shell
-# plays through PulseAudio only, so it starts after them.
-Requires=pyxis-evo.service user@1000.service
+# plays through PulseAudio only, so it starts after them. What starts it is the
+# generator pyxis-session-user, for the one account there is: a requirement
+# written here can't be taken back by a drop-in, and it started geckouser's
+# sound beside the real user's.
+Requires=pyxis-evo.service
 After=pyxis-evo.service pyxis-echo.service user@1000.service user-runtime-dir@1000.service
 Wants=pyxis-echo.service
 # A restarted Evo means a new Wayland connection: the shell restarts with it.

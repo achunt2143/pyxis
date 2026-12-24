@@ -319,10 +319,13 @@ mod tests {
         };
 
         let (_d, out, tmpfiles) = run(None);
-        assert!(!out.exists(), "nothing for the default user");
-        assert!(!tmpfiles.exists());
+        // Only what starts the default user's session (test_session_user_generator.py).
+        let units = |out: &Path| fs::read_dir(out).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+        assert_eq!(units(&out), ["pyxis-shell.service.d"], "nothing else for the default user");
+        assert!(!out.join("pyxis-shell.service.d/10-session-user.conf").exists());
+        assert!(tmpfiles.exists());
         let (_d, out, _) = run(Some("nosuchuser"));
-        assert!(!out.exists(), "an unusable name is the default user");
+        assert_eq!(units(&out), ["pyxis-shell.service.d"], "an unusable name is the default user");
 
         let (_d, out, tmpfiles) = run(Some("ada"));
         let read = |p: &str| fs::read_to_string(out.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
@@ -332,7 +335,7 @@ mod tests {
             "Environment=PYXIS_SHELL_OWNER=1002:1002",
             "Environment=HOME=/home/ada",
             "WorkingDirectory=/home/ada",
-            "user@1002.service",
+            "After=pyxis-evo.service pyxis-echo.service user@1002.service",
             "user-runtime-dir@1002.service",
             "handover /run/user/1002/wayland-0 40 ada:1002 0600",
             "handover /run/user/1002/pulse/native 20",

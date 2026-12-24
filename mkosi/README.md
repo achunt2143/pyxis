@@ -177,8 +177,8 @@ and first-boot setup) name another account: `libexec/session-user` resolves it
 (same rules as `echo/src/session_user.rs`, which a test checks against it), and
 the system generator `pyxis-session-user` writes drop-ins that replace the
 marked unit lines, a `/run/tmpfiles.d` snippet and an env file that overrides
-`session.env`. For the default user the generator writes nothing, so the units
-are as verified in Alpha 6. Not verified on a device: the non-default path
+`session.env`. For the default user the generator writes only what starts that
+user's session (`user@1000`, its linger file), so exactly one account runs PipeWire. Not verified on a device: the non-default path
 (host-tested only), and the generator needs `/var/lib/pyxis/session-user`
 readable when generators run (else the writer must `systemctl daemon-reload`).
 The installer still has to put that user in `sudo` (which `sudoers.d/pyxis`

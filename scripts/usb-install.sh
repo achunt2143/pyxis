@@ -7,6 +7,7 @@
 #   sudo scripts/usb-install.sh write DIR DISK erases DISK, /dev/disk/by-id/usb-... only
 #   sudo scripts/usb-install.sh update DIR DISK  a newer system onto such a stick;
 #                                              accounts, files and settings stay
+#   sudo scripts/usb-install.sh sound-logs DISK FILE  what its last starts said about sound
 #
 # DISK may be a plain file, which is how it is tried in a VM: write the file, then
 # run `grow DISK` inside a VM that has it as a USB disk.
@@ -131,10 +132,34 @@ update() {
     echo "PYXIS IS UPDATED; YOUR FILES ARE STILL THERE"
 }
 
+# What the stick says about its last starts' sound, copied to FILE. The storage
+# is mounted read-only, without replaying anything; nothing on it changes.
+sound_logs() {
+    local disk=$1 to=$2 at b f
+    case "$disk" in /dev/disk/by-id/usb-*) ;; *) die "give the stick as /dev/disk/by-id/usb-..." ;; esac
+    [ -b "$disk-part4" ] || die "that stick is not plugged in"
+    at=$(mktemp -d); mount -o ro,noload "$disk-part4" "$at"
+    trap "umount '$at'; rmdir '$at'" EXIT
+    {
+        journalctl -D "$at/log/journal" --list-boots --no-pager | tail -8
+        for b in -2 -1 0; do
+            echo "##### start $b"
+            journalctl -D "$at/log/journal" -b "$b" --no-pager -o short-monotonic 2>/dev/null \
+                | grep -iE 'snd|hda|alsa|sound|audio|pipewire|wireplumber|pulse|i915|user@' || true
+        done
+        for f in "$at"/lib/alsa/asound.state "$at"/home/*/.local/state/wireplumber/*; do
+            if [ -f "$f" ]; then echo "##### ${f#"$at"}"; cat "$f"; fi
+        done
+    } > "$to"
+    chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$to"
+    echo "SAVED $to"
+}
+
 case "${1:-}" in
     prepare) [ $# = 3 ] || die "prepare IMAGE DIR"; prepare "$2" "$3" ;;
     write) [ $# = 3 ] || die "write DIR DISK"; write "$2" "$3" ;;
     update) [ $# = 3 ] || die "update DIR DISK"; update "$2" "$3" ;;
+    sound-logs) [ $# = 3 ] || die "sound-logs DISK FILE"; sound_logs "$2" "$3" ;;
     grow) [ $# = 2 ] || die "grow DISK"; exec 9< "$2"; flock 9; grow "$2"; echo GROWN ;;
-    *) sed -n '2,12p' "$0"; exit 2 ;;
+    *) sed -n '2,13p' "$0"; exit 2 ;;
 esac
