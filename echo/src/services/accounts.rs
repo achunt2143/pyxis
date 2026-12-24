@@ -152,6 +152,15 @@ impl Users {
             .ok_or_else(|| anyhow!("no such user: {user}"))
     }
 
+    /// [`require_real`](Self::require_real), for calls about a person: the
+    /// image's built-in account is nobody once there is a real one.
+    pub fn require_person(&self, user: &str) -> Result<PasswdEntry> {
+        if crate::session_user::is_retired_builtin(user) {
+            return Err(anyhow!("no such user: {user}"));
+        }
+        self.require_real(user)
+    }
+
     /// `user`'s hash field in `/etc/shadow`. `None` when the file has no line
     /// for them (a user that doesn't exist has nothing to protect); an
     /// unreadable file is an error, which refuses rather than unlocks.
@@ -291,6 +300,9 @@ impl AccountsService {
     pub fn list(&self) -> Result<Value> {
         let mut users = Vec::new();
         for entry in self.users.real_users()? {
+            if crate::session_user::is_retired_builtin(&entry.name) {
+                continue;
+            }
             let profile = self.users.profile(&entry.name);
             users.push(json!({
                 "user": entry.name,
@@ -308,7 +320,7 @@ impl AccountsService {
     /// is kept, one set to null goes back to its default.
     pub fn set_profile(&self, body: &Value) -> Result<Value> {
         let user = str_field(body, "user")?.ok_or_else(|| anyhow!("setProfile needs a string `user`"))?;
-        self.users.require_real(&user)?;
+        self.users.require_person(&user)?;
 
         let _guard = self.profile_lock.lock();
         let mut stored = self.users.stored(&user);
@@ -435,7 +447,7 @@ impl AccountsService {
     pub fn delete(&self, body: &Value, active_user: &str) -> Result<Value> {
         let user = str_field(body, "user")?
             .ok_or_else(|| anyhow!("delete needs a string `user`"))?;
-        self.users.require_real(&user)?;
+        self.users.require_person(&user)?;
         let primary = crate::session_user::session_user().name;
         if user == primary {
             return Err(anyhow!("cannot delete the primary user account ({primary})"));
@@ -467,7 +479,7 @@ impl AccountsService {
         let user = str_field(body, "user")?.ok_or_else(|| anyhow!("setPassword needs a string `user`"))?;
         let new = str_field(body, "new")?.ok_or_else(|| anyhow!("setPassword needs a string `new`"))?;
         let current = str_field(body, "current")?.unwrap_or_default();
-        self.users.require_real(&user)?;
+        self.users.require_person(&user)?;
         // chpasswd reads one `user:password` per line: a newline in `new`
         // would be a second entry, for any user.
         if new.is_empty() {
@@ -660,6 +672,34 @@ mod tests {
     }
 
     const NO_PASSWORD: &str = "root:*:1:0:99999:7:::\ngeckouser:*:20000:0:99999:7:::\nada:!:1:0:99999:7:::\nsam::1:0:99999:7:::\n";
+
+    #[test]
+    fn the_built_in_account_is_nobody_once_there_is_a_real_one() {
+        use crate::session_user::{test_user, with_user};
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("etc")).unwrap();
+        fs::write(
+            dir.path().join("etc/passwd"),
+            "geckouser:x:1000:1000::/home/geckouser:/bin/bash\nada:x:1002:1002:Ada:/home/ada:/bin/bash\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("etc/shadow"), "geckouser:!*:1::::::\nada:!*:1::::::\n").unwrap();
+        let svc = AccountsService::new(Users::with_root(dir.path()), Arc::new(Limiter::new()), "/bin/false");
+        let names = || -> Vec<String> {
+            svc.list().unwrap()["users"].as_array().unwrap().iter().map(|u| u["user"].as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(names(), ["geckouser", "ada"]);
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(names(), ["ada"]);
+            for refused in [
+                svc.set_profile(&json!({"user": "geckouser", "display_name": "x"})),
+                svc.set_password(&json!({"user": "geckouser", "new": "x"})),
+                svc.delete(&json!({"user": "geckouser"}), "ada"),
+            ] {
+                assert!(refused.unwrap_err().to_string().contains("no such user"));
+            }
+        });
+    }
 
     #[test]
     fn real_users_are_uid_1000_up_minus_the_app_user_and_nobody() {

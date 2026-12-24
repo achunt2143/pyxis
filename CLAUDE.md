@@ -1583,6 +1583,12 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   sometimes took the sound card: "Dummy Output", silence, on about every other
   start of an installed system. The generator alone names the account now.
   `scripts/usb-install.sh sound-logs` reads a stick's sound logs.
+- **`geckouser` is nobody once there is a real account**
+  (`session_user::is_retired_builtin`, `Users::require_person`): it has no
+  password, and naming it at the lock screen opened the real user's desktop. Use
+  `require_person` for any call about a person. Suites run as geckouser, so they
+  can't see this class: check with an account too. Accounts added later are not
+  separate yet: they unlock the same desktop (alpha 12, login screen).
 - **Nothing draws between the splash's last frame and Evo's first**, so
   `pyxis-splash-handover` runs last, and `pyxis-warm-evo` has by then opened the
   input devices and read the graphics libraries. On the laptop that stretch was

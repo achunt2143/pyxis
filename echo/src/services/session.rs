@@ -157,7 +157,7 @@ fn check_user_password_mode(
     now_ms: u64,
     strict: bool,
 ) -> Result<Check> {
-    users.require_real(user)?;
+    users.require_person(user)?;
     match users.password_hash(user)? {
         Some(h) if hash_is_set(&h) => {
             Ok(match limiter.attempt(user, now_ms, || verify_password(&h, password)) {
@@ -760,7 +760,12 @@ impl SessionService {
     }
 
     pub fn active_user(&self) -> String {
-        self.state.lock().user.clone()
+        let user = self.state.lock().user.clone();
+        // First-boot setup has just made the real account.
+        if crate::session_user::is_retired_builtin(&user) {
+            return crate::session_user::session_user().name;
+        }
+        user
     }
 
     /// Lock the session and revoke any active privilege grants.
@@ -807,7 +812,7 @@ impl SessionService {
     }
 
     pub fn switch_user_at(&self, user: &str, now_ms: u64) -> Result<LockChange> {
-        self.users.require_real(user)?;
+        self.users.require_person(user)?;
         let change = {
             let mut state = self.state.lock();
             let seq = now_ms.max(state.last_seq + 1);
@@ -1214,6 +1219,29 @@ mod tests {
         // Non-existent user is refused.
         assert!(svc.switch_user_at("ghost", 1_004).is_err());
         assert!(svc.check_password_for_at(Some("ghost"), "", 1_004).is_err());
+    }
+
+    #[test]
+    fn the_built_in_account_does_not_open_a_real_users_screen() {
+        use crate::session_user::{test_user, with_user};
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("etc")).unwrap();
+        fs::write(
+            dir.path().join("etc/passwd"),
+            "geckouser:x:1000:1000::/home/geckouser:/bin/bash\nada:x:1002:1002:Ada:/home/ada:/bin/bash\n",
+        )
+        .unwrap();
+        let hash = test_hash("analytical");
+        fs::write(dir.path().join("etc/shadow"), format!("geckouser:!*:1::::::\nada:{hash}:1::::::\n")).unwrap();
+        let svc = SessionService::new(Users::with_root(dir.path()), Arc::new(Limiter::new()), contract_key());
+        assert_eq!(svc.active_user(), "geckouser");
+        with_user(test_user("ada", 1002), || {
+            assert_eq!(svc.active_user(), "ada");
+            assert!(svc.check_password_for_at(Some("geckouser"), "", 1).is_err());
+            assert!(svc.switch_user_at("geckouser", 1).is_err());
+            assert!(matches!(svc.check_password_for_at(None, "", 1).unwrap(), Check::Refused { reason: "wrong", .. }));
+            assert_eq!(svc.check_password_for_at(None, "analytical", 2).unwrap(), Check::Granted);
+        });
     }
 
     #[test]

@@ -112,6 +112,13 @@ pub fn reload() -> SessionUser {
     user
 }
 
+/// Whether `name` is the image's built-in account on a system that has a real
+/// one. It has no password, so it must not be offered or accepted anywhere: its
+/// name used to unlock the real user's screen.
+pub fn is_retired_builtin(name: &str) -> bool {
+    name == DEFAULT_NAME && session_user().name != DEFAULT_NAME
+}
+
 /// The rules, on any tree: `file` names the user, `users` is the passwd.
 pub fn resolve(users: &Users, file: &Path) -> SessionUser {
     let named = std::fs::read_to_string(file).ok().and_then(|text| {
