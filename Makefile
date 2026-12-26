@@ -197,6 +197,7 @@ build-release: stage1 install-deps stage2-rust-release build-kernel gecko-build 
 image:
 	@echo "$(YELLOW)Building rootless Pyxis release image via mkosi...$(NC)"
 	rm -f target/mkosi/pyxis target/mkosi/pyxis*.raw target/mkosi/pyxis*.efi target/mkosi/pyxis*.vmlinuz
+	scripts/make-profile-seed.sh
 	mkosi --directory mkosi build --force
 	@raw=$$(ls -t target/mkosi/pyxis*.raw 2>/dev/null | head -n1); \
 	if [ -n "$$raw" ] && [ "$$(basename "$$raw")" != "pyxis.raw" ]; then ln -sfn "$$(basename "$$raw")" target/mkosi/pyxis.raw; fi
@@ -205,6 +206,7 @@ image:
 image-dev:
 	@echo "$(YELLOW)Building rootless Pyxis dev image via mkosi...$(NC)"
 	rm -f target/mkosi/pyxis target/mkosi/pyxis*.raw target/mkosi/pyxis*.efi target/mkosi/pyxis*.vmlinuz
+	scripts/make-profile-seed.sh
 	mkosi --directory mkosi --profile=dev build --force
 	@raw=$$(ls -t target/mkosi/pyxis*.raw 2>/dev/null | head -n1); \
 	if [ -n "$$raw" ] && [ "$$(basename "$$raw")" != "pyxis.raw" ]; then ln -sfn "$$(basename "$$raw")" target/mkosi/pyxis.raw; fi

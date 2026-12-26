@@ -137,6 +137,15 @@ if [ -x "$vela_dist/vela" ]; then
         while IFS= read -r -d '' f; do
             file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
         done
+    # An app's first start, ready made (scripts/make-profile-seed.sh). For this
+    # build of vela only.
+    seed="$root/target/profile-seed"
+    if [ "$(cat "$seed.for" 2>/dev/null)" = "$(stat -L -c '%s %Y' "$vela_dist/libxul.so")" ]; then
+        copy_tree "" "$seed" "$out/usr/share/pyxis/profile-seed"
+    else
+        rm -rf "$out/usr/share/pyxis/profile-seed"
+        log "WARNING: no profile seed for this vela: each app's first start will be slow (scripts/make-profile-seed.sh)"
+    fi
 else
     log "no vela build at $vela_dist: image will have no shell (gecko/BUILD_RUNBOOK.md)"
 fi

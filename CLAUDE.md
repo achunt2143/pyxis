@@ -1605,6 +1605,28 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   use Echo instead, and `safeGetItem` answers null on a device. Suite
   `alpha8-app-storage`.
 
+## Slow disks (Alpha 8)
+
+A USB stick answers a flushed write in tens of ms, and seconds when it is busy.
+Traced 2026-12-26 after slowdowns on the laptop trial:
+
+- **Echo and Evo never wait for their logs** (`echo/src/log.rs`): a thread writes
+  them, and drops lines (saying how many) rather than hold a caller up. `info`
+  on a release image, `debug` on a dev image, `PYXIS_LOG` overrides. A log over
+  16 MB moves to `.old`.
+- **A handler that flushes to disk runs in `spawn_blocking`.** A saved setting
+  held up everybody's calls for 200-400 ms.
+- **A new app starts from a ready-made profile**: `scripts/make-profile-seed.sh`
+  (the make image targets run it; needs the network) makes it, `seed_profile`
+  in nova.rs copies it at an app's first launch. Without it each app wrote
+  about 100 MB in its first minute, most of it certificate revocations. It has
+  no keys or prefs in it. Apps keep no safe-browsing or tracker lists; the
+  browser does.
+- **Measure**: `scripts/serial-tests/perf-services.txt` and `perf-desktop.txt`,
+  with `PYXIS_DISK_READ_IOPS=1500 PYXIS_DISK_WRITE_IOPS=60` for a stick. The
+  meter is `echo/examples/stress.rs`. Compare several runs: one first launch
+  varied from 2 to 9 s.
+
 ## Now playing and the media keys (Alpha 8)
 
 `org.pyxis.media` (`echo/src/services/media.rs`) holds the active player; its

@@ -27,9 +27,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // Initialize logging
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .init();
+    pyxis_echo::log::init();
 
     info!("🔗 Echo IPC Bus v0.1.0 starting");
 
@@ -2087,8 +2085,16 @@ async fn register_settings_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
     /// Reply to a write, and on success signal `SettingChanged` once per key
     /// it changed. The Settings app and the shell are different origins, so
     /// this signal is how a change made in one reaches the other live.
-    async fn reply_write(bus: &IPCBus, message_id: String, result: anyhow::Result<Outcome>) -> anyhow::Result<Message> {
-        match result {
+    ///
+    /// The write waits for the disk, so it runs off the threads that answer
+    /// calls: on a USB stick one saved setting used to hold up everyone's
+    /// calls for 200 to 400 ms.
+    async fn reply_write(
+        bus: &IPCBus,
+        message_id: String,
+        write: impl FnOnce() -> anyhow::Result<Outcome> + Send + 'static,
+    ) -> anyhow::Result<Message> {
+        match tokio::task::spawn_blocking(write).await? {
             Ok(outcome) => {
                 for change in &outcome.changes {
                     if let Err(e) = bus.emit_signal(SETTINGS_IFACE, SIGNAL_SETTING_CHANGED, change.signal_body()).await {
@@ -2123,9 +2129,9 @@ async fn register_settings_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
         handler(move |msg| {
             let bus = bus_clone.clone();
             Box::pin(async move {
-                let key = msg.body.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                let key = msg.body.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let value = msg.body.get("value").cloned().unwrap_or_default();
-                reply_write(&bus, msg.header.message_id, SettingsService::set(key, value)).await
+                reply_write(&bus, msg.header.message_id, move || SettingsService::set(&key, value)).await
             })
         })
         .into(),
@@ -2152,8 +2158,8 @@ async fn register_settings_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
         handler(move |msg| {
             let bus = bus_clone.clone();
             Box::pin(async move {
-                let key = msg.body.get("key").and_then(|v| v.as_str()).unwrap_or("");
-                reply_write(&bus, msg.header.message_id, SettingsService::delete(key)).await
+                let key = msg.body.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                reply_write(&bus, msg.header.message_id, move || SettingsService::delete(&key)).await
             })
         })
         .into(),
@@ -2165,7 +2171,7 @@ async fn register_settings_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
         "clear",
         handler(move |msg| {
             let bus = bus_clone.clone();
-            Box::pin(async move { reply_write(&bus, msg.header.message_id, SettingsService::clear()).await })
+            Box::pin(async move { reply_write(&bus, msg.header.message_id, SettingsService::clear).await })
         })
         .into(),
     );
@@ -2176,7 +2182,7 @@ async fn register_settings_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std
         "reset",
         handler(move |msg| {
             let bus = bus_clone.clone();
-            Box::pin(async move { reply_write(&bus, msg.header.message_id, SettingsService::reset()).await })
+            Box::pin(async move { reply_write(&bus, msg.header.message_id, SettingsService::reset).await })
         })
         .into(),
     );

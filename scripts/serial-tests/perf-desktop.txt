@@ -1,0 +1,22 @@
+# How Pyxis holds up in everyday use, with many apps: what an app waits for a
+# service, and the gaps between frames. It prints; it asserts only that nothing died.
+#
+#   cargo build --release -p pyxis-echo --example stress
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --timeout 120 \
+#     --push target/release/examples/stress:/usr/bin/stress --script scripts/serial-tests/perf-desktop.txt
+#
+# As from a USB stick: PYXIS_DISK_READ_IOPS=1500 PYXIS_DISK_WRITE_IOPS=60 in front.
+export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0; for i in $(seq 1 100); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; sleep 5; echo READY
+rss() { for p in echo-daemon evo; do echo "$1 $p rss_mb=$(( $(ps -o rss= -p $(pgrep -xo $p)) / 1024 )) cpu_s=$(awk '{print ($14+$15)/100}' /proc/$(pgrep -xo $p)/stat)"; done; free -m | awk 'NR==2{print "MEM available_mb="$7}'; awk '$3=="vda"{print "DISK reads="$4" writes="$8" write_mb="$10/2048" write_ms="$11}' /proc/diskstats; ls -s --block-size=1K /var/log/echo.log /var/log/evo.log; }
+m() { echo "== $1"; (stress frames 8 & stress watch 8 org.pyxis.system ping & stress watch 8 org.pyxis.evo ListWindows & wait) 2>&1 | grep -E "STRESS|rror"; }
+launch() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"org.pyxis.$1\"}" >/dev/null 2>&1; }
+wins() { echo-cli call org.pyxis.evo ListWindows 2>/dev/null | grep -c '"app_id": "org.pyxis'; }
+rss start; m "at rest"
+(dd if=/dev/zero of=/var/tmp/big bs=1M count=600 conv=fsync 2>&1 | tail -1 & m "a big file saved"; wait); rm -f /var/tmp/big
+for a in files notes settings; do t=$(date +%s%N); n=$(wins); launch $a; for i in $(seq 1 100); do [ $(wins) -gt $n ] && break; sleep .1; done; echo "LAUNCH $a $(( ($(date +%s%N)-t)/1000000 )) ms"; done
+m "3 apps open"
+(for a in contacts tasks terminal browser; do launch $a; done; m "4 more opening"); sleep 6; echo "WINDOWS $(wins)"; m "7 apps open"; rss apps
+W=$(echo-cli call org.pyxis.evo ListWindows | grep -oE '"window_id": "?[^",]+' | grep -oE '[^" ]+$' | tail -5); for r in 1 2 3; do for w in $W; do echo-cli call org.pyxis.evo MinimizeWindow --args "{\"window_id\":$w}"; done; for w in $W; do echo-cli call org.pyxis.evo RestoreWindow --args "{\"window_id\":$w}"; done; done 2>&1 | grep -ciE "error" & m "windows minimized and restored"; wait
+systemctl --failed --no-legend | wc -l; ps -eo rss,user,args --sort=-rss | head -8 | cut -c1-110; dmesg | grep -iE "oom|blocked for" | head
+#!must ALL-ALIVE
+[ "$(systemctl is-active pyxis-evo pyxis-echo pyxis-shell | sort -u)" = active ] && [ "$(systemctl show -p NRestarts --value pyxis-evo pyxis-echo pyxis-shell | grep -v '^$' | sort -u)" = 0 ] && echo ALL-"ALIVE"; rss end

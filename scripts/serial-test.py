@@ -522,9 +522,9 @@ class Guest:
             )
             drive = f"file={self.disk},format=qcow2,media=disk,if=none,id=root"
             # A slow disk (a tired laptop's, a USB stick's), in operations a
-            # second: PYXIS_DISK_IOPS for all, PYXIS_DISK_WRITE_IOPS for
-            # writes. Bugs in the order the shell starts in show up here.
-            for name, kind in (("PYXIS_DISK_IOPS", "total"), ("PYXIS_DISK_WRITE_IOPS", "write")):
+            # second: PYXIS_DISK_IOPS for all, or (not with it)
+            # PYXIS_DISK_READ_IOPS and PYXIS_DISK_WRITE_IOPS. Bugs in the order the shell starts in show up here.
+            for name, kind in (("PYXIS_DISK_IOPS", "total"), ("PYXIS_DISK_READ_IOPS", "read"), ("PYXIS_DISK_WRITE_IOPS", "write")):
                 if os.environ.get(name):
                     drive += f",throttling.iops-{kind}={int(os.environ[name])}"
             # PYXIS_DISK_CACHE=unsafe: flushes return at once, so what is left

@@ -32,7 +32,7 @@ impl MessageRouter {
 
     /// Route a message based on its type
     pub async fn route_message(&self, message: Message) -> Result<Message> {
-        info!(
+        debug!(
             "Routing message to {} ({})",
             message.header.destination,
             message.header.method

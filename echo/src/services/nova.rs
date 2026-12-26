@@ -117,6 +117,87 @@ fn browser_start_prefs() -> String {
     )
 }
 
+/// What every app's Gecko profile has in common, made once at build time by
+/// `scripts/make-profile-seed.sh`: empty databases, the start-up cache and the
+/// certificate revocations.
+const PROFILE_SEED: &str = "/usr/share/pyxis/profile-seed";
+
+/// Give an app that has never started the ready-made profile, so its first
+/// start doesn't build and download one of its own (about 100 MB and 150
+/// flushed writes: seconds on a USB stick). A profile holding anything but
+/// Nova's `user.js` is the app's and is left alone. Returns whether it did.
+///
+/// The profile dir is the app's to write and this runs as root, so nothing is
+/// copied into it: the copy is made beside it, in root's own folder, and
+/// takes its place.
+fn seed_profile(seed: &Path, profiles_root: &Path, app_id: &str) -> Result<bool> {
+    if !seed.is_dir() || is_shell_app(app_id) || app_id == Nova::EXTERNAL_BROWSER_APP_ID {
+        return Ok(false);
+    }
+    let dir = profiles_root.join(app_id);
+    match fs::read_dir(&dir) {
+        Ok(entries) => {
+            for entry in entries {
+                if entry?.file_name() != "user.js" {
+                    return Ok(false);
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    fn copy(from: &Path, to: &Path) -> Result<()> {
+        fs::create_dir(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let to = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                copy(&entry.path(), &to)?;
+            } else {
+                fs::copy(entry.path(), &to)?;
+                fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
+            }
+        }
+        Ok(())
+    }
+    fs::create_dir_all(profiles_root)?;
+    let fresh = profiles_root.join(format!(".seed-{app_id}"));
+    let _ = fs::remove_dir_all(&fresh);
+    let done = copy(seed, &fresh).and_then(|()| {
+        let (uid, gid) = app_owner(app_id);
+        // Not root in a test, where the files are already the caller's.
+        if rustix::process::geteuid().is_root() {
+            chown_tree(&fresh, uid, gid)?;
+        }
+        let _ = fs::remove_dir_all(&dir);
+        fs::rename(&fresh, &dir).context("put the ready-made profile in place")
+    });
+    if done.is_err() {
+        let _ = fs::remove_dir_all(&fresh);
+    }
+    done.map(|()| true)
+}
+
+/// An app opens its own pages, not addresses someone typed, so it doesn't
+/// keep the browser's lists of dangerous sites and trackers. Each app fetched
+/// its own copy as it first started, which on a USB stick kept the disk busy
+/// while the app was trying to open. The browser keeps them.
+const NO_BLOCKLISTS: &str = r#"// No lists of dangerous sites and trackers: this window browses no web.
+user_pref("browser.safebrowsing.malware.enabled", false);
+user_pref("browser.safebrowsing.phishing.enabled", false);
+user_pref("browser.safebrowsing.downloads.enabled", false);
+user_pref("browser.safebrowsing.blockedURIs.enabled", false);
+user_pref("browser.safebrowsing.provider.mozilla.updateURL", "");
+user_pref("browser.safebrowsing.provider.google4.updateURL", "");
+user_pref("browser.safebrowsing.provider.google5.updateURL", "");
+user_pref("privacy.trackingprotection.annotate_channels", false);
+user_pref("privacy.trackingprotection.pbmode.enabled", false);
+user_pref("privacy.trackingprotection.cryptomining.enabled", false);
+user_pref("privacy.trackingprotection.fingerprinting.enabled", false);
+user_pref("privacy.trackingprotection.socialtracking.enabled", false);
+user_pref("privacy.trackingprotection.emailtracking.enabled", false);
+"#;
+
 /// Extra prefs for an app that holds `media`: streaming services play only
 /// through the DRM module, which vela-defaults.js keeps off for apps so each
 /// profile doesn't fetch one from Google that it will never use.
@@ -1933,6 +2014,15 @@ impl Nova {
         }
 
         if !entry.is_native() {
+            let id = app_id.to_string();
+            // 40 MB off a disk that may be slow: not on a thread that answers calls.
+            if let Err(e) = tokio::task::spawn_blocking(move || {
+                seed_profile(Path::new(PROFILE_SEED), Path::new(PROFILES_ROOT), &id)
+            })
+            .await?
+            {
+                tracing::warn!("nova: {app_id} starts without a ready-made profile: {e:#}");
+            }
             self.ensure_profile_dir(app_id, is_player(&entry.manifest.permissions))?;
         }
         self.write_native_manifest(&entry)?;
@@ -2447,6 +2537,7 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
             // A single-purpose window never uses a new tab. Avoid building a
             // hidden about:newtab alongside its first visible frames.
             prefs.push_str("user_pref(\"browser.newtab.preload\", false);\n");
+            prefs.push_str(NO_BLOCKLISTS);
         }
         if player {
             prefs.push_str(PLAYER_PREFS);
@@ -3388,6 +3479,32 @@ mod tar_tests {
     }
 
     #[test]
+    fn only_an_app_that_never_started_gets_the_ready_made_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (seed, root) = (tmp.path().join("seed"), tmp.path().join("profiles"));
+        fs::create_dir_all(seed.join("security_state")).unwrap();
+        fs::write(seed.join("places.sqlite"), "empty").unwrap();
+        fs::write(seed.join("security_state/crlite.filter"), "f").unwrap();
+        // New, and as Nova leaves it before a first start.
+        assert!(seed_profile(&seed, &root, "org.example.new").unwrap());
+        fs::create_dir_all(root.join("org.example.waiting")).unwrap();
+        fs::write(root.join("org.example.waiting/user.js"), "").unwrap();
+        assert!(seed_profile(&seed, &root, "org.example.waiting").unwrap());
+        assert!(root.join("org.example.waiting/security_state/crlite.filter").exists());
+        // Used: never touched, and a second start is a used one.
+        fs::write(root.join("org.example.new/places.sqlite"), "mine").unwrap();
+        assert!(!seed_profile(&seed, &root, "org.example.new").unwrap());
+        assert_eq!(fs::read_to_string(root.join("org.example.new/places.sqlite")).unwrap(), "mine");
+        // The browser and the shell have profiles of their own kind.
+        for id in [Nova::EXTERNAL_BROWSER_APP_ID, "org.pyxis.bloom"] {
+            assert!(!seed_profile(&seed, &root, id).unwrap() && !root.join(id).exists());
+        }
+        // An image without one.
+        assert!(!seed_profile(&tmp.path().join("none"), &root, "org.example.other").unwrap());
+        assert!(!fs::read_dir(&root).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".seed-")));
+    }
+
+    #[test]
     fn no_profile_surfaces_telemetry_infobar() {
         // --enable-release ESR builds show a 51px data-submission notification
         // bar unless both the shell and app profiles bypass it.
@@ -3419,6 +3536,8 @@ mod tar_tests {
         let notes = read("notes");
         let no_preload = r#"user_pref("browser.newtab.preload", false);"#;
         assert!(notes.contains(no_preload));
+        // Only the browser keeps lists of dangerous sites.
+        assert!(notes.contains(NO_BLOCKLISTS) && !browser.contains("safebrowsing"));
         // Only a player gets the DRM module, and it stays an ordinary app.
         let player = read("player");
         assert!(player.contains(PLAYER_PREFS) && player.contains(no_preload));

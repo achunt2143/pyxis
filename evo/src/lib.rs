@@ -74,6 +74,7 @@ pub fn install_crash_handler() {
             .map(|l| (l.file(), l.line(), l.column()));
         let backtrace = std::backtrace::Backtrace::force_capture();
         let report = format_crash_report(&payload, location, &backtrace);
+        pyxis_echo::log::flush();
         eprintln!("{report}");
         let log_path = std::env::var("EVO_CRASH_LOG")
             .unwrap_or_else(|_| "/var/log/evo-crash.log".to_string());

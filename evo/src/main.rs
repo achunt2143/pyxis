@@ -17,18 +17,7 @@ static GLOBAL: profiling::tracy_client::ProfiledAllocator<std::alloc::System> =
 
 fn main() {
     pyxis_evo::install_crash_handler();
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .init();
-    // Initialize logging
-    // if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
-    //     tracing_subscriber::fmt()
-    //         .compact()
-    //         .with_env_filter(env_filter)
-    //         .init();
-    // } else {
-    //     tracing_subscriber::fmt().compact().init();
-    // }
+    pyxis_echo::log::init();
 
     // A restarted compositor must not inherit the last run's first-paint marker.
     pyxis_evo::shell::first_paint::reset();

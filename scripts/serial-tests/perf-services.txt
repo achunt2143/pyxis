@@ -1,0 +1,20 @@
+# How Pyxis holds up when its services are flooded: what an app waits for a
+# service, and the gaps between frames. It prints; it asserts only that nothing died.
+#
+#   cargo build --release -p pyxis-echo --example stress
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --timeout 120 \
+#     --push target/release/examples/stress:/usr/bin/stress --script scripts/serial-tests/perf-services.txt
+#
+# As from a USB stick: PYXIS_DISK_READ_IOPS=1500 PYXIS_DISK_WRITE_IOPS=60 in front.
+export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0; for i in $(seq 1 100); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; sleep 5; echo READY
+rss() { for p in echo-daemon evo; do echo "$1 $p rss_mb=$(( $(ps -o rss= -p $(pgrep -xo $p)) / 1024 )) cpu_s=$(awk '{print ($14+$15)/100}' /proc/$(pgrep -xo $p)/stat)"; done; free -m | awk 'NR==2{print "MEM available_mb="$7}'; awk '$3=="vda"{print "DISK reads="$4" writes="$8" write_mb="$10/2048" write_ms="$11}' /proc/diskstats; ls -s --block-size=1K /var/log/echo.log /var/log/evo.log; }
+m() { echo "== $1"; (stress frames 8 & stress watch 8 org.pyxis.system ping & stress watch 8 org.pyxis.evo ListWindows & wait) 2>&1 | grep -E "STRESS|rror"; }
+launch() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"org.pyxis.$1\"}" >/dev/null 2>&1; }
+wins() { echo-cli call org.pyxis.evo ListWindows 2>/dev/null | grep -c '"app_id": "org.pyxis'; }
+rss start; m "at rest"
+(stress bus 32 8 org.pyxis.system ping & m "32 clients, small calls"; wait)
+(stress bus 8 8 org.pyxis.nova List & m "8 clients, app lists"; wait)
+(n=0; e=$(( $(date +%s) + 8 )); while [ $(date +%s) -lt $e ]; do n=$((n+1)); echo-cli call org.pyxis.settings set --args "{\"key\":\"stress.x\",\"value\":$n}" >/dev/null 2>&1; done & m "settings saved over and over"; wait)
+(for i in $(seq 1 60); do echo-cli call org.pyxis.notification show --args '{"title":"Stress","body":"one of many"}' >/dev/null 2>&1; done & m "60 notifications"; wait); echo-cli call org.pyxis.notification closeAll >/dev/null 2>&1; rss services
+#!must ALL-ALIVE
+[ "$(systemctl is-active pyxis-evo pyxis-echo pyxis-shell | sort -u)" = active ] && [ "$(systemctl show -p NRestarts --value pyxis-evo pyxis-echo pyxis-shell | grep -v '^$' | sort -u)" = 0 ] && echo ALL-"ALIVE"; rss end
