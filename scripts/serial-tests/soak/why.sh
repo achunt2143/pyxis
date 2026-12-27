@@ -1,0 +1,3 @@
+. /usr/bin/soak.sh
+rss() { local s=$(pgrep -u geckouser vela | tr '\n' ' ') b=$(pgrep -u geckouser bash | tr '\n' ' '); echo "WHY $1 vela=$(pss $s) main=$(pss $(pgrep -o -u geckouser vela)) web=$(for p in $(pgrep -u geckouser -f isForBrowser); do printf '%s,' $(pss $p); done) bash=$(echo $b | wc -w) bashmb=$(pss $b) echofd=$(ls /proc/$(pgrep -xo echo-daemon)/fd | wc -l) echo=$(pss $(pgrep -xo echo-daemon)) evo=$(pss $(pgrep -xo evo))"; }
+oc() { launch1 $1 >/dev/null; sleep 1; local w=$(wid $1); act CloseWindow $w; for i in $(seq 1 60); do [ -z "$(wid $1)" ] && break; sleep .1; done; sleep .3; }

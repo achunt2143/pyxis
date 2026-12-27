@@ -1,0 +1,21 @@
+. /usr/bin/soak.sh; stty cols 250; for i in $(seq 1 200); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; sleep 20; sample start; lat rest
+echo "== A 25 windows redrawing"; for i in $(seq 1 25); do stress frames 25 > /tmp/w$i 2>&1 & done; sleep 6; lat windows25; wait; cat /tmp/w1 /tmp/w25; sample windows25
+echo "== B processor busy"; for i in 1 2 3 4 5 6 7 8; do timeout 40 sh -c 'while :; do :; done' & done; sleep 1; lat cpu; launch1 notes; launch1 files; wait; closeall
+echo "== C clients that never read"; perl /usr/bin/dead.pl & sleep 2; sample dead0; for i in $(seq 1 60); do call settings set "{\"key\":\"soak.big\",\"value\":\"$(head -c 6000 /dev/zero | tr '\0' x)$i\"}" > /dev/null 2>&1 || echo FAIL-SET; done; lat dead; sample dead1; wait; sleep 3; sample dead2
+echo "== D disk full"; launch1 notes; cp /var/lib/pyxis/settings.json /tmp/before.json; df -m /var | tail -1; fallocate -l $(( $(df -B1 --output=avail /var | tail -1) - 65536 )) /var/fill; dd if=/dev/zero of=/var/fill2 bs=4k 2>&1 | tail -1; df -m /var | tail -1
+call settings set '{"key":"soak.full","value":"yes"}' 2>&1 | tr -d ' \n' | cut -c1-300; echo; call filesystem writeFile '{"scope":"user","path":"~/full.txt","content":"0123456789"}' 2>&1 | tr -d ' \n' | cut -c1-300; echo; ls -la /home/geckouser/full.txt; launch1 tasks; launch1 contacts; lat full; health
+#!shot break-full
+python3 -V 2>/dev/null; perl -MJSON::PP -e 'local $/; open F,"/var/lib/pyxis/settings.json"; my $j=eval{decode_json(<F>)}; print $j ? "SETTINGS-VALID ".scalar(keys %$j)."\n" : "SETTINGS-BROKEN\n"'; ls -la /var/lib/pyxis/settings.json*
+rm -f /var/fill /var/fill2; sleep 2; call settings set '{"key":"soak.full","value":"after"}' 2>&1 | tr -d ' \n' | cut -c1-200; echo; closeall; launch1 tasks; closeall
+echo "== E memory"; launchall; for i in $(seq 1 14); do call nova OpenExternalBrowser "{\"url\":\"$UPDATE_URL/hungry.html?$i\"}" > /dev/null 2>&1; sleep 5; echo "TAB $i avail=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo) wins=$(wids | wc -l) oom=$(dmesg | grep -c 'Out of memory\|oom-kill') $(systemctl is-active pyxis-evo pyxis-echo pyxis-shell | tr '\n' ,)"; done
+lat memory; sample memory; dmesg | grep -iE 'oom|killed process' | cut -c1-220 | tail; health
+#!shot break-memory
+closeall; sleep 10; sample memafter; health
+echo "== F kill the shell"; launch1 notes; ps -u geckouser -o pid=,args= | head -4 | cut -c1-120; t=$(ms); pkill -9 -u geckouser -o vela; sleep 1; for i in $(seq 1 120); do call evo GetOverlayState | grep -q '"workArea"' && call evo ListWindows | grep -q bloom && break; sleep .5; done; echo "SHELL-BACK $(( $(ms)-t ))"; sleep 15; wids | wc -l; health
+#!shot break-shell
+echo "== G kill Echo"; t=$(ms); pkill -9 -x echo-daemon; for i in $(seq 1 120); do call evo ListWindows > /dev/null 2>&1 && break; sleep .25; done; echo "ECHO-BACK $(( $(ms)-t )) wins=$(wids | wc -l)"; sleep 10; launch1 files; health
+#!shot break-echo
+echo "== H kill Evo"; t=$(ms); pkill -9 -x evo; for i in $(seq 1 200); do sleep .25; call evo ListWindows 2> /dev/null | grep -q bloom && break; done; echo "EVO-BACK $(( $(ms)-t )) wins=$(wids | wc -l)"; sleep 15; launch1 files; ps -eo uid=,pid=,args= | awk '$1>=10000' | cut -c1-110 | head; health; sample end
+#!shot break-evo
+journalctl -b --no-pager -p warning | sed -E 's/[0-9]+/N/g' | cut -c1-180 | sort | uniq -c | sort -rn | head -30
+grep -hE 'panick|ERROR' /var/log/echo.log /var/log/evo.log | cut -c1-220 | sort | uniq -c | sort -rn | head -30

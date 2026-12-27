@@ -1,0 +1,9 @@
+. /usr/bin/why.sh; stty cols 250; for i in $(seq 1 200); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; sleep 15; launch1 files; call session lock >/dev/null; sleep 3; echo "BEFORE evo=$(call evo GetLockState | grep '"locked"') echo=$(call session getState | grep '"locked"')"
+pkill -9 -x evo; sleep 12; echo "EVO-KILLED evo=$(call evo GetLockState | grep '"locked"') echo=$(call session getState | grep '"locked"')"
+#!shot lock-after-evo
+call session unlock '{"password":""}' >/dev/null; sleep 3; launch1 files; call session lock >/dev/null; sleep 3; pkill -9 -x echo-daemon; sleep 10; echo "ECHO-KILLED evo=$(call evo GetLockState | grep '"locked"') echo=$(call session getState | grep '"locked"')"
+#!shot lock-after-echo
+call session unlock '{"password":""}' | tr -d ' \n'; echo; sleep 3; echo "UNLOCKED evo=$(call evo GetLockState | grep '"locked"')"
+call session lock >/dev/null; sleep 2; pkill -9 -u geckouser -o vela; sleep 10; echo "SHELL-KILLED evo=$(call evo GetLockState | grep '"locked"') echo=$(call session getState | grep '"locked"')"; call session unlock '{"password":""}' >/dev/null; sleep 2
+call filesystem writeFile '{"scope":"user","path":"~/mine.txt","content":"my important words"}' >/dev/null; ls -la /home/geckouser/mine.txt; fallocate -l $(( $(df -B1 --output=avail /var | tail -1) - 65536 )) /var/fill; dd if=/dev/zero of=/var/fill2 bs=4k 2>/dev/null; call filesystem writeFile "{\"scope\":\"user\",\"path\":\"~/mine.txt\",\"content\":\"$(head -c 9000 /dev/zero | tr '\0' y)\"}" 2>&1 | tail -1 | cut -c1-150; ls -la /home/geckouser/mine.txt; rm /var/fill /var/fill2
+df -BM / /var | cat; call deviceInfo getStorageInfo | tr -d ' \n'; echo

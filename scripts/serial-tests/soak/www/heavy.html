@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Heavy page</title><body><h1>Heavy</h1><canvas id=c width=900 height=300></canvas><div id=d></div><script>
+let h='';for(let i=0;i<6000;i++)h+='<p style="box-shadow:0 2px 6px #0003;border-radius:8px;padding:6px">Row '+i+' some ordinary words to lay out</p>';d.innerHTML=h;
+const x=c.getContext('2d');let t=0;(function f(){t++;x.clearRect(0,0,900,300);for(let i=0;i<300;i++){x.fillStyle=`hsl(${i+t},70%,60%)`;x.beginPath();x.arc(450+400*Math.sin(t/60+i),150+130*Math.cos(t/50+i*2),8,0,7);x.fill()}scrollTo(0,(t*4)%20000);requestAnimationFrame(f)})();
+</script>

@@ -1,0 +1,11 @@
+. /usr/bin/why.sh; stty cols 250; for i in $(seq 1 200); do [ -e /run/pyxis/revealed ] && break; sleep .2; done; sleep 15; rss start
+for r in 1 2 3 4 5 6 7 8; do oc terminal; done; sleep 5; rss terminal8; ps -u geckouser -o pid,ppid,etimes,args | grep -v vela | cut -c1-120
+pkill -HUP -u geckouser bash; sleep 2; rss bash-killed
+for k in 1 2 3; do for r in $(seq 1 15); do oc notes; done; sleep 5; rss notes$((k*15)); done
+for k in 1 2 3; do for r in $(seq 1 60); do call notification show "{\"title\":\"N $r\",\"body\":\"x\"}" >/dev/null 2>&1; sleep .05; done; call notification closeAll >/dev/null 2>&1; sleep 8; rss notif$((k*60)); done
+for k in 1 2 3; do for r in $(seq 1 10); do call settings set '{"key":"pyxis.theme","value":"dark"}' >/dev/null; sleep .5; call settings set '{"key":"pyxis.theme","value":"light"}' >/dev/null; sleep .5; done; sleep 5; rss theme$((k*10)); done
+launch1 notes; launch1 files; launch1 tasks; launch1 settings; sleep 3; (for i in $(seq 1 24); do call evo GetRenderingStatus | grep -oE '"(fps|[a-z_]*frame[a-z_]*)": [0-9.]+' | tr '\n' ' '; echo; sleep .5; done) & churn; wait
+for k in 1 2 3; do for r in $(seq 1 15); do for w in $(wids); do act MinimizeWindow $w; sleep .2; done; for w in $(wids); do act RestoreWindow $w; sleep .2; done; done; sleep 5; rss minrestore$((k*30)); done
+for w in $(wids); do act CloseWindow $w; done; sleep 60; rss end60
+du -sm /var/lib/pyxis/profiles/*; cd /var/lib/pyxis/profiles/org.pyxis.notes && du -am . | sort -rn | head -14
+grep -n 'model name' /proc/cpuinfo | head -1; dmesg | grep -iE 'oom|blocked for|segfault|gpu hang|call trace'

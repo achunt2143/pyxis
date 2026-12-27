@@ -539,6 +539,21 @@ systems' EFI entries. No resizing.
 
 **K. Firmware updates:** fwupd, shown in Settings → Updates.
 
+**L. Holding up** (from alpha 8's long run; findings, causes and order of work
+in `docs/internal/pyxis-robustness-plan.md`)
+
+- [ ] Saving to a full disk, or losing power part-way, never costs the old
+      file.
+- [ ] The screen stays locked if Evo restarts while it is locked.
+- [ ] Low memory: compressed swap, a control group per app, and background
+      apps closed (with a notice) before the desktop freezes.
+- [ ] Closing Terminal ends the shells it opened.
+- [ ] Files reports the disk your files are on, and a full disk is named as
+      the reason when an app can't open.
+- [ ] The desktop's memory and each app's disk use measured and cut.
+- [ ] The long run (`scripts/serial-tests/soak/`) checks itself and runs
+      nightly.
+
 ### Exit criteria (on every reference machine)
 
 - WPA2 and WPA3 Wi-Fi connect and stay connected across suspend.
@@ -552,6 +567,8 @@ systems' EFI entries. No resizing.
   VM suite).
 - A WebRTC page uses the webcam, with the indicator lit.
 - fwupd lists the devices.
+- An overnight soak on a laptop ends with no process, handle or memory leak.
+- Filling memory closes background apps, never the shell, and says so.
 
 ---
 
@@ -680,8 +697,8 @@ Whether they ship in the image is a size call.
 
 - [ ] Wire Puppis's suspend and resume behind AppHost (the old roadmap's
       item 3).
-- [ ] Handle memory pressure (PSI): throttle background apps first, then
-      close them with their state saved, before the shell suffers.
+- [ ] Under memory pressure, suspend background apps and save their state
+      before alpha 9's handling has to close them.
 
 ### Exit criteria
 
@@ -690,7 +707,7 @@ Whether they ship in the image is a size call.
   and draws in a Pyxis frame.
 - A window can be screen-shared in a WebRTC call after consent.
 - Developer mode switches on and off.
-- Filling memory closes background apps, never the shell.
+- Filling memory suspends background apps before any is closed.
 
 ---
 
