@@ -1855,6 +1855,8 @@ impl GeckoEchoService {
             // played. For the suites; echo-cli only (no bridge entry).
             "GetWindowSoundState" => EchoMessage::method_return(message_id, crate::shell::cues::state_json()),
             "GetFlashState" => EchoMessage::method_return(message_id, crate::shell::flash::state_json()),
+            // Whether the power button turned the screen off.
+            "GetScreenState" => EchoMessage::method_return(message_id, crate::shell::power_key::state_json()),
 
             // Lumen on or off (off, every effect draws its plain fallback:
             // genie-lite for minimize), and whether its program built, how
@@ -2361,6 +2363,11 @@ impl GeckoEchoService {
                     name: "GetFlashState".to_string(),
                     input_args: vec![],
                     output_args: vec![ArgumentDefinition { name: "enabled".to_string(), arg_type: "b".to_string() }],
+                },
+                MethodDefinition {
+                    name: "GetScreenState".to_string(),
+                    input_args: vec![],
+                    output_args: vec![ArgumentDefinition { name: "off".to_string(), arg_type: "b".to_string() }],
                 },
                 MethodDefinition {
                     name: "GetLumenState".to_string(),

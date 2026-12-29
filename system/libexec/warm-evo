@@ -9,7 +9,7 @@
 # Never longer than PYXIS_WARM_LIMIT; what isn't ready by then Evo waits for.
 limit=${PYXIS_WARM_LIMIT:-4}
 inputs=${PYXIS_INPUTS:-/dev/input}
-libs=${PYXIS_LIBS:-/usr/lib/x86_64-linux-gnu}
+libs=${PYXIS_LIBS:-$(echo /usr/lib/*-linux-gnu)}
 ready=$(mktemp -d "${PYXIS_WARM_DIR:-/run}/warm-evo.XXXXXX") || exit 0
 
 want=1

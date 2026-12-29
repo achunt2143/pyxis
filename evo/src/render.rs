@@ -437,6 +437,9 @@ where
     R: Renderer + ImportAll + ImportMem + GlesAccess,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    if shell::power_key::screen_is_off() {
+        return (Vec::new(), Color32F::BLACK);
+    }
     let (mut elements, clear) = desktop_elements(output, space, custom_elements, renderer, show_window_preview);
     if shell::reveal::live() {
         match (anim::reveal::program(renderer), output.current_mode()) {

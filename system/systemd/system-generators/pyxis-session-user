@@ -125,6 +125,8 @@ d  $home 0755 $name $gid -
 d  $home/.cache 0700 $name $gid -
 d  $home/.cache/fontconfig 0700 $name $gid -
 d  $home/.config 0700 $name $gid -
+# Before the line that empties it: this file comes before pyxis.conf.
+C  /var/log/vela.last.log 0644 root root - /var/log/vela.log
 F  /var/log/vela.log 0644 $name $gid -
 EOF
 exit 0

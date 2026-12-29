@@ -274,6 +274,24 @@ impl Backend for UdevData {
             .map_err(|err| warn!("snapshot failed: {err}"))
             .ok()
     }
+
+    fn begin_capture(&mut self, window: &WindowElement, scale: f64) -> Option<crate::anim::snapshot::Pending> {
+        let mut renderer = self.gpus.single_renderer(&self.primary_gpu).ok()?;
+        crate::anim::snapshot::begin_capture::<_, GlesTexture>(&mut renderer, window, Scale::from(scale))
+            .map_err(|err| warn!("snapshot failed: {err}"))
+            .ok()
+    }
+
+    fn poll_capture(
+        &mut self,
+        pending: &mut crate::anim::snapshot::Pending,
+    ) -> std::task::Poll<Option<crate::anim::Snapshot>> {
+        let Ok(mut renderer) = self.gpus.single_renderer(&self.primary_gpu) else {
+            return std::task::Poll::Ready(None);
+        };
+        crate::anim::snapshot::poll_capture(&mut renderer, pending)
+            .map(|done| done.map_err(|err| warn!("snapshot failed: {err}")).ok())
+    }
 }
 
 pub fn run_udev() {
@@ -1604,7 +1622,9 @@ impl EvoState<UdevData> {
             .backend_data
             .pointer_image
             .get_image(cursor_icon, cursor_scale, self.clock.now().into());
-        let pointer_hotspot = Point::from((frame.xhot as i32, frame.yhot as i32));
+        // The picture is `cursor_scale` times the size it is shown at.
+        let logical = |px: u32| (px as f64 / cursor_scale as f64).round() as i32;
+        let pointer_hotspot = Point::from((logical(frame.xhot), logical(frame.yhot)));
 
         let primary_gpu = self.backend_data.primary_gpu;
         let render_node = surface.render_node.unwrap_or(primary_gpu);
@@ -1627,7 +1647,7 @@ impl EvoState<UdevData> {
                     &img.pixels_rgba,
                     Fourcc::Argb8888,
                     (img.width as i32, img.height as i32),
-                    1,
+                    cursor_scale as i32,
                     Transform::Normal,
                     None,
                 )

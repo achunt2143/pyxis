@@ -39,10 +39,12 @@ use tracing::{debug, error, info};
 
 use crate::state::Backend;
 #[cfg(feature = "udev")]
+use crate::shell::ssd::BTN_LEFT;
+#[cfg(feature = "udev")]
 use smithay::{
     backend::{
         input::{
-            Device, DeviceCapability, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _,
+            ButtonState, Device, DeviceCapability, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _,
             GestureSwipeUpdateEvent as _, PointerMotionEvent, ProximityState, TabletToolButtonEvent,
             TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState, TouchEvent,
         },
@@ -56,7 +58,7 @@ use smithay::{
         },
         touch::{DownEvent, UpEvent},
     },
-    reexports::wayland_server::DisplayHandle,
+    reexports::wayland_server::{protocol::wl_surface::WlSurface, DisplayHandle},
     wayland::{
         pointer_constraints::{with_pointer_constraint, PointerConstraint},
         seat::WaylandFocus,
@@ -165,14 +167,22 @@ impl<BackendData: Backend> EvoState<BackendData> {
             self.super_tap = false;
             // The media keys are the exception: turning the music down does
             // not need a password, and the page has no use for them.
-            let media = keyboard.input(self, keycode, state, serial, time, |_, _, handle| {
-                match MediaKey::from_keysym(handle.modified_sym()) {
-                    Some(key) => FilterResult::Intercept(key),
+            let own = keyboard.input(self, keycode, state, serial, time, |_, _, handle| {
+                let keysym = handle.modified_sym();
+                if keysym == Keysym::XF86_PowerOff {
+                    return FilterResult::Intercept(None);
+                }
+                match MediaKey::from_keysym(keysym) {
+                    Some(key) => FilterResult::Intercept(Some(key)),
                     None => FilterResult::Forward,
                 }
             });
-            if let Some(key) = media {
-                self.media_key(key, state == KeyState::Pressed);
+            let pressed = state == KeyState::Pressed;
+            match own {
+                Some(None) => self.power_key(pressed),
+                Some(Some(key)) => self.media_key(key, pressed),
+                None if pressed => crate::shell::power_key::key_pressed(),
+                None => {}
             }
             return KeyAction::None;
         }
@@ -209,6 +219,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
         let mut super_tap = self.super_tap && !inhibited;
         let mut tapped = false;
         let mut media = None;
+        let mut power = false;
         // Escape while Alt+Tab is on cancels it (and is not the client's).
         let switching = self.switcher_active() && !inhibited;
 
@@ -229,6 +240,11 @@ impl<BackendData: Backend> EvoState<BackendData> {
                 // so that we can decide on a release if the key
                 // should be forwarded to the client or not.
                 let is_super = matches!(keysym, Keysym::Super_L | Keysym::Super_R);
+                if keysym == Keysym::XF86_PowerOff {
+                    super_tap = false;
+                    power = true;
+                    return FilterResult::Intercept(KeyAction::None);
+                }
                 // The same key whoever is typing, a game included.
                 if let Some(key) = MediaKey::from_keysym(keysym) {
                     super_tap = false;
@@ -278,6 +294,9 @@ impl<BackendData: Backend> EvoState<BackendData> {
         if let Some(key) = media {
             self.media_key(key, state == KeyState::Pressed);
         }
+        if power {
+            self.power_key(state == KeyState::Pressed);
+        }
         if tapped && !crate::shell::lock::input_locked() {
             #[cfg(feature = "echo-ipc")]
             let _ = self.echo_service.read().emit_shortcut_triggered("launcher");
@@ -290,10 +309,12 @@ impl<BackendData: Backend> EvoState<BackendData> {
     }
 
     fn on_pointer_button<B: InputBackend>(&mut self, evt: B::PointerButtonEvent) {
-        let serial = SCOUNTER.next_serial();
-        let button = evt.button_code();
+        self.pointer_button(evt.button_code(), evt.state(), evt.time_msec());
+    }
 
-        let state = wl_pointer::ButtonState::from(evt.state());
+    fn pointer_button(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: u32) {
+        let serial = SCOUNTER.next_serial();
+        let state = wl_pointer::ButtonState::from(state);
 
         // Locked: a click is the overlay's or nobody's. The pointer's focus is
         // brought to the overlay first (an app that had it must not get this
@@ -319,7 +340,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
                 button,
                 state: state.try_into().unwrap(),
                 serial,
-                time: evt.time_msec(),
+                time,
             },
         );
         pointer.frame(self);
@@ -585,6 +606,9 @@ impl<BackendData: Backend> EvoState<BackendData> {
         if !matches!(event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) {
             crate::shell::lock::note_input();
         }
+        if crate::shell::power_key::swallows(&event) {
+            return;
+        }
         match event {
             InputEvent::Keyboard { event } => match self.keyboard_key_to_action::<B>(event) {
                 KeyAction::ScaleUp => {
@@ -727,6 +751,9 @@ impl EvoState<UdevData> {
     pub fn process_input_event<B: InputBackend>(&mut self, dh: &DisplayHandle, event: InputEvent<B>) {
         if !matches!(event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) {
             crate::shell::lock::note_input();
+        }
+        if crate::shell::power_key::swallows(&event) {
+            return;
         }
         match event {
             InputEvent::Keyboard { event, .. } => match self.keyboard_key_to_action::<B>(event) {
@@ -1130,7 +1157,7 @@ impl EvoState<UdevData> {
 
                 tool.motion(
                     pointer_location,
-                    under.and_then(|(f, loc)| f.wl_surface().map(|s| (s.into_owned(), loc))),
+                    if self.pen_on_frame { None } else { pen_focus(under) },
                     &tablet,
                     SCOUNTER.next_serial(),
                     evt.time_msec(),
@@ -1168,30 +1195,42 @@ impl EvoState<UdevData> {
             );
             pointer.frame(self);
 
-            if let (Some(under), Some(tablet), Some(tool)) = (
-                under.and_then(|(f, loc)| f.wl_surface().map(|s| (s.into_owned(), loc))),
-                tablet,
-                tool,
-            ) {
-                match evt.state() {
-                    ProximityState::In => tool.proximity_in(
-                        pointer_location,
-                        under,
-                        &tablet,
-                        SCOUNTER.next_serial(),
-                        evt.time_msec(),
-                    ),
-                    ProximityState::Out => tool.proximity_out(evt.time_msec()),
+            match evt.state() {
+                ProximityState::In => {
+                    if let (Some(under), Some(tablet), Some(tool)) = (pen_focus(under), tablet, tool) {
+                        tool.proximity_in(
+                            pointer_location,
+                            under,
+                            &tablet,
+                            SCOUNTER.next_serial(),
+                            evt.time_msec(),
+                        );
+                    }
+                }
+                ProximityState::Out => {
+                    self.lift_pen_off_frame(evt.time_msec());
+                    if let Some(tool) = tool {
+                        tool.proximity_out(evt.time_msec());
+                    }
                 }
             }
         }
     }
 
+    /// A pen draws in apps, and is a mouse on a window's frame: only the pointer knows the
+    /// title bar, its buttons and the resize band.
     fn on_tablet_tool_tip<B: InputBackend>(&mut self, evt: B::TabletToolTipEvent) {
         let tool = self.seat.tablet_seat().get_tool(&evt.tool());
 
         if let Some(tool) = tool {
             match evt.tip_state() {
+                TabletToolTipState::Down if self.pen_over_frame() => {
+                    self.pen_on_frame = true;
+                    self.pointer_button(BTN_LEFT, ButtonState::Pressed, evt.time_msec());
+                }
+                TabletToolTipState::Up if self.pen_on_frame => {
+                    self.lift_pen_off_frame(evt.time_msec());
+                }
                 TabletToolTipState::Down => {
                     let serial = SCOUNTER.next_serial();
                     tool.tip_down(serial, evt.time_msec());
@@ -1203,6 +1242,18 @@ impl EvoState<UdevData> {
                     tool.tip_up(evt.time_msec());
                 }
             }
+        }
+    }
+
+    fn pen_over_frame(&self) -> bool {
+        let under = self.surface_under(self.pointer.current_location());
+        !self.pointer.is_grabbed() && matches!(under, Some((PointerFocusTarget::SSD(_), _)))
+    }
+
+    /// Ends the press, and with it a move or a resize.
+    fn lift_pen_off_frame(&mut self, time: u32) {
+        if std::mem::take(&mut self.pen_on_frame) {
+            self.pointer_button(BTN_LEFT, ButtonState::Released, time);
         }
     }
 
@@ -1521,6 +1572,16 @@ enum KeyAction {
     RestoreMinimized,
     /// Do nothing more
     None,
+}
+
+/// The surface a pen is over, for its app. A window's frame is Evo's: as its app's it would be a
+/// touch on whatever that app shows at the same distance from the top.
+#[cfg(feature = "udev")]
+fn pen_focus(under: Option<(PointerFocusTarget, Point<f64, Logical>)>) -> Option<(WlSurface, Point<f64, Logical>)> {
+    match under? {
+        (PointerFocusTarget::SSD(_), _) => None,
+        (target, loc) => target.wl_surface().map(|surface| (surface.into_owned(), loc)),
+    }
 }
 
 /// Nothing here may end the session: Evo is not restarted by anything, so a

@@ -88,7 +88,8 @@ printf '{"version":"%s","at":%s,"failed":[%s],"detail":"%s"}\n' \
     "$(json_escape "$version")" "$(( $(date +%s) * 1000 ))" "$list" "$(json_escape "$detail")" > "$tmp" &&
     mv -f "$tmp" "$HEALTH_DIR/$version.json"
 
-if [ -e "$BOOTCOUNT_VAR" ] && [ -z "${PYXIS_HEALTH_NO_REBOOT:-}" ]; then
+# pyxis.trial=1: a start menu that isn't systemd's counts them (the Galaxy Book2 tablet's).
+if { [ -e "$BOOTCOUNT_VAR" ] || grep -qw 'pyxis.trial=1' "${PYXIS_CMDLINE:-/proc/cmdline}"; } && [ -z "${PYXIS_HEALTH_NO_REBOOT:-}" ]; then
     log "this entry has a boot counter: rebooting for the next try"
     systemctl --no-block reboot
 fi

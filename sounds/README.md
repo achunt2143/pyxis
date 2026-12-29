@@ -58,8 +58,9 @@ For someone who would not hear a cue, Settings → Sound → Visual alerts gives
 notifications a coloured edge, and Evo flashes the screen for a critical one
 (`evo/src/shell/flash.rs`).
 
-- Evo asks for the boot sound 45 ms before the boot animation's first frame,
-  so its clicks and chord land where the film has them. The startup
+- Evo asks for the boot sound ahead of the boot animation's first frame, so its
+  clicks and chord land where the film has them: 45 ms ahead at first, then by
+  what this computer took the last time (`evo/src/shell/sound_lead.rs`). The startup
   switch can suppress the phrase. Power-off waits for the short farewell.
 - Notification delivery chooses Task, Email, IM Text or the general
   Notification. An app posting a notification should let Echo play it.

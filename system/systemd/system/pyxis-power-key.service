@@ -1,0 +1,13 @@
+[Unit]
+Description=The power button is Evo's (evo/src/shell/power_key.rs), not systemd's
+# Only while Evo runs: without it, the button still turns the machine off.
+BindsTo=pyxis-evo.service
+After=pyxis-evo.service systemd-logind.service dbus.service
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=handle-power-key --who=Pyxis --why="A short press locks, held it asks" --mode=block /usr/bin/sleep infinity
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=pyxis-evo.service

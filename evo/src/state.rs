@@ -224,6 +224,9 @@ pub struct EvoState<BackendData: Backend + 'static> {
     /// Super went down and nothing else has happened since, so releasing it
     /// is a tap (the launcher), not the start of a chord.
     pub super_tap: bool,
+    /// The pen went down on a window's frame, so it is a mouse press until it lifts
+    /// (`on_tablet_tool_tip`).
+    pub pen_on_frame: bool,
     pub cursor_status: CursorImageStatus,
     pub seat_name: String,
     pub seat: Seat<EvoState<BackendData>>,
@@ -1047,6 +1050,7 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
             focus_history: Vec::new(),
             alt_tab: None,
             super_tap: false,
+            pen_on_frame: false,
             cursor_status: CursorImageStatus::default_named(),
             seat_name,
             seat,
@@ -2086,6 +2090,7 @@ impl<BackendData: Backend + 'static> EvoState<BackendData> {
         self.reveal_tick();
         self.switcher_tick();
         self.media_keys_tick();
+        self.power_key_tick();
         self.minimize_landed_tick();
         self.cues_tick();
         self.busy_tick();
@@ -2371,6 +2376,16 @@ pub trait Backend {
     /// udev implements it today.
     fn snapshot_window(&mut self, _window: &WindowElement, _scale: f64) -> Option<crate::anim::Snapshot> {
         None
+    }
+    /// The same without stopping for the GPU: ask now, and poll until it is there.
+    fn begin_capture(&mut self, _window: &WindowElement, _scale: f64) -> Option<crate::anim::snapshot::Pending> {
+        None
+    }
+    fn poll_capture(
+        &mut self,
+        _pending: &mut crate::anim::snapshot::Pending,
+    ) -> std::task::Poll<Option<crate::anim::Snapshot>> {
+        std::task::Poll::Ready(None)
     }
 }
 

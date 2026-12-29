@@ -15,7 +15,7 @@
 //!   difference between four updates and ten is invisible; a paused or still
 //!   wallpaper costs nothing). The picture is blurred on the CPU (three box
 //!   passes, about a gaussian) and veiled for the theme into one texture, the
-//!   *frost field*. Each bar draws the crop of it under itself, scaled up.
+//!   *frost field*. None of it holds the screen up (`Making`). Each bar draws the crop of it under itself, scaled up.
 //!   Over another window it shows the wallpaper, not that window.
 //! - **F0, flat.** One colour: Bloom's material veiled for the theme (or Evo's
 //!   own), drawn as the memory buffer the glass always was. This is what a
@@ -49,8 +49,10 @@ use std::{
     rc::Rc,
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
+        mpsc::{channel, Receiver, TryRecvError},
         Mutex, Once, OnceLock,
     },
+    task::Poll,
     time::{Duration, Instant},
 };
 
@@ -77,7 +79,7 @@ use super::WindowElement;
 use crate::{
     anim::{
         shader::{self, FrostElement, FrostParams, GlesAccess},
-        snapshot::READBACK_FORMAT,
+        snapshot::{Pending, READBACK_FORMAT},
     },
     state::{Backend, EvoState},
 };
@@ -193,8 +195,8 @@ pub fn choose_bar_tier(mode: Mode, program: bool, f1_backdrop: bool, f2_backdrop
 
 // === What the suites read ===
 
-/// An F1/F2 update that takes longer than this, ms, counts as over budget. An
-/// update runs on the compositor thread at most four times a second, so this
+/// An F1/F2 update that takes the compositor thread longer than this, ms, counts as
+/// over budget. An update comes at most four times a second, so this
 /// is a frame's worth: measured on the 4 GB VM (software GL, the capture's
 /// readback included) an update took 4-7 ms, under 3% of a core; on the dev
 /// box's release build the CPU part is ~1.5 ms.
@@ -540,7 +542,7 @@ pub enum Ingested {
     Refused,
 }
 
-fn make_variant(blurred: &[[f32; 3]], p: &VeilParams, inactive: bool) -> Variant {
+fn veiled_pixels(blurred: &[[f32; 3]], p: &VeilParams, inactive: bool) -> Vec<u8> {
     let target = oklab(p.target);
     let mut pixels = Vec::with_capacity(blurred.len() * 4);
     // After the blur neighbouring texels are mostly the same colour: the last
@@ -558,7 +560,11 @@ fn make_variant(blurred: &[[f32; 3]], p: &VeilParams, inactive: bool) -> Variant
         };
         pixels.extend_from_slice(&[c[0], c[1], c[2], 0xff]);
     }
-    Variant { pixels, texture: RefCell::new(None) }
+    pixels
+}
+
+fn make_variant(blurred: &[[f32; 3]], p: &VeilParams, inactive: bool) -> Variant {
+    Variant { pixels: veiled_pixels(blurred, p, inactive), texture: RefCell::new(None) }
 }
 
 /// Alpha-blend premultiplied RGBA `over` onto `base` in physical output
@@ -628,25 +634,62 @@ pub fn composite_rgba(
     }
 }
 
-fn ingest_into(
-    slot: &mut Option<Field>,
-    rgba: &[u8],
+/// A capture, and what the field made from it should be veiled for.
+struct Capture {
+    rgba: Vec<u8>,
     size: (u32, u32),
     covers: [f64; 4],
     scale: f64,
     dark: bool,
-    next_gen: impl FnOnce(Option<&Field>) -> u64,
-) -> Ingested {
-    let (w, h) = (size.0 as usize, size.1 as usize);
-    if w < 4 || h < 4 || rgba.len() != w * h * 4 || !(covers[2] > 0.0 && covers[3] > 0.0) {
-        return Ingested::Refused;
-    }
-    if let Some(f) = slot.as_ref() {
+    /// An inactive bar is on screen: make its variant too.
+    inactive: bool,
+}
+
+impl Capture {
+    /// `Updated` if it is worth making a field from.
+    fn judge(&self, field: Option<&Field>) -> Ingested {
+        let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+        if w < 4 || h < 4 || self.rgba.len() != w * h * 4 || !(self.covers[2] > 0.0 && self.covers[3] > 0.0) {
+            return Ingested::Refused;
+        }
         // The place can still have moved under identical pixels.
-        if f.raw_size == size && f.raw_covers == covers && f.raw == rgba {
-            return Ingested::Same;
+        match field {
+            Some(f) if f.raw_size == self.size && f.raw_covers == self.covers && f.raw == self.rgba => Ingested::Same,
+            _ => Ingested::Updated,
         }
     }
+}
+
+/// A field before it is one: nothing in it is tied to a thread.
+struct Prepared {
+    capture: Capture,
+    size: (u32, u32),
+    covers: [f64; 4],
+    blurred: Vec<[f32; 3]>,
+    variants: [Option<Vec<u8>>; 2],
+}
+
+impl Prepared {
+    fn into_field(self, generation: u64) -> Field {
+        let variant = |pixels| Rc::new(Variant { pixels, texture: RefCell::new(None) });
+        Field {
+            generation,
+            size: self.size,
+            covers: self.covers,
+            raw: self.capture.rgba,
+            raw_size: self.capture.size,
+            raw_covers: self.capture.covers,
+            blurred: self.blurred,
+            dark: self.capture.dark,
+            variants: self.variants.map(|v| v.map(variant)),
+        }
+    }
+}
+
+/// Blur and veil a capture that `judge` found usable.
+fn prepare(capture: Capture) -> Prepared {
+    let Capture { ref rgba, size, covers, scale, dark, inactive } = capture;
+    let (w, h) = (size.0 as usize, size.1 as usize);
     let picture: Vec<[f32; 3]> = rgba
         .chunks_exact(4)
         .map(|p| {
@@ -656,7 +699,6 @@ fn ingest_into(
             [p[0] as f32 / a, p[1] as f32 / a, p[2] as f32 / a].map(|v| v.min(255.0))
         })
         .collect();
-    let covers_in = covers;
     // Halved first and blurred after, at the halved size's deviation: the
     // same blur for a quarter of the work.
     let (mut blurred, fw, fh) = downsample(&picture, w, h, FIELD_DOWNSAMPLE);
@@ -669,30 +711,35 @@ fn ingest_into(
         covers[3] * (fh * FIELD_DOWNSAMPLE) as f64 / h as f64,
     ];
     let params = veil_params(dark);
-    let active = make_variant(&blurred, &params, false);
-    let generation = next_gen(slot.as_ref());
-    *slot = Some(Field {
-        generation,
-        size: (fw as u32, fh as u32),
-        covers,
-        raw: rgba.to_vec(),
-        raw_size: size,
-        raw_covers: covers_in,
-        blurred,
-        dark,
-        variants: [Some(Rc::new(active)), None],
-    });
-    Ingested::Updated
+    let variants = [
+        Some(veiled_pixels(&blurred, &params, false)),
+        inactive.then(|| veiled_pixels(&blurred, &params, true)),
+    ];
+    Prepared { capture, size: (fw as u32, fh as u32), covers, blurred, variants }
+}
+
+fn ingest_into(
+    slot: &mut Option<Field>,
+    capture: Capture,
+    next_gen: impl FnOnce(Option<&Field>) -> u64,
+) -> Ingested {
+    let verdict = capture.judge(slot.as_ref());
+    if verdict == Ingested::Updated {
+        let generation = next_gen(slot.as_ref());
+        *slot = Some(prepare(capture).into_field(generation));
+    }
+    verdict
 }
 
 /// Take a capture of the desktop (`rgba`, premultiplied, `size` texels, which
 /// stands for `covers` of the output in physical px; `scale` is texels per
 /// logical px) into the field: blur it, veil it for `dark`. `Same` when it is
-/// the last capture's pixels.
+/// the last capture's pixels. `frost_tick` does the same in steps (`Making`).
+#[cfg(test)]
 pub fn ingest(rgba: &[u8], size: (u32, u32), covers: [f64; 4], scale: f64, dark: bool) -> Ingested {
     FIELD.with(|field| {
-        let mut field = field.borrow_mut();
-        ingest_into(&mut field, rgba, size, covers, scale, dark, |prev| prev.map_or(1, |f| f.generation + 1))
+        let capture = Capture { rgba: rgba.to_vec(), size, covers, scale, dark, inactive: false };
+        ingest_into(&mut field.borrow_mut(), capture, |prev| prev.map_or(1, |f| f.generation + 1))
     })
 }
 
@@ -701,7 +748,8 @@ pub fn ingest_f2(win_id: u32, rgba: &[u8], size: (u32, u32), covers: [f64; 4], s
     F2_FIELDS.with(|fields| {
         let mut fields = fields.borrow_mut();
         let mut slot = fields.remove(&win_id);
-        let res = ingest_into(&mut slot, rgba, size, covers, scale, dark, |_| next_f2_gen());
+        let capture = Capture { rgba: rgba.to_vec(), size, covers, scale, dark, inactive: false };
+        let res = ingest_into(&mut slot, capture, |_| next_f2_gen());
         if let Some(f) = slot {
             fields.insert(win_id, f);
         }
@@ -1102,6 +1150,19 @@ impl Cadence {
     }
 }
 
+/// And with no title bar to draw it on: only so that the next one has a field at once.
+const UNSEEN_INTERVAL: Duration = Duration::from_secs(10);
+
+/// The next field on its way. The compositor thread only asks for the picture and
+/// collects it: waiting for the GPU, and the blur after it, took 50 ms on a tablet,
+/// which was three frames dropped, up to four times a second.
+enum Making {
+    /// The GPU is drawing the desktop and copying it out.
+    Drawing { pending: Pending, covers: [f64; 4], scale: f64, spent: Duration },
+    /// A thread is blurring it.
+    Blurring { done: Receiver<Prepared>, spent: Duration },
+}
+
 const F2_MIN_INTERVAL: Duration = Duration::from_millis(100);
 const F2_OVER_BUDGET_COOLDOWN: Duration = Duration::from_secs(1);
 
@@ -1122,6 +1183,7 @@ struct F2Tracker {
 
 thread_local! {
     static CADENCE: RefCell<Cadence> = RefCell::new(Cadence::default());
+    static MAKING: RefCell<Option<Making>> = const { RefCell::new(None) };
     static F2_TRACKER: RefCell<F2Tracker> = RefCell::new(F2Tracker::default());
 }
 
@@ -1176,9 +1238,11 @@ impl<B: Backend> EvoState<B> {
                 tiers.insert(id, w.frost_tier());
             }
         }
+        let bars = !tiers.is_empty();
         if let Ok(mut book) = TIERS.lock() {
             *book = tiers;
         }
+        self.frost_making_tick();
         let m = mode();
         if m == Mode::Off {
             clear_all_f2();
@@ -1214,14 +1278,19 @@ impl<B: Backend> EvoState<B> {
         let frame = SpaceElement::geometry(&desktop.0).size;
         let now = crate::anim::now();
         let force = FORCE.load(Ordering::Relaxed);
-        if CADENCE.with(|c| c.borrow().due(now, commit, (frame.w, frame.h), force)) {
+        let unseen = !bars
+            && has_field()
+            && CADENCE.with(|c| c.borrow().last_at.is_some_and(|at| now.saturating_sub(at) < UNSEEN_INTERVAL));
+        let busy = MAKING.with(|m| m.borrow().is_some());
+        if !busy && !unseen && CADENCE.with(|c| c.borrow().due(now, commit, (frame.w, frame.h), force)) {
             CADENCE.with(|c| c.borrow_mut().mark(now, commit, (frame.w, frame.h)));
             FORCE.store(false, Ordering::Relaxed);
 
             let started = Instant::now();
             let output_scale = output.current_scale().fractional_scale();
             let scale = CAPTURE_FRACTION * output_scale;
-            if let Some(snapshot) = self.backend_data.snapshot_window(&desktop, scale) {
+            if let Some(pending) = self.backend_data.begin_capture(&desktop, scale) {
+                let picture = pending.bounds;
                 // Where the picture is on the output: the buffer's origin (the window's
                 // location less its geometry's), the snapshot's own offset from that,
                 // and its size, all in physical px.
@@ -1231,25 +1300,79 @@ impl<B: Backend> EvoState<B> {
                     .to_f64()
                     .to_physical(output_scale);
                 let covers = [
-                    origin.x + snapshot.origin.x as f64 / CAPTURE_FRACTION,
-                    origin.y + snapshot.origin.y as f64 / CAPTURE_FRACTION,
-                    snapshot.size.w as f64 / CAPTURE_FRACTION,
-                    snapshot.size.h as f64 / CAPTURE_FRACTION,
+                    origin.x + picture.loc.x as f64 / CAPTURE_FRACTION,
+                    origin.y + picture.loc.y as f64 / CAPTURE_FRACTION,
+                    picture.size.w as f64 / CAPTURE_FRACTION,
+                    picture.size.h as f64 / CAPTURE_FRACTION,
                 ];
-                let size = (snapshot.size.w.max(0) as u32, snapshot.size.h.max(0) as u32);
-                match ingest(snapshot.pixels(), size, covers, scale, crate::shell::identity::dark()) {
-                    Ingested::Updated => record_update(started.elapsed().as_secs_f64() * 1000.0),
-                    Ingested::Same => {
-                        SKIPPED.fetch_add(1, Ordering::Relaxed);
-                    }
-                    Ingested::Refused => warn!("frost: the desktop capture is unusable ({}x{})", size.0, size.1),
-                }
+                let making = Making::Drawing { pending, covers, scale, spent: started.elapsed() };
+                MAKING.with(|m| *m.borrow_mut() = Some(making));
             }
         }
 
         if m == Mode::Full {
             self.frost_f2_tick(&output, now);
         }
+    }
+
+    /// Take the field that is being made one step on, if its step is done.
+    fn frost_making_tick(&mut self) {
+        let Some(making) = MAKING.with(|m| m.borrow_mut().take()) else {
+            return;
+        };
+        let started = Instant::now();
+        let next = match making {
+            Making::Drawing { mut pending, covers, scale, spent } => match self.backend_data.poll_capture(&mut pending) {
+                Poll::Pending => {
+                    Some(Making::Drawing { pending, covers, scale, spent: spent + started.elapsed() })
+                }
+                Poll::Ready(None) => None,
+                Poll::Ready(Some(picture)) => {
+                    let size = (picture.size.w.max(0) as u32, picture.size.h.max(0) as u32);
+                    let verdict = FIELD.with(|field| {
+                        let field = field.borrow();
+                        let capture = Capture {
+                            rgba: picture.into_pixels(),
+                            size,
+                            covers,
+                            scale,
+                            dark: crate::shell::identity::dark(),
+                            inactive: field.as_ref().is_some_and(|f| f.variants[1].is_some()),
+                        };
+                        (capture.judge(field.as_ref()), capture)
+                    });
+                    match verdict {
+                        (Ingested::Updated, capture) => {
+                            let (tx, done) = channel();
+                            std::thread::spawn(move || tx.send(prepare(capture)));
+                            Some(Making::Blurring { done, spent: spent + started.elapsed() })
+                        }
+                        (Ingested::Same, _) => {
+                            SKIPPED.fetch_add(1, Ordering::Relaxed);
+                            None
+                        }
+                        (Ingested::Refused, _) => {
+                            warn!("frost: the desktop capture is unusable ({}x{})", size.0, size.1);
+                            None
+                        }
+                    }
+                }
+            },
+            Making::Blurring { done, spent } => match done.try_recv() {
+                Err(TryRecvError::Empty) => Some(Making::Blurring { done, spent }),
+                Err(TryRecvError::Disconnected) => None,
+                Ok(prepared) => {
+                    FIELD.with(|field| {
+                        let mut field = field.borrow_mut();
+                        let generation = field.as_ref().map_or(1, |f| f.generation + 1);
+                        *field = Some(prepared.into_field(generation));
+                    });
+                    record_update((spent + started.elapsed()).as_secs_f64() * 1000.0);
+                    None
+                }
+            },
+        };
+        MAKING.with(|m| *m.borrow_mut() = next);
     }
 
     fn frost_f2_tick(&mut self, output: &Output, now: Duration) {

@@ -9,19 +9,80 @@
 # Only that partition is written, only between a mount and an unmount, so
 # pulling the stick out is safe; a disc or a write-protected stick is left alone.
 #
-# What is saved: the kernel's log, the journal, Evo's and the shell's logs, and
-# the list of devices. It stops by itself after ten minutes.
+# With pyxis.save-logs=1 an installed Pyxis does it too, in pyxis-logs/start-<pyxis.try>/:
+# on the start-up partition of a Pyxis stick if one is plugged in, else on its own. It also
+# tells a GRUB start menu that this entry works (mkosi/w737/grub.cfg).
+#
+# What was there from the start before is kept in <the same name>-before/: the start that
+# matters is often the one before the one that worked.
+#
+# What is saved: the kernel's log, the journal, Evo's and the shell's logs, the state of
+# the sound (on the Galaxy Book2 tablet also what its chips hold during the first four
+# sounds, sound-playing.txt), and the list of devices. It stops by itself after ten minutes; `live-logs
+# once` saves once more (an install at the end of a long look around).
 set -u
 at=/run/pyxis/stick
 words=" $(cat /proc/cmdline) "
+try=${words#* pyxis.try=}; try=${try%% *}; try=${try//[!0-9]/}
 case "$words" in
     *" pyxis.recovery=1 "*) kind=recovery ;;
+    *" pyxis.save-logs=1 "*) kind=start-$try ;;
     *" nomodeset "*) kind=basic ;;
     *) kind=live ;;
 esac
 
-# The FAT partition beside the volume labelled PYXIS_<version>. An installed
-# Pyxis also has a partition called PYXIS-ESP; this never finds that one.
+installed() { [[ "$kind" == start-* ]]; }
+
+# A Pyxis stick's start-up partition.
+usb_stick() {
+    local part
+    for part in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent 2>/dev/null); do
+        part=${part%/uevent}
+        case $(readlink -f "$part") in */usb[0-9]*) echo "/dev/${part##*/}"; return 0 ;; esac
+    done
+    return 1
+}
+
+# The start-up partition of the disk this system is on.
+own_esp() {
+    local root part
+    case "$words" in
+        *" root=PARTUUID="*) root=${words#* root=PARTUUID=}; root=/dev/disk/by-partuuid/${root%% *} ;;
+        *" root=PARTLABEL="*) root=${words#* root=PARTLABEL=}; root=/dev/disk/by-partlabel/${root%% *} ;;
+        *) return 1 ;;
+    esac
+    root=$(readlink -f "$root") || return 1
+    root=$(readlink -f "/sys/class/block/${root##*/}") || return 1
+    [ -e "$root/partition" ] || return 1
+    for part in "${root%/*}"/*/uevent; do
+        grep -qx PARTNAME=PYXIS-ESP "$part" 2>/dev/null || continue
+        part=${part%/uevent}; echo "/dev/${part##*/}"; return 0
+    done
+    return 1
+}
+
+# This entry reached the desktop: the start menu, which is on the system's own disk, or on
+# the stick this was started from, takes it again.
+note_started() {
+    local dev on=/run/pyxis/started env=pyxis/grubenv others
+    [ -n "$try" ] && [ -e /run/pyxis/shell-first-paint ] && [ ! -e /run/pyxis/start-noted ] || return 0
+    # A version on trial is update-board's to note, and starts the first way each time.
+    case " $(cat /proc/cmdline) " in *" pyxis.trial=1 "*) return 0 ;; esac
+    if installed; then dev=$(own_esp) || return 0; else dev=$(stick) || return 0; env=pyxis-tablet/grubenv; fi
+    mkdir -p "$on" && mount -t vfat -o rw,flush "$dev" "$on" 2>/dev/null || return 0
+    env=$on/$env
+    if [ -e "$env" ]; then
+        others=$(sed -n '/^next=/d; /^[a-z]*=/p' "$env")   # which of two versions it starts
+        { printf '# GRUB Environment Block\nnext=%s\n' "$try"; [ -z "$others" ] || printf '%s\n' "$others"
+          head -c 1024 /dev/zero | tr '\0' '#'; } | head -c 1024 > "$env.new" \
+            && mv -f "$env.new" "$env" && : > /run/pyxis/start-noted
+    fi
+    sync -f "$on" 2>/dev/null || sync
+    umount "$on"
+}
+
+# The FAT partition beside the volume labelled PYXIS_<version>: the one called PYXIS-ESP, or
+# else the second. An installed Pyxis also has a PYXIS-ESP; this never finds that one.
 stick() {
     local link dev disk part
     for link in /dev/disk/by-label/PYXIS_*; do
@@ -32,6 +93,9 @@ stick() {
         else
             disk=$dev
         fi
+        for part in "/sys/class/block/$disk/$disk"*; do
+            grep -qx PARTNAME=PYXIS-ESP "$part/uevent" 2>/dev/null && { echo "/dev/${part##*/}"; return 0; }
+        done
         for part in "/sys/class/block/$disk/$disk"*; do
             [ "$(cat "$part/partition" 2>/dev/null)" = 2 ] && { echo "/dev/${part##*/}"; return 0; }
         done
@@ -46,30 +110,137 @@ devices() {
     done
     ls -l /dev/dri 2>/dev/null
     cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version 2>/dev/null
+    if [ -d /sys/firmware/devicetree/base ]; then parts; fi
+}
+
+# A phone chip's parts are not on PCI. Which have a driver, which wait for something, and
+# how far its other processors, the battery, the network and the input devices have come.
+parts() {
+    local d
+    for d in /sys/bus/platform/devices/* /sys/bus/i2c/devices/* /sys/bus/usb/devices/*:*; do
+        [ -e "$d/uevent" ] && echo "${d##*/} driver=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)"
+    done
+    echo "waiting:"; cat /sys/kernel/debug/devices_deferred 2>/dev/null
+    for d in /sys/class/remoteproc/*; do [ -e "$d/state" ] && echo "${d##*/} $(cat "$d/name" "$d/state" 2>/dev/null | tr '\n' ' ')"; done
+    for d in /sys/class/net/*; do [ -e "$d/operstate" ] && echo "${d##*/} $(cat "$d/operstate" 2>/dev/null)"; done
+    cat /sys/class/power_supply/*/uevent 2>/dev/null
+    grep -h '^N:' /proc/bus/input/devices 2>/dev/null
+    screens
+}
+
+# Which driver has the screen, how hard the graphics chip works, and what the chip between
+# it and the panel was told (its registers can only be read while its driver has it).
+screens() {
+    local d
+    for d in /sys/class/drm/card*-*; do
+        [ -e "$d/status" ] && echo "${d##*/} $(cat "$d/status" "$d/enabled" 2>/dev/null | tr '\n' ' ')$(head -n 1 "$d/modes" 2>/dev/null)"
+    done
+    cat /sys/kernel/debug/dri/[0-9]*/name 2>/dev/null
+    # The maker's logo, which the splash keeps on the screen.
+    d=${PYXIS_BGRT:-/sys/firmware/acpi/bgrt}
+    if [ -e "$d/image" ]; then echo "logo: status $(cat "$d/status") at $(cat "$d/xoffset"),$(cat "$d/yoffset"), $(wc -c < "$d/image") bytes"
+    else echo "logo: none"; fi
+    for d in /sys/class/devfreq/*gpu*; do [ -e "$d/cur_freq" ] && { echo "${d##*/} $(cat "$d/cur_freq")"; cat "$d/trans_stat" 2>/dev/null; }; done
+    for d in /sys/bus/i2c/drivers/ti_sn65dsi86/*-002c; do
+        [ -e "$d" ] && { echo "bridge:"; paste -sd ' ' "/sys/kernel/debug/regmap/${d##*/}/registers" 2>/dev/null; }
+    done
+}
+
+# The sound card, how it is set, and what the sound system made of it.
+sound() {
+    local uid c
+    cat /proc/asound/cards /proc/asound/pcm 2>/dev/null
+    for c in /proc/asound/card[0-9]*; do
+        c=${c##*/card}
+        [ -e "/proc/asound/card$c" ] && { cat "/proc/asound/card$c/id"; timeout 5 amixer -c "$c" contents; timeout 5 alsaucm -c "hw:$c" list _verbs; }
+    done
+    uid=$(id -u "$(cat /var/lib/pyxis/session-user 2>/dev/null || echo geckouser)") || return 0
+    [ -S "/run/user/$uid/pipewire-0" ] || return 0
+    for c in "status" "inspect @DEFAULT_AUDIO_SINK@" "get-volume @DEFAULT_AUDIO_SINK@"; do
+        echo "wpctl $c:"
+        XDG_RUNTIME_DIR=/run/user/$uid timeout 5 setpriv --reuid "$uid" --regid "$uid" --clear-groups wpctl $c
+    done
+}
+
+# What the sound chips hold while something plays. Their settings alone can't tell a
+# silent speaker from a working one: this has what is switched on, what the amplifiers hold
+# differently from what Linux wrote, and the link to them. Only a Qualcomm sound card has it
+# (the Galaxy Book2 tablet's).
+#
+# Every line here is asked of chips that are playing, so ask for little. The first version
+# also read each amplifier's whole register file (30 of them never answer, 15 ms each) and
+# the codec behind its driver's back, and that broke the sound it was to explain.
+debug=/sys/kernel/debug
+playing() { grep -qs RUNNING /proc/asound/card*/pcm*p/sub*/status; }
+sound_chips() {
+    local f
+    echo "=== playing, $(cut -d' ' -f1 /proc/uptime) s after starting"
+    grep -H . /proc/asound/card*/pcm*p/sub*/{status,hw_params} 2>/dev/null | grep -v ':closed$'
+    for f in /sys/bus/soundwire/devices/*/power/runtime_status /sys/bus/platform/devices/wcd934x-*/power/runtime_status; do
+        [ -e "$f" ] && echo "$f $(cat "$f")"
+    done
+    echo "--- switched on"
+    find "$debug/asoc" -path '*/dapm/*' -type f 2>/dev/null | sort | while read -r f; do
+        grep -H ': On' "$f" 2>/dev/null
+    done | sed "s|^$debug/asoc/||"
+    for f in "$debug"/asoc/*/*/hardware "$debug"/soundwire/*/qualcomm-sdw/qualcomm-registers; do
+        [ -e "$f" ] && { echo "--- ${f#"$debug"/}"; timeout 10 cat "$f"; }
+    done
+}
+
+# The first four sounds that go on for two seconds, once each.
+watch_sound() {
+    local n=0 to=/run/pyxis/sound-playing.txt
+    while [ "$n" -lt 4 ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 600 ]; do
+        sleep 0.5
+        playing || continue
+        ls /sys/bus/slimbus/devices 2>/dev/null | grep -q . || return 0   # another kind of computer
+        mountpoint -q "$debug" || mount -t debugfs debugfs "$debug" 2>/dev/null
+        sleep 2
+        if playing; then n=$((n + 1)); sound_chips >> "$to" 2>&1; fi
+        while playing; do sleep 0.5; done
+    done
 }
 
 save() {
-    local dev to
-    dev=$(stick) || return 1
+    local dev to begun
+    if installed; then dev=$(usb_stick) || dev=$(own_esp) || return 1; else dev=$(stick) || return 1; fi
     mkdir -p "$at"
     mountpoint -q "$at" || mount -t vfat -o rw,flush,umask=022 "$dev" "$at" 2>/dev/null || return 1
     to="$at/pyxis-logs/$kind"
+    begun=/run/pyxis/logs-begun-${dev##*/}
+    if [ ! -e "$begun" ]; then
+        rm -rf "$to-before"
+        if [ -d "$to" ]; then mv "$to" "$to-before"; fi
+        : > "$begun"
+    fi
     if mkdir -p "$to" 2>/dev/null; then
         dmesg | tail -c 2000000 > "$to/kernel.txt"
         journalctl -b --no-pager -o short-monotonic 2>/dev/null | tail -c 2000000 > "$to/journal.txt"
-        for f in evo vela echo; do
+        for f in evo vela echo setup-board; do
             [ -f "/var/log/$f.log" ] && tail -c 1000000 "/var/log/$f.log" > "$to/$f.txt"
         done
         { echo "saved $(cut -d' ' -f1 /proc/uptime) s after starting"; echo "$words"; devices; } > "$to/devices.txt"
+        # Not at every turn: it asks the sound chip for all it is set to.
+        if [ "$(cut -d. -f1 /proc/uptime)" -ge 40 ]; then sound > "$to/sound.txt" 2>&1; fi
+        [ -f /run/pyxis/sound-playing.txt ] && cp /run/pyxis/sound-playing.txt "$to/sound-playing.txt"
     fi
     sync -f "$at" 2>/dev/null || sync
     umount "$at"
 }
 
+if [ "${1:-}" = once ]; then
+    # The other one, still at work, may have the stick open for a moment.
+    for n in 1 2 3 4 5; do mountpoint -q "$at" || break; sleep 1; done
+    save; exit
+fi
 mountpoint -q "$at" && umount "$at"
+watch_sound &
 # Often at first: a machine that freezes does so in its first half minute.
 while up=$(cut -d. -f1 /proc/uptime); [ "$up" -lt 600 ]; do
     save
-    if [ "$up" -lt 60 ]; then sleep 1; else sleep 20; fi
+    note_started
+    # An installed system runs from the same stick: leave it some air.
+    if [ "$up" -ge 60 ]; then sleep 20; elif installed; then sleep 4; else sleep 1; fi
 done
 exit 0

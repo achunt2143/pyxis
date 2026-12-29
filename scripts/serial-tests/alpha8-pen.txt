@@ -1,0 +1,74 @@
+# Alpha 8: a pen on a window's frame. It is a mouse there (the buttons, the
+# title bar, the resize band) and stays a pen in apps. Before 2026-12-28 the
+# frame ignored it, and the app got the tap at the wrong place.
+#
+#   scripts/serial-test.py --script scripts/serial-tests/alpha8-pen.txt
+
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height|window_id|minimized)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"], v["window_id"], v["minimized"]; exit } on = 0 }'; }
+
+rm -f /var/lib/pyxis/profiles/org.pyxis.files/xulstore.json /var/lib/pyxis/profiles/org.pyxis.files/sessionstore.jsonlz4; echo first-run
+#!must PEN-HERE
+for i in $(seq 20); do grep -qi 'wacom\|penpartner' /proc/bus/input/devices && break; sleep 0.5; done; grep -qi 'wacom\|penpartner' /proc/bus/input/devices && echo PEN-HERE || echo "no pen"
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.files"}' | grep -E 'sessionId|Error'
+for i in $(seq 40); do read X Y W H ID M <<< "$(geom org.pyxis.files)"; [ -n "$H" ] && break; sleep 0.5; done; sleep 6; echo "window $ID"
+echo-cli call org.pyxis.evo UnmaximizeWindow --interface org.pyxis.evo --args "{\"window_id\":$ID}" | grep success
+sleep 2
+#!must "success": true
+echo-cli call org.pyxis.evo SetWorkArea --interface org.pyxis.evo --args '{"top":80,"bottom":120,"left":60,"right":60}' | grep '"success"'
+sleep 3
+read X Y W H ID M <<< "$(geom org.pyxis.files)"; echo "x=$X y=$Y w=$W h=$H"
+
+echo "=== the pen on the right edge ==="
+CY=$((Y + H / 2)); E=$((X + W + 6)); E2=$((E - 200))
+#!pen move $E $CY
+#!shot pen-edge -c
+#!pen drag $E $CY $E2 $CY
+sleep 2
+read X1 Y1 W1 H1 ID M <<< "$(geom org.pyxis.files)"; echo "after: x=$X1 w=$W1 (want about $((W - 200)))"
+#!must RESIZE-OK
+D=$((W - 200 - W1)); test "${D#-}" -le 4 -a "$X1" = "$X" -a "$H1" = "$H" && echo RESIZE-OK || echo "wrong size"
+
+echo "=== the pen on the title bar ==="
+TX=$((X1 + W1 / 2)); TY=$((Y1 + 16)); TX2=$((TX + 90)); TY2=$((TY + 1))
+#!pen drag $TX $TY $TX2 $TY2
+sleep 2
+read X2 Y2 W2 H2 ID M <<< "$(geom org.pyxis.files)"; echo "after: x=$X2 (want about $((X1 + 90))) w=$W2"
+#!must MOVE-OK
+D=$((X1 + 90 - X2)); test "${D#-}" -le 4 -a "$W2" = "$W1" && echo MOVE-OK || echo "wrong place"
+#!must LIFTED
+sleep 1; read X3 REST <<< "$(geom org.pyxis.files)"; test "$X3" = "$X2" && echo LIFTED || echo "still held"
+
+echo "=== its buttons ==="
+BX=$((X2 + W2 - 48)); BY=$((Y2 + 16))
+#!pen tap $BX $BY
+sleep 2
+read X4 Y4 W4 H4 ID M <<< "$(geom org.pyxis.files)"; echo "after: w=$W4"
+#!must MAXIMIZE-OK
+test "$W4" -eq 1160 && echo MAXIMIZE-OK || echo "not maximized"
+BX=$((X4 + W4 - 48)); BY=$((Y4 + 16))
+#!pen tap $BX $BY
+sleep 2
+read X5 Y5 W5 H5 ID M <<< "$(geom org.pyxis.files)"; echo "after: x=$X5 w=$W5"
+#!must RESTORE-OK
+test "$W5" = "$W2" -a "$X5" = "$X2" && echo RESTORE-OK || echo "not restored"
+BX=$((X5 + W5 - 80)); BY=$((Y5 + 16))
+#!pen tap $BX $BY
+sleep 2
+#!must MINIMIZE-OK
+read X6 Y6 W6 H6 ID M <<< "$(geom org.pyxis.files)"; test "$M" = true && echo MINIMIZE-OK || echo "minimized=$M"
+echo-cli call org.pyxis.evo RestoreWindow --interface org.pyxis.evo --args "{\"window_id\":$ID}" | grep success
+sleep 2
+read X7 Y7 W7 H7 ID M <<< "$(geom org.pyxis.files)"; BX=$((X7 + W7 - 16)); BY=$((Y7 + 16))
+#!pen tap $BX $BY
+#!must CLOSE-OK
+for i in $(seq 20); do [ -z "$(geom org.pyxis.files)" ] && break; sleep 0.5; done; [ -z "$(geom org.pyxis.files)" ] && echo CLOSE-OK || echo "still open"
+
+echo "=== and it is still a pen in the shell: Apps opens the drawer ==="
+#!pen tap 36 768
+sleep 2
+#!shot pen-apps
+#!must "keyboard": true
+echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo --args '{}' | grep '"keyboard"'
+#!must-not panicked
+grep -a panicked /var/log/evo.log; echo looked

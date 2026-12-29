@@ -12,14 +12,19 @@
 //! 33 MB at 4K), paid once when a window closes, and the memory is freed when
 //! the animation ends.
 
-use std::{any::Any, cell::RefCell};
+use std::{
+    any::Any,
+    cell::RefCell,
+    task::Poll,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
             element::{Element, Id, RenderElement},
-            gles::GlesTexture,
+            gles::{ffi, GlesTexture},
             Color32F, ExportMem, Frame, ImportAll, ImportMem, Offscreen, Renderer, Texture,
         },
     },
@@ -74,6 +79,28 @@ where
     R: Offscreen<T> + ExportMem,
     E: RenderElement<R>,
 {
+    let mapping = render_to_mapping(renderer, elements, scale, size, transform, clear_color, region, true)?;
+    let pixels = renderer.map_texture(&mapping).map_err(err)?;
+    consume(pixels)
+}
+
+/// `render_to_mem` up to where the pixels are asked for. Mapping them waits until the
+/// GPU has drawn and copied; with `wait` false nothing before that waits either.
+#[allow(clippy::too_many_arguments)]
+fn render_to_mapping<R, T, E>(
+    renderer: &mut R,
+    elements: &[E],
+    scale: Scale<f64>,
+    size: Size<i32, Physical>,
+    transform: Transform,
+    clear_color: Color32F,
+    region: Rectangle<i32, BufferCoords>,
+    wait: bool,
+) -> Result<R::TextureMapping, OffscreenError>
+where
+    R: Offscreen<T> + ExportMem,
+    E: RenderElement<R>,
+{
     let transform = transform.invert();
     let target_geo = Rectangle::from_size(transform.transform_size(size));
     let buffer_size = Size::<i32, BufferCoords>::from((size.w, size.h));
@@ -96,13 +123,11 @@ where
         }
         frame.finish().map_err(err)?
     };
-    renderer.wait(&sync).map_err(err)?;
+    if wait {
+        renderer.wait(&sync).map_err(err)?;
+    }
 
-    let mapping = renderer
-        .copy_framebuffer(&framebuffer, region, READBACK_FORMAT)
-        .map_err(err)?;
-    let pixels = renderer.map_texture(&mapping).map_err(err)?;
-    consume(pixels)
+    renderer.copy_framebuffer(&framebuffer, region, READBACK_FORMAT).map_err(err)
 }
 
 /// A window drawn once, SSD included, as RGBA pixels (premultiplied, top row
@@ -139,6 +164,10 @@ impl Snapshot {
     /// The pixels, RGBA premultiplied, top row first, `size.w` wide.
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
+    }
+
+    pub fn into_pixels(self) -> Vec<u8> {
+        self.pixels
     }
 
     /// The texture for `renderer`, uploading on first use. `None` if the
@@ -183,6 +212,97 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
     WindowRenderElement<R>: RenderElement<R>,
 {
+    let (mapping, bounds) = draw_window(renderer, window, scale, true)?;
+    let pixels = renderer.map_texture(&mapping).map_err(err)?.to_vec();
+    Ok(Snapshot::from_pixels(pixels, bounds.size, bounds.loc, scale.x))
+}
+
+/// A picture of a window that the GPU is still making, for one nobody is waiting for:
+/// `poll_capture` hands it over once it can be had without stopping.
+pub struct Pending {
+    /// The renderer's own `TextureMapping`.
+    mapping: Box<dyn Any>,
+    /// A GL fence behind the copy; null if there is none to ask.
+    fence: ffi::types::GLsync,
+    since: Instant,
+    pub bounds: Rectangle<i32, Physical>,
+    scale: f64,
+}
+
+/// A picture is taken after this long whether or not the fence says so.
+const PENDING_LIMIT: Duration = Duration::from_millis(500);
+
+pub fn begin_capture<R, T>(
+    renderer: &mut R,
+    window: &WindowElement,
+    scale: Scale<f64>,
+) -> Result<Pending, OffscreenError>
+where
+    R: Renderer + ImportAll + ImportMem + GlesAccess + Offscreen<T> + ExportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+    R::TextureMapping: 'static,
+    WindowRenderElement<R>: RenderElement<R>,
+{
+    let (mapping, bounds) = draw_window(renderer, window, scale, false)?;
+    let fence = renderer
+        .gles_renderer()
+        .and_then(|gles| {
+            // SAFETY: plain GL calls in the renderer's own context.
+            gles.with_context(|gl| unsafe {
+                let fence = gl.FenceSync(ffi::SYNC_GPU_COMMANDS_COMPLETE, 0);
+                gl.Flush();
+                fence
+            })
+            .ok()
+        })
+        .unwrap_or(std::ptr::null());
+    Ok(Pending { mapping: Box::new(mapping), fence, since: Instant::now(), bounds, scale: scale.x })
+}
+
+/// Once it is `Ready`, `pending` is used up.
+pub fn poll_capture<R>(renderer: &mut R, pending: &mut Pending) -> Poll<Result<Snapshot, OffscreenError>>
+where
+    R: ExportMem + GlesAccess,
+    R::TextureMapping: 'static,
+{
+    let fence = pending.fence;
+    let late = pending.since.elapsed() > PENDING_LIMIT;
+    if !fence.is_null() {
+        let done = renderer.gles_renderer().is_none_or(|gles| {
+            // SAFETY: `fence` came from this context and is deleted once, here.
+            gles.with_context(|gl| unsafe {
+                let done = late || gl.ClientWaitSync(fence, 0, 0) != ffi::TIMEOUT_EXPIRED;
+                if done {
+                    gl.DeleteSync(fence);
+                }
+                done
+            })
+            .unwrap_or(true)
+        });
+        if !done {
+            return Poll::Pending;
+        }
+        pending.fence = std::ptr::null();
+    }
+    let Some(mapping) = pending.mapping.downcast_ref::<R::TextureMapping>() else {
+        return Poll::Ready(Err(OffscreenError("the picture is another renderer's".into())));
+    };
+    Poll::Ready(renderer.map_texture(mapping).map_err(err).map(|pixels| {
+        Snapshot::from_pixels(pixels.to_vec(), pending.bounds.size, pending.bounds.loc, pending.scale)
+    }))
+}
+
+fn draw_window<R, T>(
+    renderer: &mut R,
+    window: &WindowElement,
+    scale: Scale<f64>,
+    wait: bool,
+) -> Result<(R::TextureMapping, Rectangle<i32, Physical>), OffscreenError>
+where
+    R: Renderer + ImportAll + ImportMem + GlesAccess + Offscreen<T> + ExportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+    WindowRenderElement<R>: RenderElement<R>,
+{
     // Measure first: render at the render origin and take the union of what
     // the elements cover, then draw again shifted so that union starts at 0.
     let probe: Vec<WindowRenderElement<R>> =
@@ -200,7 +320,7 @@ where
     let elements: Vec<WindowRenderElement<R>> =
         window.frame_render_elements(renderer, Point::from((-bounds.loc.x, -bounds.loc.y)), scale, 1.0, false);
     let region = Rectangle::from_size(Size::<i32, BufferCoords>::from((bounds.size.w, bounds.size.h)));
-    let pixels = render_to_mem::<R, T, _, _>(
+    let mapping = render_to_mapping::<R, T, _>(
         renderer,
         &elements,
         scale,
@@ -208,9 +328,9 @@ where
         Transform::Normal,
         Color32F::TRANSPARENT,
         region,
-        |pixels| Ok(pixels.to_vec()),
+        wait,
     )?;
-    Ok(Snapshot::from_pixels(pixels, bounds.size, bounds.loc, scale.x))
+    Ok((mapping, bounds))
 }
 
 /// The offscreen target the udev backend snapshots into.

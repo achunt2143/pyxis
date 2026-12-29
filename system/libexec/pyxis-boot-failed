@@ -13,7 +13,7 @@ VAR=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29
 if [ "${1:-}" = locked ]; then
     msg="pyxis: the disk stayed locked: restarting"
 else
-    [ -e "$VAR" ] || exit 0
+    [ -e "$VAR" ] || grep -qw 'pyxis.trial=1' /proc/cmdline || exit 0
     msg="pyxis: this boot failed before the system was up, and the update is on trial: restarting"
 fi
 echo "$msg" > /dev/console 2>/dev/null

@@ -10,7 +10,7 @@
 //!   enough: vela's is blank. If one side never reports, `PATIENCE` after the
 //!   shell's first buffer is enough, and `LIMIT` after that is enough for
 //!   anything: a broken shell must not hold the screen.
-//! - **Sound.** Evo asks Echo for the start-up sound itself, `SOUND_LEAD`
+//! - **Sound.** Evo asks Echo for the start-up sound itself, `sound_lead`
 //!   ahead of the film's first frame, so each click lands on its shape and the
 //!   chord on the light. Echo decides whether it is heard (Settings →
 //!   Sound).
@@ -55,6 +55,8 @@ use crate::{
     EvoState,
 };
 
+use super::sound_lead;
+
 pub const POWER_IFACE: &str = "org.pyxis.power";
 pub const SIGNAL_CLOSING: &str = "Closing";
 
@@ -72,9 +74,6 @@ const PATIENCE: Duration = Duration::from_secs(12);
 const LIMIT: Duration = Duration::from_secs(40);
 /// How long after `Closing` the machine is given to go down.
 const CLOSING_LIMIT: Duration = Duration::from_secs(45);
-/// Asking for a sound to hearing it (measured on the reference VM, see
-/// `sounds/README.md`): the film starts this much after the asking.
-const SOUND_LEAD: Duration = Duration::from_millis(45);
 
 /// The shell's bars come up as the ring passes them.
 const BARS_AFTER: Duration = Duration::from_millis(330);
@@ -137,11 +136,13 @@ struct Core {
     why: &'static str,
     /// When to ask for the start-up sound.
     sound: Option<Duration>,
+    /// How far ahead of the film that is (`sound_lead`).
+    lead: Duration,
 }
 
 impl Core {
     const fn new() -> Self {
-        Self { stage: Stage::Done, desktop: false, overlay: false, painted: None, why: "", sound: None }
+        Self { stage: Stage::Done, desktop: false, overlay: false, painted: None, why: "", sound: None, lead: sound_lead::DEFAULT }
     }
 
     fn hold(&mut self, now: Duration) {
@@ -172,7 +173,7 @@ impl Core {
         };
         self.why = why;
         self.sound = (!back).then_some(match how {
-            Some(How::Motion(k)) => (now + reveal::LEAD_IN.mul_f64(k)).saturating_sub(SOUND_LEAD),
+            Some(How::Motion(k)) => (now + reveal::LEAD_IN.mul_f64(k)).saturating_sub(self.lead),
             _ => now,
         });
         self.stage = match how {
@@ -285,7 +286,11 @@ pub fn begin() {
     if splash_is_up() {
         reveal::keep_logo();
     }
-    core().hold(anim::now());
+    let lead = sound_lead::get();
+    let mut held = core();
+    held.hold(anim::now());
+    held.lead = lead;
+    drop(held);
     LIVE.store(true, Relaxed);
     info!("reveal: holding the splash's picture");
 }
@@ -431,6 +436,8 @@ impl<BackendData: Backend> EvoState<BackendData> {
             #[cfg(feature = "echo-ipc")]
             if let Err(e) = self.echo_service.read().play_sound_remote("boot") {
                 tracing::debug!("reveal: no start-up sound: {e:#}");
+            } else {
+                sound_lead::learn();
             }
         }
         if core().finish(now) {
@@ -547,8 +554,8 @@ mod tests {
         let mut c = held();
         c.open(ms(2000), Some(How::Motion(1.0)), "ready");
         let film = ms(2000) + reveal::LEAD_IN;
-        assert!(!c.sound_due(film - SOUND_LEAD - ms(1)));
-        assert!(c.sound_due(film - SOUND_LEAD));
+        assert!(!c.sound_due(film - sound_lead::DEFAULT - ms(1)));
+        assert!(c.sound_due(film - sound_lead::DEFAULT));
         assert!(!c.sound_due(film));
         let mut c = Core::new();
         c.close(ms(5000), Some(How::Motion(1.0)));
