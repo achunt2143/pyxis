@@ -898,6 +898,9 @@ Flow. **The film is the design; Evo's code is a copy of it.**
 - **Runs that differ by seconds are the host's disk**: the same 5700 reads took
   0.9 s in all on one start and 51 s on another. `alpha8-boot-time` prints a
   `DISK` line; `PYXIS_DISK_CACHE=unsafe` takes the flushes out of a comparison.
+- **The start-up sound's head start is learned** (`evo/src/shell/sound_lead.rs`): ALSA says when the chip began,
+  and the next start asks that much earlier (`/var/lib/pyxis/sound-lead`, ms).
+- **`/var/log/{echo,evo,vela}.log` are this start's**, and `*.last.log` the one before (`tmpfiles.d/pyxis.conf`).
 - **The shell's profile is `prepare-shell-profile`'s alone.** Nova also wrote
   its `user.js` as Echo started; on a slow disk Nova wrote last and the
   overlay came up opaque: a white desktop with working bars. Slow disks are
@@ -1569,6 +1572,8 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
   out of the UKI: `initrd.cpio.zst` alone has no drivers. `-vga std` has the
   same late driver (bochs), but its picture survives the swap: the order is in
   the journal, not in a film.
+  A phone chip's display is several drivers that wait for each other, so there
+  the script waits for the card (Galaxy Book2 tablet, 2026-12-28).
 - **No network, Bluetooth or sound driver in the initrd**
   (`KernelModulesInitrdExclude`, mkosi.conf): started there without its
   firmware, a driver gives up for good, and Settings says there is no adapter.
@@ -1598,7 +1603,32 @@ Recovery showed nothing. A VM can't show what a laptop lacks:
 - **Logs**: a live session and Recovery write `pyxis-logs/<live|basic|recovery>/`
   on the stick's second partition for ten minutes. Read those first.
 - Recovery blacklists i915, xe and amdgpu on purpose.
+- **The power button is Evo's** (`evo/src/shell/power_key.rs`; `pyxis-power-key.service` keeps
+  systemd off it while Evo runs): short locks, darkens the screen and sleeps, held it opens the
+  power options (`ShortcutTriggered power-menu`). `/usr/lib/pyxis/no-sleep` says why a machine
+  can't sleep; there it only locks and darkens. `evo.GetScreenState`.
+- **Nothing reads pixels back on Evo's own thread** (`begin_capture`/`poll_capture`,
+  `anim/snapshot.rs`): the frost did, and on the tablet the screen stood still for 50 ms four times
+  a second. A window's closing or minimizing snapshot still does, once.
+- **The tablet charges through two drivers of ours** (`scripts/kernel-patches/`, 0002 and 0024; README there):
+  the battery charger's, and the USB-C ports', which lets the power in. Test both with
+  `scripts/kernel-patches/isl9238-test/run.sh` before a kernel goes to the tablet.
+- **The Galaxy Book2 tablet updates through GRUB**, not systemd-boot: `update-board`
+  (`mkosi/w737/tree`) and `docs/internal/pyxis-galaxy-book2-plan.md`, "Updates and SSH". Build its
+  image with `W737_SSH=1`, or an update takes its SSH away. Its start menu must keep working with
+  the installer of an older build: "Update or repair" runs the one that is on the tablet.
+  `scripts/w737-ota.sh` offers it an update through SSH.
+- **A new version is announced by a notification** from Echo's daily check (`daily_update_check`, daemon.rs), once per
+  version. `check {"automatic": true}` runs that check now.
 - Wi-Fi is NetworkManager's, wired is systemd-networkd's.
+- **Echo announces what changes under it** (`echo/src/services/watch.rs`, 2026-12-29): the network
+  (`network.StatusChanged`), the battery (`power.BatteryChanged`), the clock being set (`time.ClockChanged`)
+  and sound changed by another program. The shell asked every 30 s before, so Wi-Fi looked late. A new state
+  needs its signal, and a strict call: `callMethod` answers with the dev mock when a call fails, which showed
+  a made-up network and battery on a device. Suite `alpha8-live-status`.
+- **Send a signal from code that can't wait with `IPCBus::queue_signal`**, never from a task of its own: tasks
+  overtake each other, and the older state wins. In Echo a call over 100 ms goes on beside its connection
+  (`SLOW_CALL`, daemon.rs), so signals get past it; calls of one method keep their order.
 - **Apps have `localStorage` and IndexedDB** (two Gecko lists had to learn
   `pyxis`: `dom/quota/OriginParser.cpp`, `netwerk/base/mozurl`). The first read
   freezes the page until the disk answers, 6-8 s on a busy one: Pyxis's own apps
@@ -1648,7 +1678,7 @@ and on the lock screen, where it hides with `pyxis.lock.notifications = hidden`)
 
 - `echo/src/services/appmanager.rs` was deleted in alpha 6: Nova supersedes it, and its unverified tarball-install path went with it (packages now need a detached signature, see `echo/src/services/package_sig.rs`).
 - `evo` TODOs: HiDPI scale not read from render surface (`udev.rs`), X11 override-redirect ordering (`shell/x11.rs`). (`GetRenderingStatus` answers with real fps/memory since alpha 5.)
-- `evo` resize (#11) works since alpha 5: an invisible 12 px band **outside** the SSD frame starts the grab (`WindowElement::ssd_resize_band`), because vela never sends `xdg_toplevel.resize` itself. Since alpha 8 the pointer shows a resize arrow there and through the drag (Evo used to draw the plain arrow for every named cursor), and a finger resizes from a 28 px band where only the desktop is beneath (`touch_resize_under`). Suite `alpha8-resize.txt`; `#!touch` in the harness is a finger. Resize grabs work in **frame** size (header included) and convert to client size only in the configure they send (`grabs.rs::client_size`). Sending the frame size grew every SSD window by 32 px the moment a resize began. `cargo test --workspace` now has no expected failures.
+- `evo` resize (#11) works since alpha 5: an invisible 12 px band **outside** the SSD frame starts the grab (`WindowElement::ssd_resize_band`), because vela never sends `xdg_toplevel.resize` itself. Since alpha 8 the pointer shows a resize arrow there and through the drag (Evo used to draw the plain arrow for every named cursor), and a finger resizes from a 28 px band where only the desktop is beneath (`touch_resize_under`). Suite `alpha8-resize.txt`; `#!touch` in the harness is a finger. A pen is a mouse on the frame and a pen in apps (`on_tablet_tool_tip`, `pen_focus`; suite `alpha8-pen.txt`, `#!pen`): until 2026-12-28 the frame ignored it. Resize grabs work in **frame** size (header included) and convert to client size only in the configure they send (`grabs.rs::client_size`). Sending the frame size grew every SSD window by 32 px the moment a resize began. `cargo test --workspace` now has no expected failures.
 - `evo`'s Echo broker matches replies by `reply_to`, and it re-registers `org.pyxis.evo` after any reconnect (alpha 5). It used to take the next frame as a request's reply: a signal, or a call forwarded to Evo, could be eaten and never answered. It also never re-registered, so a dropped connection lost the service for the rest of the session. Its signals are fire-and-forget: a signal never waits on the compositor thread, and a request waits at most 3 s.
 - `evo.ListWindows` lists the live toplevels (`EvoState::sync_toplevels`), with frame geometry. It used to read a map that held only windows Evo created itself (the old create/claim path, since deleted), so it was empty on every device (the same two-registries trap the window-action handlers once fell into).
 - **A window's place, layout and keyboard focus each have one path** (`evo/src/shell/placement.rs`, since 2026-11-07). Move grabs, maximize, fullscreen, resize and X11 configure all go through `EvoState::place_window` and `set_window_layout`, which write the workspace record and map the element only if the window should be on screen; before, they wrote the Space directly and the record held only a window's birth location, so minimize/restore put windows back where they were born. Nothing may call `space.map_element` for a managed window. `focus_window` is the only way an app takes the keyboard (new windows on their first mapped commit, the dock, xdg-activation, click); closing or minimizing the focused window hands focus to the next app down the stack, else the shell. A minimized window is out of the Space but stays in the workspace and `windows_by_id`: look windows up with `tracked_window_for_surface`/`_toplevel`/`_x11`, not `space.elements()`, or a window closed while minimized leaks. `WindowElement::is_ssd()` is a `Cell` read, never `decoration_state()`, so geometry/hit-testing can't hit the RefCell re-entrancy panic. X11 windows are registered like xdg ones. BindSurface/UnbindSurface are fire-and-forget through the broker (sent once per window, when its app id first appears or changes, with the client's pid); a bind lost to an Echo reconnect is not retried. Minimize sets `xdg_toplevel` `Suspended`: that, not SIGSTOP, is the app's background hint. On-device suite: `scripts/serial-tests/alpha5-windows.txt`.
@@ -1725,8 +1755,9 @@ and on the lock screen, where it hides with `pyxis.lock.notifications = hidden`)
   `FILESYSTEM_SCOPES`. Paths in a scope are `~`-rooted both ways, `..` and
   (outside `system`) absolute paths are refused, and a call with no
   `scope` is the old unconfined service, reachable only by clients that
-  hold the socket. `deviceInfo.getStorageInfo` now answers for `/`
-  whatever path it is given. Writing outside the home is planned as a
+  hold the socket. `deviceInfo.getStorageInfo` answers for the
+  storage `/var` is on whatever path it is given (`/` is the 3 GB system copy, which Settings showed
+  as the whole device until 2026-12-28). Writing outside the home is planned as a
   sudo-backed "privileged access" unlock
   (`docs/internal/pyxis-privileged-access-plan.md`). On-device suite:
   `scripts/serial-tests/alpha5-fs-confine.txt`; hello-pyxis's proof file
@@ -1747,15 +1778,17 @@ and on the lock screen, where it hides with `pyxis.lock.notifications = hidden`)
   diagnoses were wrong because every probe fired at or before load;
   `PYXIS-DIAG chrome-late:` logs the settled state 5s in and is what
   `scripts/serial-tests/kiosk-relaunch.txt` asserts on.
-- **App windows get the browser's shortcuts** (2026-11-16): the
-  browser-init.js patch disables every `<key>` in `mainKeyset` for a
-  `pyxisapp` window, so Ctrl+N/T/W/L/F/Q reach the page. Many are `reserved`
-  (a page can't preventDefault them), and Ctrl+N in Notes/Contacts/Tasks used
-  to open a full Firefox window inside the app. Copy/paste (`editMenuKeys`)
-  and the external browser are untouched. The dev vela loads browser-init.js
-  from source through a symlink, so on an image it can be pushed to
-  `/usr/lib/pyxis-gecko/browser/chrome/browser/content/browser/browser-init.js`
-  with no rebuild.
+- **An app's window, the desktop's and the lock screen have none of the browser's keys, menus and offers**
+  (2026-12-29): `browser/modules/PyxisApp.sys.mjs` sets the prefs (no developer tools, saved or made-up
+  passwords, form history, quick find), disables every key but the editing ones and F11, takes the tab keys off
+  (F7; Ctrl+F4 closed the window), and leaves only text editing in the right-click menu. Before, F12 opened the
+  developer tools on the lock screen and Ctrl+F4 there killed the shell. The browser never calls it. Suite
+  `alpha8-app-keys`.
+- **Gecko keeps its scripts compiled in each profile** and drops them only for a new build number, so an update
+  that changed scripts alone (the bridge too) left the apps on the old ones. `scripts/vela-id.sh` names the
+  scripts, the image carries the name, and Nova's `drop_old_scripts` clears the copies when it is new. To try
+  pushed scripts on an old image, first `rm -rf /usr/share/pyxis/profile-seed/startupCache`. The dev vela loads
+  its scripts from source through links: push them to `/usr/lib/pyxis-gecko/browser/...`, no rebuild.
 - **Vela's start page** (2026-11-16, rebuilt 2026-12-22) is the whole browser
   app: open tabs, bookmarks, history and search in remochi's components
   (`pyxis-experience/packages/apps/browser/src/start/`; the rest of that `src/`
@@ -1905,6 +1938,9 @@ root hears all of it; nine overlay/Echo suites pass.
   must be allowed in `access_rule` too, or the app is refused on a device while
   the dev mock answers. When adding a bridge entry, add the rule.
   (`novaBridgeContract.test.ts` pins the SDK's nova calls to the bridge table.)
+  They didn't for `power.reboot`: the Setup app's Restart button did nothing from
+  2026-11-16 to 12-28. nova.rs `what_the_bridge_lets_an_app_call_echo_lets_it_call_too`
+  compares them now; a row where Echo is meant to ask for more is named there.
 - **Signals** (`echo/src/signal_policy.rs`): only Root may emit on an
   `org.pyxis.*` interface (a refusal is logged once per connection), and each
   connection hears what `signal_rule` allows: Root and Shell everything (the

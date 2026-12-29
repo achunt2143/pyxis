@@ -8,6 +8,7 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - **Pyxis's own sounds.** The start-up sound, alerts, notifications and window sounds are original recordings, checked for loudness in CI. **Settings → Sound** has the alert volume, a switch for the start-up sound, a visual alert, and optional window sounds that Evo plays as each animation starts.
 - **A logo.** The three shapes over the name, taken from the last picture of the animation. It is in Setup, Settings → About, Recovery, the install disc and the docs, with files and rules in `brand/`.
 - **A faster start.** The reference VM went from power-on to the desktop in about 10 seconds against a budget of 12, and a suite now fails when the budget is passed.
+- **Real computers.** Pyxis now has the drivers a laptop needs: Wi-Fi, touchpad, touchscreen, graphics and sound. With no driver for the graphics chip it draws in software, where it used to stop on the splash.
 - **Every sentence in one place.** All of the shell's and the apps' wording is in a catalogue (`words/en`), ready for translation, and a lint stops new text from skipping it.
 
 ## Apps
@@ -22,10 +23,29 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - The Terminal tells you when its shell didn't start, and Enter tries again.
 - Remochi 0.7.0 and Duyo 1.4.0.
 
+## The desktop
+
+- **It tells you at once.** Wi-Fi, a cable, the battery and the charger show as they change. The desktop used to look every 30 seconds.
+- **The power button locks.** A short press locks and darkens the screen, and puts a computer that can sleep to sleep. Hold it for the power options. It used to turn the computer off.
+- **Volume, mute and media keys** work over any app and on the lock screen, and what is playing shows in quick settings and there too.
+- **Windows are easier to grab.** The pointer shows where a window can be resized, a finger can do it from a wider edge, and a pen works on the frame like a mouse.
+- **A new version finds you.** Pyxis looks once a day and sends a notification. **Settings → Updates** says what is new and how far the download is.
+- **Apps are apps, not browser windows.** Vela's own keys (find, caret browsing, developer tools, close tab) and its page menu are gone from the apps, the desktop and the lock screen. Password fields no longer offer to make up and save a password. The browser keeps its tools.
+
+## Safer
+
+- The lock screen no longer opens the developer tools with F12, and Ctrl+F4 can't leave it black.
+- If the desktop restarts while the screen is locked, the lock page is the first thing it draws.
+- Once you have an account, the built-in one can't unlock your desktop.
+- Your Wi-Fi password is on no command line and in no log.
+
 ## Quieter underneath
 
 - No Pyxis window asks Mozilla for experiments any more. Certificate revocations and blocklists still arrive.
 - Evo no longer waits for Echo to start, and Nova saves its app accounts once instead of once per app: on a slow disk that wait was most of the start.
+- Nothing on screen waits for a slow disk, and a new app starts from a ready-made profile.
+- After a hang, the logs of the start before are still there.
+- Apps pick up their new scripts after an update. Those used before the update could keep the old ones.
 - **Recovery** has the live wallpaper's night behind it, Lato type and the logo's shapes.
 
 ## Good to know
@@ -33,4 +53,7 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - Hold **Space** as the computer starts for the boot menu: Pyxis versions, Pyxis Recovery and the firmware settings. It is systemd-boot's plain menu.
 - With no maker's logo to show, the shapes appear in the middle of the screen.
 - The image includes AMD's and Intel's graphics firmware, which is free to share but not open source. Without it many graphics chips show little or nothing.
-- The start has been filmed in QEMU, not yet on a laptop: two very short black blinks seen there come from the VM changing display modes.
+- The start has been seen on a laptop and a tablet, and filmed only in QEMU. Two very short black blinks in the film come from the VM changing display modes.
+- Pyxis learns how long your computer takes to start a sound. The first start can sound a little late, and the next ones begin with the picture.
+- Pyxis also runs on one ARM tablet, the Samsung Galaxy Book2 (SM-W737V). That version is not for download, because it holds Samsung's firmware.
+- Still to come: pairing Bluetooth devices, sleep on every computer, a volume and brightness indicator (alpha 9), and notifications you can act on (alpha 10).

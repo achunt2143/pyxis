@@ -46,8 +46,57 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
   (`pyxis-logs/` on its second partition, `system/libexec/live-logs`), and its
   menu has "Try or install Pyxis (basic graphics)".
 
+- **Changes are announced** (`echo/src/services/watch.rs`): `network.StatusChanged`,
+  `power.BatteryChanged`, `time.ClockChanged`, and sound changed by another program.
+  `IPCBus::queue_signal` keeps their order. Suite `alpha8-live-status`.
+- **The power button** is Evo's (`evo/src/shell/power_key.rs`): short locks, darkens and
+  sleeps, held opens the power options. `evo.GetScreenState`, `/usr/lib/pyxis/no-sleep`.
+- **Updates announce themselves**: a daily check, one notification per version, and the
+  version's notes and size in Settings. `scripts/pyxis-update-publish.py` writes them.
+- **Resizing** shows its pointer, and works with a finger (28 px) and a pen
+  (`alpha8-resize`, `alpha8-pen`).
+- **ARM64** (`scripts/build-arm64.sh`, `make image-arm64-dev`) and the **Samsung Galaxy
+  Book2** tablet (SM-W737V): its own start-up files, two system slots under GRUB,
+  installing from the stick, updates from Settings (`mkosi/w737`, `scripts/build-w737.sh`,
+  `scripts/w737-ota.sh`; `docs/internal/pyxis-galaxy-book2-plan.md`).
+- **Kernel patches for that tablet** (`scripts/kernel-patches`): new drivers for its
+  battery charger (ISL9238) and the power side of its USB-C ports (S2MM005), and
+  fixes for its touch, screen, brightness, sound and volume buttons. None is sent
+  to Linux yet.
+- `scripts/usb-install.sh`: an installed Pyxis on a stick, and updates to it that keep
+  its accounts and files.
+- Suites `alpha8-app-keys`, `alpha8-app-storage`, `perf-services`, `perf-desktop`, and a
+  long run (`scripts/serial-tests/soak`).
+
+### Security (Alpha 8)
+
+- **F12, Ctrl+Shift+I and Ctrl+Shift+J opened the developer tools on the lock screen**, with
+  no password, and in every app. Ctrl+F4 there closed the desktop's window and left the
+  screen black. `browser/modules/PyxisApp.sys.mjs` takes the browser's keys, menus and
+  password offers out of every app window. Alpha 7 has the same code, so expect the
+  same there.
+- The built-in account, which has no password, could unlock a real user's desktop.
+- Two accounts' sessions no longer start side by side (it also silenced the sound).
+
 ### Changed (Alpha 8)
 
+- An update that changed only vela's scripts left apps on the compiled copies in
+  their profiles. The image now names its scripts (`scripts/vela-id.sh`), and Nova
+  clears the old copies when the name changes.
+- The start-up sound begins with its picture: Evo measures how long the sound chip
+  took, and asks that much earlier the next time (`evo/src/shell/sound_lead.rs`).
+- Echo's, Evo's and Vela's logs of the start before are kept as
+  `/var/log/<name>.last.log`; each start used to empty them.
+- A slow call no longer holds up its connection's signals and other calls.
+- Echo and Evo write their logs from a thread of their own, and handlers that flush to
+  disk run beside the bus. New apps start from a ready-made profile.
+- Evo blurs the title bars' glass away from the drawing thread.
+- The image's own apps open on a read-only system (they didn't on a release image).
+- `deviceInfo.getStorageInfo` answers for the storage files are on, not the 3 GB
+  system copy.
+- The Setup app's Restart button works: Echo refused the call the bridge let through.
+- `scripts/regen-gecko-patches.sh` no longer copies an older checkout file over a newer
+  one in the patch series.
 - Apps can use `localStorage` and IndexedDB: Gecko refused both on `pyxis://`.
 - Wi-Fi: a scan asked for while another runs is asked again, a join that fails
   says why and is forgotten, and the password is on no command line.

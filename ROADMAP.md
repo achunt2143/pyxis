@@ -18,7 +18,13 @@ Contents: [Where we are](#where-alpha-5-leaves-us) ·
 [Alpha 11](#alpha-11--open-ecosystem) ·
 [Alpha 12](#alpha-12--trust) ·
 [Alpha 13](#alpha-13--everyone) ·
-[Betas and 1.0](#beta-1--feature-complete) ·
+[Beta 1](#beta-1--connected) ·
+[Beta 2](#beta-2--living) ·
+[Beta 3](#beta-3--continuity) ·
+[Beta 4](#beta-4--refinement) ·
+[Beta 5](#beta-5--breadth) ·
+[RC](#rc--release-engineering) ·
+[Release names](#release-names-full-releases) ·
 Workstreams: [install, update, recover](#workstream-install-update-recover),
 [boot](#workstream-power-on-to-desktop),
 [sound](#workstream-sonic-identity),
@@ -61,12 +67,21 @@ can own:
 
 ## What "beta" and "1.0" mean
 
-**Beta (feature complete):** a person who has never seen Pyxis can install it
+**Beta 1 (core OS complete):** a person who has never seen Pyxis can install it
 on a supported laptop from a USB stick and use it as their daily desktop for
 a week. In that week they receive an update and recover from a failed one,
 all without opening a terminal.
 
-**1.0 (Ubuntu level):** everything in the beta, and also:
+**Release freezes**
+
+| At the end of | What freezes | Work that follows |
+|---|---|---|
+| Alpha 13 | Core architecture and foundational APIs | Betas 1–3 build on versioned contracts. Existing callers keep working. |
+| Beta 3 | User-facing features | Beta 4 starts feature complete. Fixes, audits, performance and documentation continue through Beta 5. |
+| Beta 5 | Release candidate code | Only release blockers can change the candidate. Rebuild and repeat affected checks after each fix. |
+
+**1.0 (Ubuntu level)** requires the core OS, all five beta gates and the
+following six outcomes.
 
 1. **Hardware.** There's a published hardware list, and on everything in it
    Wi-Fi, Bluetooth, sound, suspend, external displays, printing and the
@@ -127,13 +142,16 @@ except D4's prefix and the repository licence, which are the user's):
 | **Alpha 6** | One name, firm ground | Pyxis everywhere in code and image. Debian stable, built in CI without root. Real service supervision. vela on ESR. | Rebasing the Gecko patch series onto ESR |
 | **Alpha 7** | Install, update, recover | Install from USB. A/B updates that roll back by themselves. A recovery environment. | Data loss in the installer or in a rollback |
 | **Alpha 8** | First impressions | One animation from power-on to desktop. Pyxis's own sounds. Brand assets. Every string in a catalogue. | Flicker-free handover on real GPUs |
-| **Alpha 9** | Real hardware | Wi-Fi, Bluetooth, suspend, battery, displays, printing and webcam on reference laptops | Driver breadth |
-| **Alpha 10** | Everyday desktop | Ubuntu's default app set, file dialogs and default apps, workspaces and snapping, backups | File access for confined apps |
-| **Alpha 11** | Open ecosystem | An online store with app updates. Flatpak and portals. A runtime developer mode. | Size of the portal backend |
-| **Alpha 12** | Trust | TPM-backed encryption, Secure Boot, a verified root, confined native apps, runtime permissions, a login screen | Key management |
-| **Alpha 13** | Everyone | Screen reader, magnifier, keyboard-only use. Translations, RTL, input methods. | Retrofitting keyboard navigation |
-| **Beta 1** | Feature complete | Feature freeze. Outside testers, problem reports, performance budgets, docs. | Volume of tester feedback |
-| **Beta 2** | Breadth | More hardware, upgrade testing, bug fixing at scale | — |
+| **Alpha 9** | Real hardware | Wi-Fi, Bluetooth, suspend, battery, displays, printing, webcam and device identity | Driver breadth |
+| **Alpha 10** | Everyday desktop | Core apps, trusted dialogs, transfers, notification actions, workspaces and backups | File access for confined apps |
+| **Alpha 11** | Open ecosystem | Store, app updates, Flatpak, developer mode and integration contracts | Portal coverage |
+| **Alpha 12** | Trust | TPM-backed encryption, Secure Boot, verified root, confinement, private records, permissions and accounts | Key management |
+| **Alpha 13** | Everyone | Accessibility, languages, input methods and stable core APIs | Keyboard and locale coverage |
+| **Beta 1** | Connected | Core OS complete. Calendar dots, Today, Focus, jobs, Shelf and live references | Permission boundaries |
+| **Beta 2** | Living | Daylight weather, environmental cues, battery targets and Places | Power use and hardware variance |
+| **Beta 3** | Continuity | Activities, recovery, routines, offline work, relationships and storage | Restoring interrupted work |
+| **Beta 4** | Refinement | Feature freeze, audits, polish, performance and documentation | Regressions |
+| **Beta 5** | Breadth | Hardware coverage, upgrades, field testing and candidate code freeze | Configuration coverage |
 | **RC** | Release engineering | Signing, mirrors, support policy | — |
 | **1.0** | — | [The definition above](#what-beta-and-10-mean) | — |
 
@@ -154,6 +172,13 @@ except D4's prefix and the repository licence, which are the user's):
   dropped. Two rules from alpha 8 on keep the retrofit small: every string
   goes in a catalogue, and every new shell surface can be reached by
   keyboard.
+
+**Connected desktop.** The detailed work packages in
+`docs/internal/pyxis-connected-desktop-plan.md` span releases. The alphas
+establish the services, permission boundaries and accessible controls. The
+first three betas connect them in everyday use. Each new surface ships with
+keyboard access, translated strings, reduced motion and denial tests.
+Outside testing begins in Beta 1 so feedback can still shape Betas 2 and 3.
 
 Each alpha starts with a plan doc split into lanes, as
 `docs/internal/pyxis-hardening-plan.md` was. It ends only when its exit
@@ -306,7 +331,7 @@ and boot counting.
 - [x] Settings → Updates: the current version, check now, download and
       restart, history and channel.
 - [x] Update server: a static HTTPS layout of channels, a signed index and
-      payloads. Full images now, deltas in beta.
+      payloads. Full images now, deltas in Beta 3.
 - [x] Data migrations: versioned steps that run on the first boot of a new
       version, written so that the older version can still read the data. A
       rollback must not strand data.
@@ -400,7 +425,9 @@ on. The webOS samples block any public image until they're replaced.
 - [x] The first shell paint triggers the original Flow recording.
 - [x] Both image builders use only Pyxis renders. The sound rules live in
       [the identity guide](docs/identity/pyxis-identity.md#9-sound).
-- [ ] Verify Flow timing against the reveal on reference hardware.
+- [ ] Verify Flow timing against the reveal on reference hardware. On the Galaxy
+      Book2 tablet the sound was about 0.16 s behind the picture (2026-12-29, one
+      start of `0.8.0-alpha8.6`); see G for the fix.
 
 **C. Brand assets and guidelines**
 
@@ -447,6 +474,23 @@ keep it as a tracked dependency and don't block the alpha on it.
       message catalogue (Duyo, Bloom and the SDK), with a lint against
       literal strings. Alpha 13 translates what this makes extractable.
 - [x] From here on, every new shell surface can be reached by keyboard.
+
+**G. Before it ships** (2026-12-29)
+
+- [x] A desktop that restarts on a locked screen shows nothing of its own first.
+- [x] The logs of the start before are kept (`/var/log/*.last.log`).
+- [x] The start-up sound is asked for as early as this computer needs. Each start
+      measures it for the next (`evo/src/shell/sound_lead.rs`).
+- [ ] That sound heard in time on the Galaxy Book2 tablet, from the second start
+      of `0.8.0-alpha8.7` on.
+- [ ] The promo (`promo/ALPHA8_PLAN.md`).
+- [ ] Pushed and tagged.
+
+No new PC image for alpha 8 (decided 2026-12-29): the tablet is the machine it is
+judged on. The last PC build is of 2026-12-26 and opens the developer tools on its
+lock screen, so don't hand that one out. Not done, for the same reason: the start
+filmed on reference laptop 1. `system-sounds/` is unused, not in git, and its
+owner's to delete.
 
 ### Exit criteria
 
@@ -499,6 +543,8 @@ test matrix.
 - [ ] Suspend and resume (s2idle), locking on sleep as now, and the lid.
 - [ ] Battery and charging, from sysfs or UPower.
 - [ ] A brightness slider and the brightness keys.
+- [ ] A small on-screen indicator while the volume or brightness changes by its
+      keys (asked for on the Galaxy Book2 tablet, 2026-12-28).
 - [ ] Power profiles.
 - [ ] Idle dimming and screen off (Evo DPMS).
 - [ ] A low-battery warning with its sound.
@@ -554,6 +600,19 @@ in `docs/internal/pyxis-robustness-plan.md`)
 - [ ] The long run (`scripts/serial-tests/soak/`) checks itself and runs
       nightly.
 
+**M. Device identity and location privacy**
+
+- [ ] Identify devices across reconnects and expose supported controls.
+      Identify displays, keep windows reachable after hotplug and confirm
+      drive flush before safe removal.
+- [ ] Name the audio destination in the volume indicator. Use the existing
+      Jukie and `org.pyxis.media` integration for optional headphone-loss
+      pause. Recheck the active player at dispatch.
+- [ ] Give apps the resolved Auto theme. Move the manual location out of
+      public settings and cover single and bulk reads, old and new values
+      in signals, `time.getLocation`, migration and direct Echo callers.
+      Keep the time-zone fallback working.
+
 ### Exit criteria (on every reference machine)
 
 - WPA2 and WPA3 Wi-Fi connect and stay connected across suspend.
@@ -569,6 +628,9 @@ in `docs/internal/pyxis-robustness-plan.md`)
 - fwupd lists the devices.
 - An overnight soak on a laptop ends with no process, handle or memory leak.
 - Filling memory closes background apps, never the shell, and says so.
+- Unplug headphones during a Jukie session and during a player switch.
+  Only the intended player pauses.
+- An ordinary app follows Auto theme without learning the manual location.
 
 ---
 
@@ -629,15 +691,41 @@ external drive, and restoring from them.
 
 **G. Search:** desktop search finds files by name and opens Settings pages.
 
+**H. Notifications you can act on** (asked for on the Galaxy Book2 tablet,
+2026-12-28: "An update is available" could only be dismissed)
+
+- [ ] Clicking a notification, as a toast or in the notification centre, opens
+      its app at the right place: the update one opens Settings at Updates. An
+      app that isn't running is started.
+- [ ] Buttons on a notification, such as Download and Later. The app that sent
+      it hears which was pressed, and no other app does.
+- [ ] From the lock screen, the same after unlocking.
+
+**I. Foundations for connected apps**
+
+- [ ] Calendar handles local calendars, recurring events, exceptions,
+      all-day spans and time zones. Before saving real events, verify
+      service-owned protected storage, key enrolment, passwordless sessions,
+      lock, recovery and backup restore. Use fixtures until those pass.
+      Alpha 12 extends this boundary across apps and accounts.
+- [ ] Bloom owns date selection and returns only the date or cancellation.
+      Clock schedules alarms and timers across sleep and clock changes.
+- [ ] Files shows copy progress, handles interruption and reports failures.
+      Notification actions reach only the originating app instance.
+
 ### Exit criteria
 
 - A PDF opens in Documents from Files, and through a confined app's Open
   dialog.
 - An MP4 and an MP3 play.
 - A default app can be set, and Open With uses it.
+- Clicking the update notification in the notification centre opens Settings at
+  Updates.
 - A photo dragged from Files lands in Notes.
 - Two windows snap side by side, and one moves to workspace 2.
 - After backing up to a USB drive, a deleted file can be restored.
+- Pick a date using only the keyboard, sleep through a timer and see one
+  alert. Interrupt a copy and verify that the original file survives.
 
 ---
 
@@ -675,7 +763,7 @@ tools developers need.
       | Notification | the notification service |
       | Screenshot, ScreenCast | Evo, with consent |
       | Settings | theme and accent |
-      | Inhibit, Background | — |
+      | Inhibit, Background | Scoped inhibitors and the jobs coordinator |
 
 - [ ] Portal grants go through Pyxis's permission prompts.
 - [ ] Flathub, opt-in (your call).
@@ -700,6 +788,14 @@ Whether they ship in the image is a size call.
 - [ ] Under memory pressure, suspend background apps and save their state
       before alpha 9's handling has to close them.
 
+**G. Integration contracts**
+
+- [ ] Publish versioned SDK and Vroom contracts for typed objects, scoped
+      file references, trusted date requests, jobs, inhibitors and app
+      checkpoints. Map them to Nova, Echo, Vela and the relevant portals.
+- [ ] Provide sample producers and consumers. Test expiry, cancellation,
+      unsupported versions, interrupted jobs and restoration after restart.
+
 ### Exit criteria
 
 - An app installs from the remote repository and updates by itself.
@@ -708,6 +804,8 @@ Whether they ship in the image is a size call.
 - A window can be screen-shared in a WebRTC call after consent.
 - Developer mode switches on and off.
 - Filling memory suspends background apps before any is closed.
+- A sample app hands a typed file to another app, reports a job and
+  restores a checkpoint. An expired handle fails on both native and web paths.
 
 ---
 
@@ -763,6 +861,16 @@ since hardening wave 1.
 
 **H. Process:** a `SECURITY.md`, a disclosure address and a threat model doc.
 
+**I. Personal data and grants**
+
+- [ ] Extend Calendar's store to private records and checkpoints for each
+      account. Test migration, key recovery, deletion and rollback.
+- [ ] Bind grants to user, installation, purpose and lifetime. Separate
+      calendar marks, overlap, availability, next boundary, intervals,
+      details and writes. Separate weather, daylight, city and precise
+      location. Recheck calls and signals and clear cached views on revoke,
+      lock, uninstall and account change.
+
 ### Exit criteria
 
 - A pulled disk reads as noise.
@@ -773,6 +881,8 @@ since hardening wave 1.
 - Two accounts can't read each other's files.
 - A rehearsed ESR security release reaches the update channel within the
   policy.
+- Revoke a private read on an open connection and switch accounts. The
+  first account's records and change signals stay private.
 
 ---
 
@@ -806,18 +916,96 @@ since hardening wave 1.
       text-input-v3).
 - [ ] The installer's language choice applies live.
 
+**C. Shared controls and core API freeze**
+
+- [ ] Localise date and time inputs, recurrence previews, first day of
+      week, units and plural forms. Test trusted controls with Orca, touch,
+      keyboard and large text. Establish alternatives to drag and colour.
+- [ ] Pin the core Echo, bridge, SDK and portal contracts with compatibility
+      tests. Record extension points for the three feature betas.
+
 ### Exit criteria
 
 - Install, set up, install an app and change a setting using only Orca and a
   keyboard: as a suite, and by a person who uses a screen reader.
 - Screenshots of the whole UI in Arabic and Japanese show no clipping.
 - Japanese can be typed into Notes.
+- In an RTL locale, choose a date and preview a recurring alarm across a
+  clock change. Verify reading order and next firing with Orca.
+- Alpha 11 sample apps still pass the frozen core contract suite.
 
 ---
 
-## Beta 1 — "Feature complete"
+## Beta 1 — "Connected"
 
-From here on it's fixes only.
+**Core OS complete.** A person can install Pyxis, use it daily and recover
+from a failed update. This beta connects the apps and services built in
+the alphas.
+
+### Scope
+
+**A. Calendar, Today and attention**
+
+- [ ] Pick contributing calendars. Show one identical dot per occupied day
+      in Bloom's clock grid and trusted date picker, starting in Tasks.
+      Refresh on edits and zone changes. Keep marks inside the picker.
+- [ ] Add named timers, repeat, countdown, time-zone hints, midnight
+      rollover and visual or sound cues across Clock and Quick Settings.
+- [ ] Open Today from the clock. Combine appointments, free gaps, timers,
+      daylight, accessory charge, jobs and backups. Let users pick sources.
+      Show tomorrow in the evening. Weather joins in Beta 2.
+- [ ] Publish coarse availability with manual expiry and “when free”
+      reminders. Let people see why a status is active.
+- [ ] Add Focus until a timer or event boundary, meeting quiet hours,
+      overlap hints in trusted time controls and local/remote event times.
+      Follow schedule edits. Keep busy status separate from day marks.
+- [ ] Group away and reconnect bursts, expire resolved notices, defer
+      banners briefly during typing or dragging and respect calls,
+      fullscreen, reading, dialogs and Focus. Keep urgent exceptions.
+      Show a digest on return and only approved details while locked.
+- [ ] Tag public outputs during sharing. Keep prompts, clipboard previews
+      and banners private. Restore prior Focus choices when sharing ends.
+
+**B. Files, jobs and handoffs**
+
+- [ ] Give one copy a stable job ID across Files, dock, notification and
+      Bloom's jobs panel. Add downloads, exports, installs and backups.
+      Support pause, retry, cancellation, verified resume, eject when
+      finished and Show in Files. Offer Open App and Show Package.
+- [ ] Remember picker folders per app and purpose. Suggest the selected
+      attachment inside the trusted picker. Restore scroll, selection and
+      focus on Back. Keep renamed items visible, select the stem on
+      duplicate and show paste counts. Add Trash and shared undo for
+      reversible file actions, removed pins and dismissed notices.
+- [ ] Drag through the dock and spring-open folders. Give screenshots an
+      app/time filename option and a preview with copy, annotate and reveal.
+      Keep sensitive items out of clipboard history.
+- [ ] Add a temporary Shelf for mixed drops. Resolve typed objects through
+      Vroom declarations and Nova handlers. Start with files, pictures,
+      text, links and colours. Preview partial drops and expire grants.
+- [ ] Recognise dates, timestamps, contacts, addresses, paths, maps, units,
+      images, lists and JSON locally when the clipboard panel opens.
+      Offer explicit actions and honour sensitive formats.
+- [ ] Add contact, place and event drops. Offer a live appointment in Notes
+      alongside ordinary paste. Invalidate linked countdowns, folders and
+      document references on change or revocation.
+
+**C. Devices and navigation**
+
+- [ ] Use stable device identities for names, charge, last connection,
+      preferred output, microphone, volume, printer defaults and drive
+      preferences. Show current users of a device where known. Provide
+      Forget. Carry the same names into Files, Sound and display pickers.
+- [ ] Show drive activity through final flush, identify eject blockers and
+      confirm safe removal. Offer the last folder on reconnect.
+- [ ] Return to recent launcher searches, highlight matching Settings
+      controls, preview appearance changes reversibly and surface shortcut
+      hints for repeated actions. Clear transient personal state on lock.
+- [ ] Restore output volume, mark the active player in the dock, focus it
+      from Now Playing and show mic mute during capture. Keep menus anchored,
+      indicate keyboard layout and highlight an existing window on focus.
+
+### Field testing starts
 
 - **Outside testers:** a programme with sign-up, a feedback channel and a
   triage rota.
@@ -830,15 +1018,165 @@ From here on it's fixes only.
 - **Docs:** help and a user guide, an install guide, the hardware list,
   developer docs with the SDK reference, and release notes.
 - **Upgrades:** the path from beta 1 to each later release is tested in CI.
-- **Exit:** the [beta definition](#what-beta-and-10-mean) holds for five
-  outside testers on their own hardware.
 
-## Beta 2 — "Breadth"
+### Exit criteria
 
-- The hardware list grows from testers' reports.
-- Scanning (sane-airscan) and MTP phones.
-- Bugs fixed at scale, and performance work.
-- No new features.
+- Five outside testers meet the [core OS definition](#what-beta-and-10-mean)
+  on their own hardware.
+- Move a recurring event while Tasks is picking a date. Both grids refresh
+  and Tasks receives only its selection. Revoke Notes' live reference and
+  verify that the appointment disappears.
+- Drop a mixed Shelf selection with one revoked file. Only authorised
+  items arrive. Resume a copy once and reveal its result from the dock.
+- Check a shared screen during a notification burst. Private prompts stay
+  off the capture and the returning user sees one digest.
+
+---
+
+## Beta 2 — "Living"
+
+### Scope
+
+**A. Daylight and weather**
+
+- [ ] Render local rain, clearing skies, snow, wind, clouds and fog using
+      Daylight's clock and existing renderers. Preview a fixed atmosphere
+      or time. Test the still treatment, battery saver and hidden wallpaper
+      before adding a network provider.
+- [ ] Fetch one opt-in forecast per selected place after alpha 9's location
+      work. Show age offline. Add seasonal light, moon phase, golden hour,
+      subtle accumulation and clearing, a Quick Settings glyph and an
+      hourly forecast preview. Calendar gets daylight hours, selected-day
+      weather, departure rain cues and rain-ending reminders.
+- [ ] Bring forecasts into Today. Add optional ambient cues through the
+      system sound settings with visual equivalents. Honour silent mode,
+      reduced motion and battery saver.
+
+**B. Places and energy**
+
+- [ ] Estimate battery runtime from measured load. Offer a target end time,
+      meeting warnings, a charging exception before travel and an update
+      gap. Show uncertainty and honour manual limits.
+- [ ] Offer Home, Work and Traveling profiles for known devices, networks,
+      sound, displays, wallpaper, power, VPN, shares and offline folders.
+      Suggest remembered choices only with consent. Make battery targets
+      adapt to load within the user's brightness and performance limits.
+- [ ] Add a charge-limit cue, timed night-light pause, dim-only wake on
+      first input and display layout recall. Keep lock input separate.
+      Extend reminders to arrival and solar events.
+
+### Exit criteria
+
+- Show rain clearing at dusk and scrub tomorrow's forecast without
+  changing the desktop. Covered and still scenes stop drawing frames.
+  Disconnect the network and Today shows the forecast age.
+- Move between a dock and battery power. A manual volume or brightness
+  choice survives the transition. Unsupported charging controls stay hidden.
+
+---
+
+## Beta 3 — "Continuity"
+
+### Scope
+
+**A. Activities and recovery**
+
+- [ ] Directional focus, snap previews, workspace accents,
+      temporary workspaces and private-aware dock previews.
+- [ ] Group snapped windows for resize, move and restore. Offer a reference
+      beside its source. Save a named Activity with relative layout, folder
+      and app checkpoints. Start with Files, Notes and Terminal directories,
+      then documents, PDF pages and Vela tabs. Exclude private windows.
+- [ ] Hold a place, reopen a closed window, preview restart, recover after a
+      crash and resume safe drafts after unlock. Show skipped items and
+      retry independently. Never replay terminal commands.
+- [ ] Pin Shelf collections to Activities, link meetings to Resume project
+      and add destination clocks and forecasts to travel Activities.
+
+**B. Routines, people and history**
+
+- [ ] Add reminders on app launch and job completion. Preview the trigger
+      time or condition and show which permissions a rule needs.
+- [ ] Build a trigger, condition and action editor with dry run, history,
+      pause and permission review. Start with movie night using existing
+      media state, camera import and backup, bedtime and development
+      Activities. Prevent loops and duplicate actions. Restore only settings
+      the routine still owns. Confirm privileged and destructive steps.
+- [ ] Migrate Contacts with rollback and update Bloom search. Add optional
+      birthdays, local times, preferred channels, shared dates and files.
+      Use a scoped contact match for conversation reminders and recent
+      interactions when a participating app supplies them.
+- [ ] Offer local file history, source links, original/derivative stacks and
+      related files with retention, exclusions, export and clear controls.
+- [ ] Add live message status where a provider supports it. Respect
+      exclusions and expiry across linked views.
+
+**C. Offline work, storage and remaining device support**
+
+- [ ] Extend jobs to sync, rendering and updates. Add priorities, metered
+      limits, a hotspot budget for measured jobs, offline pins, cached
+      folders, an outbox and staggered reconnect. Recheck grants on retry.
+- [ ] Allow work to wait for power or app exit. Release sleep inhibitors on
+      exit. Support overnight completion then sleep, or a cancellable
+      shutdown after selected jobs finish and unsaved work is checked.
+- [ ] Apps declare essential data, cache, temporary and offline files.
+      Reserve space for concurrent jobs. Preview cleanup of packages,
+      caches, duplicates, expired media and thumbnails. Respect offline pins.
+- [ ] Complete scanning (sane-airscan), MTP phones, delta updates and the
+      remaining [recovery v2](#recovery) features before the freeze.
+
+### Exit criteria
+
+- Resume an Activity after removing a display. Every restored window is
+  reachable, private content is absent and retry opens no duplicates.
+- Disconnect a TV mid-routine after changing volume. The manual choice
+  survives. Replay a camera import trigger without duplicating a backup.
+- Reconnect a metered job twice. Observe one transfer. Restore Contacts
+  after interrupted migration and verify that cleanup respects offline pins.
+- Exercise scanning, phone transfer, update rollback and recovery on a
+  real boot. Close feature intake and freeze user-facing features.
+
+---
+
+## Beta 4 — "Refinement"
+
+**Feature complete.** The hard feature freeze applies from this point.
+
+- [ ] Triage field feedback and fix crashes, leaks, battery regressions,
+      inconsistent controls and motion. Compare startup, idle, launch,
+      weather and compositor measurements with the Beta 1 baselines.
+- [ ] Audit grants, lock, account changes, public displays, private
+      checkpoints and history deletion across the three feature betas.
+- [ ] Review every new surface for keyboard, Orca, touch, large text,
+      reduced motion, visual alerts, RTL and translation coverage.
+- [ ] Update onboarding, user help, recovery instructions, release notes
+      and SDK examples against the frozen product.
+
+### Exit criteria
+
+- With Orca and a keyboard, choose a marked date, transfer via Shelf,
+  resume an Activity and edit a routine. The picker announces no details.
+- Pass the privacy and performance suites on the reference set. Reproduce
+  the onboarding and recovery instructions on a clean installation.
+
+---
+
+## Beta 5 — "Breadth"
+
+- [ ] Expand the hardware list from field reports. Test GPU, display,
+      peripheral, scanner and phone combinations, languages and real
+      workloads beyond the reference set.
+- [ ] Run long sessions, suspend cycles, low-storage recovery and upgrades
+      from every earlier beta. Triage fleet-wide regressions and verify fixes.
+
+### Exit criteria
+
+- Publish the tested hardware matrix and known issues. Pass clean install,
+  upgrade, rollback and recovery across the supported configurations.
+- Resolve release blockers, freeze candidate code and record the exact
+  build handed to the RC signing and verification process.
+
+---
 
 ## RC — "Release engineering"
 
@@ -848,6 +1186,26 @@ From here on it's fixes only.
 - A support policy saying how long a release gets fixes.
 - A website, a press kit and the 1.0 notes.
 - **Exit:** the 1.0 definition holds.
+
+## Release names (full releases)
+
+Alphas, betas and the RC keep their numbers. Once the betas are behind us,
+every full release also gets a name, taken in this order (set 2026-12-20).
+**1.0 is the first full release and takes the first name.** Dates aren't
+set: they follow from when each release's exit criteria hold.
+
+| # | Name | # | Name |
+|---|---|---|---|
+| 1 (1.0) | Holly | 9 | Stella |
+| 2 | Hope | 10 | Willow |
+| 3 | Ally | 11 | Maisie |
+| 4 | Sadie | 12 | Mr. Man |
+| 5 | Kitty Kitty | 13 | Honey |
+| 6 | Harlow | 14 | Tucker |
+| 7 | Ash | 15 | Kash |
+| 8 | Bulleit | | |
+
+Fifteen names.
 
 ## After 1.0 (not planned here)
 
@@ -925,7 +1283,7 @@ Gecko.
 **Ways in:** the boot menu, a key held at power-on, automatically after both
 slots fail, and a "Repair" option on the install media.
 
-| Feature | v1 (alpha 7) | v2 (beta) |
+| Feature | v1 (alpha 7) | v2 (by Beta 3) |
 |---|---|---|
 | Boot the other slot (roll back) | ✓ | |
 | Reset, keeping files / erase everything | ✓ | |
@@ -1154,7 +1512,7 @@ see what a thing does, such as Settings, Files, Recovery or the store.
 | Network | Firewall | 🟡 built, not checked on a device | A6 |
 | Hardware | Bluetooth | ❌ | A9 |
 | Hardware | Suspend, lid, battery, brightness | 🟡 `power.sleep` only | A9 |
-| Hardware | Printing / scanning | ❌ | A9 / B2 |
+| Hardware | Printing / scanning | ❌ | A9 / B3 |
 | Hardware | Removable media | ❌ | A9 |
 | Hardware | Webcam and microphone, with indicators | ❌ | A9 |
 | Hardware | Keyboard layouts, touchpad settings | ❌ | A9 |
