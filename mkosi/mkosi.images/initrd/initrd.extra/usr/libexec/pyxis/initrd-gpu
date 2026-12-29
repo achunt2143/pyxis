@@ -15,4 +15,17 @@ for dev in "$devices"/*; do
     case "$(cat "$dev/class")" in 0x03*) ;; *) continue ;; esac
     timeout 8 ${PYXIS_MODPROBE:-modprobe} -abq "$(cat "$dev/modalias")"
 done
+# A phone chip's display (Snapdragon) is not on PCI. Its driver is several, which
+# start on their own and wait for each other: the screen is there when the one for
+# all of them has made a card. Not loaded: `nomodeset` or a blacklist, as above.
+for dev in "${PYXIS_PLATFORM_DEVICES:-/sys/bus/platform/devices}"/*.display-subsystem; do
+    [ -r "$dev/modalias" ] || continue
+    timeout 8 ${PYXIS_MODPROBE:-modprobe} -abq "$(cat "$dev/modalias")"
+    [ -d "${PYXIS_MODULES:-/sys/module}/msm" ] || continue
+    tries=${PYXIS_SCREEN_TRIES:-80}
+    while [ "$tries" -gt 0 ]; do
+        for card in "$dev"/*/drm/card*/card*-*; do [ -e "$card" ] && break 2; done
+        tries=$((tries - 1)); sleep 0.1
+    done
+done
 exit 0

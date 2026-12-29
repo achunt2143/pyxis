@@ -1,0 +1,5 @@
+[Unit]
+Description=Putting Pyxis on this tablet
+Requires=sysinit.target pyxis-tablet-install.service
+After=sysinit.target
+AllowIsolate=yes

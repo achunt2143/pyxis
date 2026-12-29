@@ -1,0 +1,62 @@
+#!/bin/sh
+# Before udev loads the drivers for this tablet's parts: USB first, so the kernel's
+# messages go to the stick as they come. Then one part at a time, each named
+# before it is tried, so that a reset still says which one it was.
+notes=/run/book2; stick=/run/stick
+mkdir -p "$notes" "$stick"
+say() { echo "book2: $*" > /dev/kmsg; }
+try=$(sed -n 's/.*book2\.try=\([0-9]*\).*/\1/p' /proc/cmdline)
+
+say "starting USB"
+# nvmem_qfprom: the USB ports' high-speed half waits for the chip's factory settings.
+modprobe -aq nvmem_qfprom qcom_pdc clk_rpmh qcom_rpmh_regulator phy_qcom_qusb2 phy_qcom_qmp_combo phy_qcom_qmp_usb \
+    dwc3 dwc3_qcom xhci_plat_hcd xhci_pci usb_storage uas sd_mod vfat nls_cp437 nls_iso8859_1 nls_ascii
+
+# Only a USB disk's own Pyxis start-up partition: never one inside the tablet.
+find_stick() {
+    for u in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent 2>/dev/null); do
+        case $(readlink -f "${u%/uevent}") in */usb[0-9]*) echo "/dev/$(basename "${u%/uevent}")"; return 0;; esac
+    done
+    return 1
+}
+i=0; while [ $i -lt 40 ] && ! p=$(find_stick); do sleep 0.5; i=$((i + 1)); done
+if [ -n "$p" ] && mount -t vfat "$p" "$stick"; then
+    n=1; while [ -e "$stick/book2-logs/$n" ]; do n=$((n + 1)); done
+    out=$stick/book2-logs/$n; mkdir -p "$out"; echo "$out" > /run/book2-out
+    echo "try $try reached Linux, $(uname -r)" > "$out/try.txt"
+    # Whatever has piled up goes out in one write: line by line, the notes fell
+    # 20 s behind, and a reset would have taken the lines that matter.
+    dmesg --follow 2>&1 | dd of="$out/kernel-live.txt" bs=64k oflag=sync status=none &
+    # This way of starting works: keep it.
+    if [ -n "$try" ] && [ -e "$stick/book2/grubenv" ]; then
+        { printf '# GRUB Environment Block\nnext=%s\nstage=%s-reached-linux\n' "$try" "$try"
+          head -c 1024 /dev/zero | tr '\0' '#'; } | head -c 1024 > "$stick/book2/grubenv"
+        sync "$stick/book2/grubenv"
+    fi
+    say "notes go to book2-logs/$n"
+else
+    say "no stick found after 20 s"
+fi
+
+[ "$1" = stick ] && exit 0   # book2-test, looking for the stick once more
+grep -q book2.usbonly /proc/cmdline && { say "only USB, as asked"; exit 0; }
+# A part that an earlier start never came back from is left alone this time, also by udev.
+bad=$(cat "$stick"/book2-logs/*/last-part.txt 2>/dev/null | grep -v '^none')
+for d in $bad; do
+    [ -e "/sys/bus/platform/devices/$d/driver_override" ] || continue
+    echo book2-skip > "/sys/bus/platform/devices/$d/driver_override"
+    say "leaving out $d: an earlier start stopped there"
+    echo "$d" >> "$out/left-out.txt"
+done
+for d in /sys/bus/platform/devices/*; do
+    [ -e "$d/driver" ] || [ ! -e "$d/modalias" ] && continue
+    [ "$(cat "$d/driver_override" 2>/dev/null)" = book2-skip ] && continue
+    say "next part: ${d##*/}"
+    [ -n "$out" ] && { echo "${d##*/}" > "$out/last-part.txt"; sync "$out/last-part.txt"; }
+    echo add > "$d/uevent"
+    udevadm settle --timeout=5
+done
+say "every part tried"
+[ -n "$out" ] && echo "none: every part was tried" > "$out/last-part.txt"
+[ -n "$out" ] && sync -f "$out"
+exit 0

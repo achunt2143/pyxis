@@ -1,5 +1,5 @@
 """initrd-gpu loads the driver of every display adapter, and of nothing else."""
-import os, subprocess, tempfile, unittest
+import os, subprocess, tempfile, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +35,39 @@ class InitrdGpu(unittest.TestCase):
 
     def test_no_devices(self):
         self.assertEqual(self.run_with({}), (0, []))
+
+    def snapdragon(self, loaded, card_after=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            dev = tmp / "platform/ae00000.display-subsystem"
+            dev.mkdir(parents=True)
+            (dev / "modalias").write_text("of:Ndisplay-subsystemT(null)Cqcom,sdm845-mdss\n")
+            (tmp / "modules").mkdir()
+            card = dev / "ae01000.display-controller/drm/card1/card1-eDP-1"
+            fake = tmp / "modprobe"
+            fake.write_text("#!/bin/sh\n" + (f"mkdir {tmp}/modules/msm\n" if loaded else "exit 1\n")
+                            + (f"(sleep {card_after}; mkdir -p {card}) >/dev/null 2>&1 &\n" if card_after else ""))
+            fake.chmod(0o755)
+            env = dict(os.environ, PYXIS_PCI_DEVICES=str(tmp / "none"), PYXIS_PLATFORM_DEVICES=str(tmp / "platform"),
+                       PYXIS_MODULES=str(tmp / "modules"), PYXIS_MODPROBE=str(fake), PYXIS_SCREEN_TRIES="15")
+            began = time.monotonic()
+            code = subprocess.run(["sh", INITRD / "libexec/pyxis/initrd-gpu"], env=env).returncode
+            return code, time.monotonic() - began, card.exists()
+
+    def test_a_phone_chip_is_waited_for(self):
+        code, took, there = self.snapdragon(True, 0.5)
+        self.assertEqual((code, there), (0, True))
+        self.assertLess(took, 1.4)
+
+    def test_a_screen_that_never_comes_does_not_stop_the_start(self):
+        code, took, _ = self.snapdragon(True)
+        self.assertEqual(code, 0)
+        self.assertGreater(took, 1.4)
+
+    def test_without_its_driver_there_is_no_wait(self):
+        code, took, _ = self.snapdragon(False)
+        self.assertEqual(code, 0)
+        self.assertLess(took, 1)
 
     def test_it_runs_before_the_splash(self):
         unit = (INITRD / "lib/systemd/system/plymouth-start.service.d/10-pyxis.conf").read_text()

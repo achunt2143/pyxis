@@ -1,0 +1,14 @@
+[Unit]
+Description=The right time before there is a network
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/pyxis
+Before=systemd-timesyncd.service time-set.target sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/w737-clock restore
+
+[Install]
+WantedBy=sysinit.target

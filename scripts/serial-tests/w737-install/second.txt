@@ -1,0 +1,15 @@
+# After a start that never reached the desktop: entry 2, which shows what it does.
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+stick() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent); do case $(readlink -f ${p%/uevent}) in */usb[0-9]*) basename ${p%/uevent};; esac; done; }
+#!must pyxis.try=2
+cat /proc/cmdline
+# This one leaves out what it could have been: the graphics chip's driver, the screen's and sound.
+#!must BASIC-GRAPHICS
+grep -q 'blacklist=[^ ]*msm,[^ ]*snd_soc_sdm845' /proc/cmdline && echo BASIC''-GRAPHICS
+#!must next=3
+mkdir -p /run/s; mount /dev/vda1 /run/s && grep -a next= /run/s/pyxis/grubenv; umount /run/s
+#!must NO-SPLASH
+pgrep plymouthd || echo NO''-SPLASH
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r

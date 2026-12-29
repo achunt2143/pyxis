@@ -23,6 +23,15 @@ else
 fi
 apps_dir=usr/share/pyxis/apps
 
+# Where this image's machine code was built: target/, or target/arm64/ for
+# ARM (scripts/build-arm64.sh, PYXIS_ARCH=arm64 scripts/build-kernel.sh).
+arch="${ARCHITECTURE:-x86-64}"
+case "$arch" in
+    x86-64) built="$root/target"; bin_dir="$built/release" ;;
+    arm64) built="$root/target/arm64"; bin_dir="$built/cargo/aarch64-unknown-linux-gnu/release" ;;
+    *) echo "[mkosi.sync] ERROR: nothing is built for $arch" >&2; exit 1 ;;
+esac
+
 rm -rf "$out"
 mkdir -p "$out/usr/bin" "$out/$apps_dir" "$out/etc"
 
@@ -71,8 +80,8 @@ bins=(echo-daemon echo-cli shift shift-daemon evo gecko-shell
       pyxis-wlctx pyxis-wlprobe)
 missing=()
 for b in "${bins[@]}"; do
-    if [ -f "$root/target/release/$b" ]; then
-        install -m 0755 "$root/target/release/$b" "$out/usr/bin/$b"
+    if [ -f "$bin_dir/$b" ]; then
+        install -m 0755 "$bin_dir/$b" "$out/usr/bin/$b"
     else
         missing+=("$b")
     fi
@@ -110,6 +119,10 @@ copy_tree() {
 # --- vela (stage_gecko) ----------------------------------------------------
 if [ -n "${VELA_DIST:-}" ]; then
     vela_dist="$VELA_DIST"
+elif [ "$arch" = arm64 ]; then
+    # A copy with its symbols already gone (scripts/strip-vela-arm64.sh): the
+    # tools tree's strip only reads this PC's own kind of program.
+    vela_dist="$built/vela"
 elif [ -x "$root/target/gecko-src/esr153/obj-vela-esr153/dist/bin/vela" ]; then
     vela_dist="$root/target/gecko-src/esr153/obj-vela-esr153/dist/bin"
 else
@@ -125,6 +138,8 @@ if [ -x "$vela_dist/vela" ]; then
     for f in "$root"/gecko/patches/pyxis/toolkit/actors/PyxisBridge*.sys.mjs; do
         install -m 0644 "$f" "$out/usr/lib/pyxis-gecko/actors/$(basename "$f")"
     done
+    mkdir -p "$out/usr/share/pyxis"
+    "$root/scripts/vela-id.sh" "$out/usr/lib/pyxis-gecko" > "$out/usr/share/pyxis/vela-id"
     # Unstripped, libxul alone is 2.3 GiB and the root slot is 3 GiB: never
     # skip this quietly. (A tools tree built before binutils and file joined
     # ToolsTreePackages has neither; move target/mkosi/tools aside to rebuild it.)
@@ -132,22 +147,33 @@ if [ -x "$vela_dist/vela" ]; then
         log "ERROR: no strip or file in the tools tree, so vela can't be stripped"
         exit 1
     fi
-    log "stripping vela's ELF files"
-    find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
+    [ "$arch" = arm64 ] || log "stripping vela's ELF files"
+    [ "$arch" = arm64 ] || find "$out/usr/lib/pyxis-gecko" -maxdepth 1 -type f -print0 |
         while IFS= read -r -d '' f; do
             file "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
         done
     # An app's first start, ready made (scripts/make-profile-seed.sh). For this
     # build of vela only.
-    seed="$root/target/profile-seed"
+    seed="$built/profile-seed"
     if [ "$(cat "$seed.for" 2>/dev/null)" = "$(stat -L -c '%s %Y' "$vela_dist/libxul.so")" ]; then
         copy_tree "" "$seed" "$out/usr/share/pyxis/profile-seed"
+        if ! cmp -s "$seed.id" "$out/usr/share/pyxis/vela-id"; then
+            log "WARNING: the profile seed was made with other scripts: left out its start-up cache (scripts/make-profile-seed.sh)"
+            rm -rf "$out/usr/share/pyxis/profile-seed/startupCache"
+        fi
     else
         rm -rf "$out/usr/share/pyxis/profile-seed"
         log "WARNING: no profile seed for this vela: each app's first start will be slow (scripts/make-profile-seed.sh)"
     fi
 else
     log "no vela build at $vela_dist: image will have no shell (gecko/BUILD_RUNBOOK.md)"
+fi
+
+# opkg takes packages of the machine's own kind.
+if [ "$arch" = arm64 ]; then
+    mkdir -p "$out/etc/opkg"
+    sed 's/^arch x86_64 10$/arch aarch64 10/' "$root/system/etc/opkg/opkg.conf" > "$out/etc/opkg/opkg.conf"
+    grep -qx 'arch aarch64 10' "$out/etc/opkg/opkg.conf" || { log "ERROR: opkg.conf has no x86_64 line to change"; exit 1; }
 fi
 
 # --- acceptance / incoming ipks (for dev/test images, no sudo) ---------------
@@ -162,6 +188,19 @@ if [ -n "$dev_ipk" ] && [ -f "$dev_ipk" ]; then
 fi
 
 # --- Bloom and the apps (stage_bloom_app, _stage_pyxis_app) ----------------
+# A build older than its sources would go in without a word, and the image look
+# fine: the first ARM image had apps from two weeks before in it (2026-12-27).
+fresh_build() {  # built folder, then what it is built from
+    local dist="$1" built newer; shift
+    [ -d "$dist" ] || return 0
+    built=$(find "$dist" -type f -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
+    newer=$(find "$@" "$exp/packages/app-sdk/src" "$exp/package-lock.json" -type f -newer "$built" \
+        -not -path '*/__tests__/*' -not -name '*.test.*' -print -quit)
+    [ -z "$newer" ] && return 0
+    log "ERROR: $dist is older than $newer; run: make pyxis-build"
+    exit 1
+}
+
 stage_app() {  # id short name category display permissions-json-list
     local id="$1" short="$2" name="$3" cat="$4" display="$5" perms="$6"
     local pkg="$exp/packages/apps/$short" src="$exp/packages/apps/$short/dist"
@@ -170,6 +209,7 @@ stage_app() {  # id short name category display permissions-json-list
         log "no $id build at $src (npm run build), skipping"
         return
     fi
+    fresh_build "$src" "$pkg/src" "$pkg/index.html" "$pkg/package.json" "$pkg/vite.config.ts"
     copy_tree a "$src" "$dest/webroot"
     if [ -f "$pkg/manifest.webapp" ]; then
         cp "$pkg/manifest.webapp" "$dest/manifest.webapp"
@@ -193,6 +233,7 @@ EOF
 # Bloom has no package manifest: its manifest is written here (verbatim from
 # create-rootfs.sh stage_bloom_app).
 if [ -d "$exp/dist" ]; then
+    fresh_build "$exp/dist" "$exp/src" "$exp/index.html" "$exp/overlay.html" "$exp/public" "$exp/package.json" "$exp/vite.config.ts"
     copy_tree a "$exp/dist" "$out/$apps_dir/org.pyxis.bloom/webroot"
     cat > "$out/$apps_dir/org.pyxis.bloom/manifest.webapp" <<'EOF'
 {
@@ -284,8 +325,8 @@ fi
 # --- the custom kernel (build-kernel.sh) -------------------------------------
 # Laid out as a distribution kernel (/usr/lib/modules/<release>/vmlinuz) so
 # mkosi's initrd and UKI machinery find it.
-kimg="$root/target/boot/vmlinuz-pyxis"
-kbuild="$(ls -d "$root"/target/kernel/linux-* 2>/dev/null | head -n1 || true)"
+kimg="$built/boot/vmlinuz-pyxis"
+kbuild="$(ls -d "$built"/kernel/linux-*/ 2>/dev/null | head -n1 || true)"
 if [ -f "$kimg" ] && [ -n "$kbuild" ]; then
     if [ -f "$kbuild/include/config/kernel.release" ]; then
         krel="$(tr -d '[:space:]' < "$kbuild/include/config/kernel.release")"
@@ -293,8 +334,8 @@ if [ -f "$kimg" ] && [ -n "$kbuild" ]; then
         krel="$(make -s -C "$kbuild" kernelrelease)"
     fi
     mkdir -p "$out/usr/lib/modules/$krel"
-    if [ -d "$root/target/kernel-modules/lib/modules/$krel" ]; then
-        copy_tree a "$root/target/kernel-modules/lib/modules/$krel" "$out/usr/lib/modules/$krel"
+    if [ -d "$built/kernel-modules/lib/modules/$krel" ]; then
+        copy_tree a "$built/kernel-modules/lib/modules/$krel" "$out/usr/lib/modules/$krel"
         rm -f "$out/usr/lib/modules/$krel/build"
     fi
     cp "$kimg" "$out/usr/lib/modules/$krel/vmlinuz"

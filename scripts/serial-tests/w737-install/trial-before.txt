@@ -1,0 +1,34 @@
+# Pyxis started from the stick, to try it (run.sh). After this, the Setup app's own pages:
+# alpha7-install/1-live-clicks.txt, which run.sh slows down for this emulator.
+W() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo; }
+# Entry 1 of the stick's menu, and it wrote down the next one before it started Linux.
+#!must pyxis.live=1
+cat /proc/cmdline
+#!must ENTRY-1-WITH-GRAPHICS-AND-SOUND
+grep -q 'pyxis.try=1' /proc/cmdline && ! grep -Eq 'blacklist=[^ ]*(msm|dispcc|q6v5_pas|snd_soc)' /proc/cmdline && grep -q 'blacklist=[^ ]*isl9238_charger' /proc/cmdline && echo ENTRY-1''-WITH-GRAPHICS-AND-SOUND
+#!must RUNS-FROM-THE-STICK
+echo "root $(findmnt -no SOURCE /), medium $(findmnt -no SOURCE,FSTYPE,OPTIONS /run/pyxis/medium)"; case $(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /run/pyxis/medium))) in */usb[0-9]*) [ "$(findmnt -no FSTYPE /var)" = tmpfs ] && echo RUNS''-FROM-THE-STICK;; esac
+# The tablet's clock starts in 1970 without a network: the installer's files must not be
+# "from the future" then.
+#!must CLOCK-IS-LATER
+[ "$(date +%s)" -gt "$(stat -c %Y /run/pyxis/medium/pyxis/SHA256SUMS.gpg)" ] && echo CLOCK''-IS-LATER; date; journalctl -b --no-pager -u pyxis-live-root | tail -n 5
+firmware() { for d in /sys/class/block/sd*; do [ -e $d/partition ] && continue; w=$(readlink -f $d/device); [ "$(cat $w/../../scsi_host/host*/proc_name)" = ufshcd ] && [ "${w##*:}" != 0 ] && echo ${d##*/} && ls $d/ | grep "^${d##*/}"; done; }
+#!must FIRMWARE-READ-ONLY
+bad=; for d in $(firmware); do [ "$(blockdev --getro /dev/$d)" = 1 ] || bad="$bad $d"; done; echo $(firmware); [ -z "$bad" ] && [ "$(firmware | wc -w)" -ge 12 ] && echo FIRMWARE''-READ-ONLY || echo "writable:$bad"
+#!must MODE-live
+echo-cli call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+# The stick is listed, with its reason; the tablet's own disk once; its firmware never. (The
+# emulator adds a small disk of its own on another bus, which is too small.)
+#!must OFFERS-1-of-UFS-and-the-stick
+echo-cli call org.pyxis.setup listDisks > /run/disks; tr -d ' \n' < /run/disks | tr '{' '\n' | grep '"id"' | grep -v '"transport":"virtio"' | tee /run/d; echo "OFFERS-$(grep '"bootMedium":false' /run/d | grep -c '"tooSmall":false')-of-UFS$([ $(wc -l < /run/d) = 2 ] && grep -q '"bootMedium":true' /run/d && echo -and-the-stick)"
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must SETUP-OPEN
+for i in $(seq 1 400); do W | grep -q '"app_id": "org.pyxis.setup"' && break; sleep 2; done; W | grep -q '"app_id": "org.pyxis.setup"' && echo SETUP''-OPEN
+# An app that is open doesn't hold on to a drive that was ejected since.
+#!must APP-LETS-GO-OF-DRIVES
+app=$(pgrep -f 'pyxis-wlctx .*org.pyxis.setup' | head -n 1); has() { grep -c ' /run/a-drive ' /proc/$app/mountinfo; }; mkdir -p /run/a-drive; mount -t tmpfs a-drive /run/a-drive; on=$(has); umount /run/a-drive; echo "app $app: $on, then $(has)"; [ "$on" = 1 ] && [ "$(has)" = 0 ] && echo APP''-LETS-GO-OF-DRIVES
+# The start menu on the stick is told that this entry works.
+#!must STICK-MENU-next=1
+for i in $(seq 1 60); do [ -e /run/pyxis/start-noted ] && break; sleep 2; done; p=$(for u in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent); do case $(readlink -f ${u%/uevent}) in */usb[0-9]*) basename ${u%/uevent};; esac; done); mkdir -p /run/s; for i in $(seq 1 60); do mount -o ro /dev/$p /run/s 2>/dev/null && break; sleep 1; done; echo "STICK-MENU-$(grep -a next= /run/s/pyxis-tablet/grubenv)"; ls /run/s/pyxis-logs/live; umount /run/s
+sleep 60

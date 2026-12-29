@@ -8,7 +8,9 @@
 # there. One mechanism serves both the optical disc and the USB disk:
 #
 #   1. find the device whose ISO9660 label starts with PYXIS_ (sr0 on a CD,
-#      the stick's first partition, which xorriso makes the ISO, on USB),
+#      the stick's first partition, which xorriso makes the ISO, on USB; or a
+#      partition of a stick that holds other things as well, which is ext4:
+#      scripts/w737-stick.sh),
 #   2. mount it read-only at /run/pyxis/medium (kept after switch-root: the
 #      live session and the installer read the channel directory from it),
 #   3. attach live/root.img to a read-only loop device. udev then publishes
@@ -25,9 +27,13 @@ n=0
 while :; do
     for dev in /dev/disk/by-label/PYXIS_*; do
         [ -e "$dev" ] || continue
-        if mount -t iso9660 -o ro "$dev" "$medium" 2>/dev/null; then
+        if mount -t iso9660 -o ro "$dev" "$medium" 2>/dev/null || mount -t ext4 -o ro "$dev" "$medium" 2>/dev/null; then
             if [ -f "$medium/live/root.img" ]; then
                 say "medium $(readlink -f "$dev"), root image found"
+                # A machine whose clock forgets the time (a tablet's starts in 1970) would
+                # find the installer's files signed in the future, and refuse them.
+                signed="$(stat -c %Y "$medium/pyxis/SHA256SUMS.gpg" 2>/dev/null || echo 0)"
+                [ "$(date +%s)" -gt "$signed" ] || date -u -s "@$((signed + 1))" || true
                 loop="$(losetup --read-only --find --show "$medium/live/root.img")"
                 say "root image on $loop"
                 exit 0

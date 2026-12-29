@@ -1,0 +1,7 @@
+#!/bin/sh
+# The kernel and the tablet's description go beside the image, not in it.
+set -e
+cp "$BUILDROOT"/boot/vmlinuz-* "$OUTPUTDIR/vmlinuz"
+cp "$BUILDROOT"/usr/lib/linux-image-*/qcom/sdm850-samsung-w737.dtb "$OUTPUTDIR/kernel.dtb"
+cp "$BUILDROOT"/boot/config-* "$OUTPUTDIR/kernel.config"
+rm -rf "$BUILDROOT"/boot/* "$BUILDROOT"/usr/lib/linux-image-*

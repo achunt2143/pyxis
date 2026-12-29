@@ -1,0 +1,17 @@
+# As systemd-bless-boot.service, for a start menu that isn't systemd's.
+[Unit]
+Description=Keep the version on trial: this start was good
+DefaultDependencies=no
+Requires=boot-complete.target
+After=local-fs.target boot-complete.target
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=pyxis.trial=1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/update-board bless
+
+[Install]
+WantedBy=multi-user.target

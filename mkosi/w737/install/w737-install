@@ -1,0 +1,433 @@
+#!/bin/bash
+# Puts Pyxis on the Galaxy Book2 tablet's own storage, from the stick, in place of Windows.
+# It is all there is in this start: the first files (initrd), and this on the screen. The
+# stick's desktop has the Setup app for it, whose helper (../tree/.../setup-board) uses the
+# same functions from here; this is for when that desktop doesn't start, and to put a newer
+# system in without touching accounts and files.
+# scripts/build-w737.sh makes the stick's files; the plan is
+# docs/internal/pyxis-galaxy-book2-plan.md, stage 5.
+#
+# The rules:
+#   - Nothing on the tablet changes before every check has passed and the person has
+#     typed the words. Until then its storage is read-only.
+#   - The storage is six disks. Five hold what starts the tablet and its radio's
+#     calibration, which nothing can replace: they are copied to the stick, and never
+#     written.
+#   - On the sixth only the Windows partition is replaced. Its small recovery partitions
+#     stay: their menu is the one known way to start this tablet from a stick.
+#   - The start-up files change last, after what was written has been read back.
+#   - A Pyxis that is already there can be updated: its accounts and files stay.
+# scripts/tests/test_w737_install.py tries the decisions (PYXIS_INSTALL_LIB=1 defines
+# them and does nothing), scripts/serial-tests/w737-install the whole.
+set -u
+at=/run/pyxis/stick
+in=$at/pyxis-tablet
+esp=/run/pyxis/esp
+sys=${PYXIS_SYS:-/sys}
+words=" $(cat /proc/cmdline 2>/dev/null) "
+changed=
+log=${PYXIS_INSTALL_LOG:-/run/pyxis/install.txt}
+GiB=$((1024 * 1024 * 1024))
+SECTOR=4096
+exec {keys}<&0   # the person, also where a loop reads something else
+
+say() { printf '%s\n' "$*"; printf '[%s] %s\n' "$(cut -d' ' -f1 /proc/uptime)" "$*" >> "$log"; }
+step() { printf '\n'; say "$*"; keep; }
+note() { printf '    %s\n' "$*" >> "$log"; }
+
+# What there is so far, onto the stick: a tablet that stops takes the rest with it.
+keep() {
+    mountpoint -q "$at" 2>/dev/null || return 0
+    mkdir -p "$at/pyxis-logs/install"
+    cp "$log" "$at/pyxis-logs/install/install.txt"
+    dmesg > "$at/pyxis-logs/install/kernel.txt" 2>/dev/null
+    sync -f "$at"
+}
+
+finish() { # finish reboot|poweroff
+    keep
+    journalctl -b --no-pager -o short-monotonic > "$at/pyxis-logs/install/journal.txt" 2>/dev/null
+    sync
+    mountpoint -q "$esp" && umount "$esp"
+    mountpoint -q "$at" && umount "$at"
+    systemctl --no-block "$1"
+    sleep 600
+}
+
+stop() {
+    printf '\n'
+    say "Stopped: $*"
+    if [ -z "$changed" ]; then
+        say "Nothing on the tablet was changed."
+    else
+        say "Pyxis is not finished on the tablet. Start from the stick again to finish it."
+    fi
+    if [ "$(storage_errors)" -gt 0 ]; then
+        case "$words" in
+            *" pyxis.storage=slow "*) say "The tablet's storage made errors, also at its slowest." ;;
+            *) next_start 4 && say "The tablet's storage made errors. The next start from the stick runs it slower." ;;
+        esac
+    fi
+    printf '\nPress Enter to turn the tablet off. Then bring the stick back to the PC. '
+    read -r _ <&"$keys"
+    finish poweroff
+}
+
+next_start() { # which entry of the stick's menu to take next time
+    { printf '# GRUB Environment Block\nnext=%s\n' "$1"; head -c 1024 /dev/zero | tr '\0' '#'; } \
+        | head -c 1024 > "$in/grubenv.new" && mv -f "$in/grubenv.new" "$in/grubenv" && sync -f "$at"
+}
+
+# --- finding things --------------------------------------------------------------
+
+partitions_named() { # partitions_named NAME: every one, with where it is attached
+    local u
+    for u in "$sys"/class/block/*/uevent; do
+        grep -qxF "PARTNAME=$1" "$u" 2>/dev/null || continue
+        u=${u%/uevent}; echo "${u##*/} $(readlink -f "$u")"
+    done
+}
+
+find_stick() {
+    local name where
+    while read -r name where; do
+        case $where in */usb[0-9]*) ;; *) continue ;; esac
+        mkdir -p "$at"
+        mount -t vfat -o rw,flush,umask=022 "/dev/$name" "$at" 2>/dev/null || continue
+        [ -e "$in/sums" ] && return 0
+        umount "$at"
+    done < <(partitions_named PYXIS-ESP)
+    return 1
+}
+
+# The tablet's own disks: "NAME PART" a line. `ufshcd` is the driver of its kind of
+# storage: no stick and no other disk has it.
+inside_disks() {
+    local d where
+    for d in "$sys"/class/block/sd*; do
+        [ -e "$d" ] && [ ! -e "$d/partition" ] || continue
+        where=$(readlink -f "$d/device") || continue
+        [ "$(cat "$where"/../../scsi_host/host*/proc_name 2>/dev/null)" = ufshcd ] || continue
+        echo "${d##*/} ${where##*:}"
+    done
+}
+
+# What the tablet's battery says, when its driver answers: nothing if not.
+battery() {
+    local b
+    for b in "$sys"/class/power_supply/*/capacity; do
+        [ -e "$b" ] && cat "$b" 2>/dev/null && return 0
+    done
+}
+
+# --- the partition table ---------------------------------------------------------
+
+# Reads `sfdisk -d` and prints what may be replaced: "FIRST-SECTOR END KIND NUMBERS".
+# KIND is windows, or pyxis when it is already there. Nothing printed: not a disk to touch.
+region() {
+    awk -v big="$((50 * GiB / SECTOR))" '
+        /^\/dev\// {
+            n = $1; sub(/^.*[^0-9]/, "", n)
+            start = $0; sub(/.*start= */, "", start); sub(/,.*/, "", start)
+            size = $0; sub(/.*size= */, "", size); sub(/,.*/, "", size)
+            name = $0; if (!sub(/.*name="/, "", name)) name = ""; sub(/".*/, "", name)
+            start += 0; size += 0
+            s[n] = start; e[n] = start + size
+            if (name == "Basic data partition" && size >= big) { w = n; windows++ }
+            else if (name ~ /^pyxis_/ || name == "_empty" || name == "pyxis-data") {
+                ours[n] = 1; count++
+                if (!count1++ || start < from) from = start
+                if (start + size > to) to = start + size
+            } else keep[n] = 1
+        }
+        END {
+            if (windows == 1 && !count) { print s[w], e[w], "windows", w; exit }
+            if (windows || count < 3) exit
+            for (n in keep) if (s[n] < to && e[n] > from) exit
+            list = ""; for (n = 1; n < 129; n++) if (n in ours) list = list (list == "" ? "" : ",") n
+            print from, to, "pyxis", list
+        }'
+}
+
+# The new table: the old one without what is replaced, and Pyxis there instead. Every
+# other line stays as it is, its place, kind and identity included.
+new_table() { # new_table DISK OLD FROM END NUMBERS ROOT-ID LABEL ROOT-TYPE; numbers in $new
+    local disk=$1 old=$2 from=$3 end=$4 numbers=,$5, id=$6 label=$7 type=$8 n slot three=$((3 * GiB / SECTOR))
+    new=()
+    for n in $(seq 1 128); do
+        [ "${#new[@]}" -lt 3 ] || break
+        case $numbers in *",$n,"*) new+=("$n"); continue ;; esac
+        grep -q "^$disk$n :" "$old" || new+=("$n")
+    done
+    {
+        sed -n '/^\/dev\//!p' "$old"
+        grep '^/dev/' "$old" | while IFS= read -r line; do
+            slot=${line%% :*}; slot=${slot#"$disk"}
+            case $numbers in *",$slot,"*) continue ;; esac
+            [ "$slot" != 1 ] || line=$(printf '%s\n' "$line" | sed 's/name="[^"]*"/name="PYXIS-ESP"/')
+            printf '%s\n' "$line"
+        done
+        echo "$disk${new[0]} : start=$from, size=$three, type=$type, uuid=$id, name=\"$label\""
+        echo "$disk${new[1]} : start=$((from + three)), size=$three, type=$type, name=\"_empty\""
+        echo "$disk${new[2]} : start=$((from + 2 * three)), size=$((end - from - 2 * three)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"pyxis-data\""
+    } > "$old.new"
+}
+
+# --- the storage's health --------------------------------------------------------
+
+# Every sign of trouble the driver or the disk layer has given since the start.
+storage_errors() {
+    dmesg | grep -cE 'ufshc.*(err_handler started|dvfs failed|abort|link startup failed|reset.* failed)|(I/O|critical [a-z]+) error, dev sd'
+}
+
+# It used to fail while idle, about a second after the last read (stage 1). So: rest,
+# read, rest, read, all over the disk.
+steady() { # steady DISK SECONDS-OF-REST
+    local size=$(($(cat "$sys/class/block/$1/size") * 512)) i
+    for i in 0 1 2 3 4 5 6 7; do
+        sleep "$2"
+        dd if="/dev/$1" of=/dev/null bs=4M iflag=direct,skip_bytes skip=$((size / 8 * i / 4194304 * 4194304)) \
+            count=64 status=none 2>> "$log" || return 1
+        printf '.'
+        [ "$(storage_errors)" -eq 0 ] || return 1
+    done
+}
+
+read_back() { # read_back DEVICE BYTES: its sum, from the storage itself
+    blockdev --flushbufs "$1"
+    dd if="$1" bs=4M iflag=direct,count_bytes count="$2" status=none | sha256sum | cut -d' ' -f1
+}
+
+copy_checked() { # copy_checked FROM TO
+    cp "$1" "$2.new" && sync -f "$2.new" && echo 1 > /proc/sys/vm/drop_caches && cmp "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+
+# One line of the table, one value of it: value TABLE DISK NUMBER uuid
+value() { sed -n "s|^$2$3 :.*[ ,]$4=\"\{0,1\}\([^\",]*\).*|\1|p" "$1" | tr 'A-Z' 'a-z'; }
+
+unpack() { # unpack FILE DEVICE BYTES SUM: written, and read back the same
+    xz -dc -T0 "$1" 2>> "$log" | dd of="$2" bs=4M iflag=fullblock oflag=direct conv=fsync,nocreat status=none 2>> "$log" || return 1
+    [ "$(read_back "$2" "$3")" = "$4" ]
+}
+
+# The start-up files, onto the tablet's start-up partition (mounted at $esp). FROM has what
+# scripts/build-w737.sh made: the same files for this installer and for the Setup app.
+start_files() { # start_files FROM ROOT-ID normal|slow
+    local from=$1 id=$2 storage=$3 dtb=tablet.dtb n
+    [ "$storage" = normal ] || dtb=tablet-slow.dtb
+    mkdir -p "$esp/pyxis" "$esp/EFI/debian" "$esp/EFI/BOOT" "$esp/EFI/Microsoft/Boot"
+    # An update makes a second folder (../tree/.../update-board). Installed from here, this is the one.
+    rm -rf "$esp/pyxis-2"
+    printf 'set root_id=%s\nset storage=%s\n' "$id" "$storage" > /run/pyxis/root.cfg
+    { copy_checked "$from/linux" "$esp/pyxis/linux" && copy_checked "$from/initrd" "$esp/pyxis/initrd" \
+        && copy_checked "$from/initrd-logs" "$esp/pyxis/initrd-logs" && copy_checked "$from/initrd-install" "$esp/pyxis/initrd-install" \
+        && copy_checked "$from/$dtb" "$esp/pyxis/tablet.dtb" \
+        && copy_checked "$from/grubenv-new" "$esp/pyxis/grubenv" && copy_checked /run/pyxis/root.cfg "$esp/pyxis/root.cfg" \
+        && copy_checked "$from/installed.cfg" "$esp/EFI/debian/grub.cfg"; } >> "$log" 2>&1 \
+        || stop "the start-up files could not be written"
+    # Only with the storage at full speed: its description says nothing of a slower one.
+    rm -f "$esp/pyxis/tablet-graphics.dtb"
+    if [ "$storage" = normal ]; then
+        copy_checked "$from/tablet-graphics.dtb" "$esp/pyxis/tablet-graphics.dtb" >> "$log" 2>&1 || stop "the start-up files could not be written"
+    fi
+    # The tablet starts Windows' own file. It gets ours by that name, and Windows' stays
+    # beside it: the start menu can still open Windows' recovery with it.
+    for n in EFI/Microsoft/Boot/bootmgfw EFI/BOOT/BOOTAA64; do
+        if [ -e "$esp/$n.efi" ] && [ ! -e "$esp/$n-windows.efi" ] && ! cmp -s "$esp/$n.efi" "$from/BOOTAA64.EFI"; then
+            copy_checked "$esp/$n.efi" "$esp/$n-windows.efi" >> "$log" 2>&1 || stop "Windows' start-up file could not be kept"
+        fi
+        copy_checked "$from/BOOTAA64.EFI" "$esp/$n.efi" >> "$log" 2>&1 || stop "the start-up file could not be written"
+    done
+}
+
+# --- the whole of it -------------------------------------------------------------
+
+main() {
+    local same= n name lun disk others=() old label id type bytes sum from end kind numbers answer free root data file
+    local root_bytes root_sum data_bytes data_sum erase='erase windows' update=
+    mkdir -p /run/pyxis; : > "$log"
+    dmesg -n 1
+    printf '\033[2J\033[H'
+    say "PYXIS FOR THIS TABLET"
+    say "Keep the power and the stick plugged in."
+
+    step "1 of 6  Looking at the stick"
+    n=0
+    until find_stick; do
+        n=$((n + 1)); [ $n -lt 90 ] || stop "the Pyxis files on the stick were not found"
+        sleep 1
+    done
+    rm -rf "$at/pyxis-logs/install-before"
+    [ ! -d "$at/pyxis-logs/install" ] || mv "$at/pyxis-logs/install" "$at/pyxis-logs/install-before"
+    # Nothing is wrong with the stick: its menu goes back to the desktop.
+    next_start 1
+    (cd "$at" && sha256sum --quiet -c "$in/sums") >> "$log" 2>&1 || stop "the files on the stick are damaged"
+    . "$in/facts"   # label, type, root_bytes, root_sum, data_bytes, data_sum
+    say "        The files are whole."
+    n=$(battery); note "battery: ${n:-not known}"
+    [ "${n:-100}" -ge 25 ] || stop "the battery is at $n %. Charge it to 25 % first"
+
+    step "2 of 6  Looking at the tablet's storage"
+    modprobe -aq phy-qcom-qmp-ufs ufs-qcom
+    n=0
+    until [ "$(inside_disks | wc -l)" -ge 6 ]; do
+        n=$((n + 1)); [ $n -lt 60 ] || { inside_disks >> "$log"; stop "the tablet's storage did not all come up"; }
+        sleep 1
+    done
+    udevadm settle --timeout=30
+    disk=
+    while read -r name lun; do
+        blockdev --setro "/dev/$name" || stop "could not protect $name"
+        note "$name is part $lun, $(cat "$sys/class/block/$name/size") half-kilobytes"
+        if [ "$lun" = 0 ]; then disk=/dev/$name; else others+=("$name:$lun"); fi
+    done < <(inside_disks)
+    [ -n "$disk" ] || stop "the disk Windows is on was not found"
+    [ "$(blockdev --getss "$disk")" = $SECTOR ] || stop "this is not the storage this was made for"
+    old=/run/pyxis/table
+    sfdisk -d "$disk" > "$old" 2>> "$log" || stop "the list of partitions can't be read"
+    cp "$old" "$at/pyxis-logs/partitions-$(sha256sum "$old" | cut -c1-8).txt"
+    read -r from end kind numbers < <(region < "$old")
+    [ -n "${numbers:-}" ] || stop "neither Windows nor Pyxis is where it was expected"
+    [ $((end - from)) -ge $((20 * GiB / SECTOR)) ] || stop "there is too little room"
+    [ "$(value "$old" "$disk" 1 type)" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || stop "the start-up partition is not the first one"
+    mkdir -p "$esp"
+    mount -t vfat -o ro "${disk}1" "$esp" 2>> "$log" || stop "the start-up partition can't be read"
+    free=$(($(stat -f -c '%a * %S' "$esp")))
+    if [ -d "$esp/pyxis" ]; then free=$((free + $(du -sb "$esp/pyxis" | cut -f1))); fi
+    note "start-up partition: $free bytes free"; (cd "$esp" && find . -type f) >> "$log"
+    umount "$esp"
+    [ "$free" -ge $((120 * 1024 * 1024)) ] || stop "the start-up partition is too full"
+    say "        Found it: $((($(cat "$sys/class/block/${disk#/dev/}/size") * 512) / 1000000000)) GB, with $([ "$kind" = windows ] && echo Windows || echo Pyxis) on it."
+
+    step "3 of 6  Testing the storage (about a minute)"
+    printf '        '
+    if ! steady "${disk#/dev/}" 5; then
+        printf '\n'
+        note "errors: $(storage_errors)"
+        stop "the storage failed the test"
+    fi
+    printf '\n'; say "        No errors."
+    grep -s . "$sys"/bus/platform/drivers/ufshcd-qcom/*.ufshc/{power_info/*,clkscale_enable,clkgate_enable,auto_hibern8,rpm_lvl} >> "$log"
+
+    step "4 of 6  Copying the tablet's own firmware to the stick"
+    mkdir -p "$at/tablet-firmware"
+    for n in "${others[@]}"; do
+        name=${n%:*}; lun=${n#*:}
+        bytes=$(($(cat "$sys/class/block/$name/size") * 512))
+        sum=$(read_back "/dev/$name" "$bytes")
+        grep -qE "^$sum  $lun(-latest)?\.xz$" "$at/tablet-firmware/sums" 2>/dev/null && continue
+        # The first copy ever made is the one to trust: it is never replaced.
+        file=$lun.xz; [ ! -e "$at/tablet-firmware/$file" ] || file=$lun-latest.xz
+        [ $(($(stat -f -c '%a * %S' "$at"))) -gt "$bytes" ] || stop "the stick is too full for the copy"
+        dd if="/dev/$name" bs=4M iflag=direct status=none 2>> "$log" | xz -T0 -1 > "$at/tablet-firmware/new"
+        sync -f "$at"; echo 1 > /proc/sys/vm/drop_caches
+        [ "$(xz -dc "$at/tablet-firmware/new" | sha256sum | cut -d' ' -f1)" = "$sum" ] || stop "the copy of the firmware is not right"
+        mv -f "$at/tablet-firmware/new" "$at/tablet-firmware/$file"
+        { grep -v "  $file$" "$at/tablet-firmware/sums" 2>/dev/null; echo "$sum  $file"; } > "$at/tablet-firmware/sums.new"
+        mv -f "$at/tablet-firmware/sums.new" "$at/tablet-firmware/sums"
+        say "        part $lun"
+    done
+    [ "$(storage_errors)" -eq 0 ] || stop "the storage made errors while it was read"
+    say "        Copied and compared. It stays on the tablet as it is."
+
+    printf '\n'
+    if [ "$kind" = windows ]; then
+        say "Everything is ready. The next step erases Windows and all files in it."
+        say "Its small recovery partitions stay. There is no undo."
+    else
+        erase='erase pyxis'
+        for n in ${numbers//,/ }; do
+            # Of two systems, the one of this name: then there are never two of it.
+            case $(value "$old" "$disk" "$n" name) in
+                pyxis-data) data=$n ;;
+                "$label") root=$n; same=1 ;;
+                pyxis_*) [ -n "${same:-}" ] || root=$n ;;
+            esac
+        done
+        if [ -n "${root:-}" ] && [ -n "${data:-}" ] && [ "$(blkid -o value -s LABEL "$disk$data")" = pyxis-data ] \
+                && [ $(($(cat "$sys/class/block/${disk#/dev/}$root/size") * 512)) -ge "$root_bytes" ]; then
+            update='update pyxis'
+            say "Everything is ready. Pyxis is on this tablet already:"
+            say "    update pyxis   puts the new system in, and keeps accounts and files"
+            say "    erase pyxis    starts over, without them. There is no undo."
+        else
+            say "Everything is ready. The next step erases the Pyxis on this tablet,"
+            say "with its accounts and files, and installs it again. There is no undo."
+        fi
+    fi
+    keep
+    for n in 1 2 3; do
+        printf '\nType  %s  and press Enter, or only Enter to stop: ' "${update:+$update  or  }$erase"
+        read -r answer <&"$keys"
+        [ -n "$answer" ] || stop "you chose not to go on"
+        answer=$(printf '%s' "$answer" | tr 'A-Z' 'a-z' | tr -s ' ')
+        [ "$answer" != "$erase" ] || { update=; break; }
+        [ -z "$update" ] || [ "$answer" != "$update" ] || break
+        [ "$n" -lt 3 ] || stop "the words were not typed"
+    done
+    note "chosen: $answer"
+
+    step "5 of 6  Installing Pyxis (some minutes)"
+    if [ -n "$update" ]; then
+        id=$(value "$old" "$disk" "$root" uuid)
+        [ -n "$id" ] || stop "the system's partition has no identity"
+        blockdev --setrw "$disk" "$disk$data"
+        # The person's files first: with those in doubt, nothing is replaced.
+        e2fsck -fp "$disk$data" >> "$log" 2>&1 || [ $? -le 1 ] || stop "the storage for accounts and files has errors"
+        changed=1
+        [ "$(value "$old" "$disk" "$root" name)" = "$label" ] \
+            || sfdisk --no-reread --no-tell-kernel --force --part-label "$disk" "$root" "$label" >> "$log" 2>&1 \
+            || stop "the system's partition could not be named"
+    else
+        id=$(cat /proc/sys/kernel/random/uuid)
+        new_table "$disk" "$old" "$from" "$end" "$numbers" "$id" "$label" "$type"
+        root=${new[0]} data=${new[2]}
+        cp "$old.new" "$at/pyxis-logs/install/partitions-new.txt"; keep
+        sfdisk --no-act --no-reread --force "$disk" < "$old.new" >> "$log" 2>&1 || stop "the new list of partitions is not accepted"
+        blockdev --setrw "$disk"
+        changed=1
+        sfdisk --no-reread --no-tell-kernel --force --wipe never --wipe-partitions never "$disk" < "$old.new" >> "$log" 2>&1 \
+            || stop "the list of partitions could not be written"
+    fi
+    n=0
+    until blockdev --rereadpt "$disk" 2>> "$log"; do
+        n=$((n + 1)); [ $n -lt 10 ] || stop "the new partitions could not be opened"
+        sleep 1
+    done
+    udevadm settle --timeout=30
+    for n in "1 PYXIS-ESP" "$root $label" "$data pyxis-data"; do
+        grep -qxF "PARTNAME=${n#* }" "$sys/class/block/${disk#/dev/}${n%% *}/uevent" 2>/dev/null \
+            || stop "partition ${n%% *} is not what was written"
+    done
+    say "        The system"
+    unpack "$in/root.img.xz" "$disk$root" "$root_bytes" "$root_sum" || stop "the system was not written right"
+    say "        The storage for accounts and files"
+    if [ -z "$update" ]; then
+        unpack "$in/data.img.xz" "$disk$data" "$data_bytes" "$data_sum" || stop "the storage was not written right"
+    fi
+    e2fsck -fp "$disk$data" >> "$log" 2>&1 || [ $? -le 1 ] || stop "the storage has errors"
+    resize2fs "$disk$data" >> "$log" 2>&1 || stop "the storage could not be made to fill the disk"
+    e2fsck -fn "$disk$data" >> "$log" 2>&1 || stop "the storage has errors after growing"
+    [ "$(storage_errors)" -eq 0 ] || stop "the storage made errors while it was written"
+    say "        Written, and read back the same."
+
+    step "6 of 6  Making the tablet start Pyxis"
+    mount -t vfat -o rw,flush "${disk}1" "$esp" 2>> "$log" || stop "the start-up partition can't be written"
+    case "$words" in *" pyxis.storage=slow "*) n=slow ;; *) n=normal ;; esac
+    start_files "$in" "$id" "$n"
+    # The words only the emulator needs (its serial port), when this is one.
+    if [ -e "$in/emulator.cfg" ]; then cp "$in/emulator.cfg" "$esp/pyxis/"; fi
+    sync -f "$esp"; (cd "$esp" && find . -type f) >> "$log"; umount "$esp"
+    blockdev --flushbufs "$disk"
+    [ "$(storage_errors)" -eq 0 ] || stop "the storage made errors at the very end"
+
+    printf '\n'
+    say "PYXIS IS INSTALLED."
+    say "Leave the stick in: the first start writes its log there."
+    keep
+    printf '\nPress Enter to restart. '
+    read -r _ <&"$keys"
+    finish reboot
+}
+
+[ -n "${PYXIS_INSTALL_LIB:-}" ] || main

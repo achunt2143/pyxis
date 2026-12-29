@@ -1,0 +1,8 @@
+[Unit]
+Description=A time server has set the clock
+
+[Path]
+PathChanged=/run/systemd/timesync/synchronized
+
+[Install]
+WantedBy=multi-user.target

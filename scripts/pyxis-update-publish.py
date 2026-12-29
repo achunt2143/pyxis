@@ -5,6 +5,8 @@ Layout, per channel (dev, beta, stable):
 
     <base>/<channel>/pyxis_<ver>.root.raw.xz    root partition image
     <base>/<channel>/pyxis_<ver>.efi            the UKI
+    <base>/<channel>/pyxis_<ver>.boot.tar       or, for a machine a UKI can't start, its
+                                                start files (--boot-files)
     <base>/<channel>/pyxis_<ver>.json           {"version", "date", "notes"}
     <base>/<channel>/SHA256SUMS                 sha256sum format, every file above
     <base>/<channel>/SHA256SUMS.gpg             detached, binary signature of SHA256SUMS
@@ -101,7 +103,9 @@ def publish(base, args):
         sys.exit("--version needs --channel")
     if not VERSION_RE.match(args.version):
         sys.exit(f"bad --version {args.version!r}: letters, digits, . _ + - only")
-    missing = [f for f in ("root_image", "uki", "gpg_homedir", "key") if not getattr(args, f)]
+    missing = [f for f in ("root_image", "gpg_homedir", "key") if not getattr(args, f)]
+    if not args.uki and not args.boot_files:
+        missing.append("uki")
     if missing:
         sys.exit("publish needs " + ", ".join("--" + m.replace("_", "-") for m in missing))
 
@@ -115,7 +119,10 @@ def publish(base, args):
         copy_to(root_image, root_dst)
     else:
         compress_to(root_image, root_dst)
-    copy_to(Path(args.uki), chan / f"{stem}.efi")
+    if args.uki:
+        copy_to(Path(args.uki), chan / f"{stem}.efi")
+    if args.boot_files:
+        copy_to(Path(args.boot_files), chan / f"{stem}.boot.tar")
 
     meta = {
         "version": args.version,
@@ -184,6 +191,7 @@ def main(argv=None):
     ap.add_argument("--version", help="publish this version")
     ap.add_argument("--root-image", help="root partition image (.raw, or .raw.xz)")
     ap.add_argument("--uki", help="the unified kernel image (.efi)")
+    ap.add_argument("--boot-files", help="a tar of start files, for a machine a UKI can't start")
     ap.add_argument("--notes", help="release notes for pyxis_<ver>.json")
     ap.add_argument("--gpg-homedir", help="GNUPGHOME holding the signing key")
     ap.add_argument("--key", help="signing key id or fingerprint")

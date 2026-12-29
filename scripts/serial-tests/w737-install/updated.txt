@@ -1,0 +1,11 @@
+# After "update pyxis": the new system, and the account and files from before.
+#!must pyxis.try=1
+cat /proc/cmdline
+#!must SESSION-ada
+echo "SESSION-$(cat /var/lib/pyxis/session-user)"; getent passwd ada
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must RUNS-AS-ada
+ps -o user= -C vela | sort | uniq -c; ps -o user= -C vela | grep -q ada && echo RUNS''-AS-ada
+# An image with SSH (W737_SSH=1): run.sh looks who gets in.
+[ ! -e /usr/lib/pyxis/ssh/authorized_keys ] || for i in $(seq 1 60); do [ -e /run/ssh-checked ] && break; sleep 2; done

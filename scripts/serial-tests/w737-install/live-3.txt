@@ -1,0 +1,16 @@
+# After three starts of the newer version that were not healthy: the one from before again.
+#!must-not pyxis.trial=1
+cat /proc/cmdline
+#!must OLD-ONE
+V=$(sed -n 's/^IMAGE_VERSION="\?\([^"]*\)"\?$/\1/p' /usr/lib/os-release); E=/var/lib/pyxis/update/board/EFI/Linux; echo $V; case $V in *.1) ;; *) echo OLD''-ONE ;; esac
+# The helper as it is in the tree, as w737-ota.sh puts it there: the version from before may have
+# one that can't do this.
+#!must-not can't
+[ ! -e /run/tree/update-board ] || { bash /run/tree/update-board boot; systemctl restart pyxis-echo; }
+#!must OUT-OF-TRIES
+ls $E; [ -e $E/pyxis_$V.1+0-3.efi ] && echo OUT''-OF-TRIES
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must SAYS-SO
+echo-cli call org.pyxis.update -i org.pyxis.update getState | tee /run/st | tr -d ' \n' | grep -q "\"rolledBack\":{[^}]*\"$V.1\"" && echo SAYS''-SO; cat /run/st
+rm -f /etc/pyxis/health-fail

@@ -32,6 +32,8 @@ prepare() {
             skip=$(($(part "$image" $n start) / 2048)) count=$(($(part "$image" $n size) / 2048))
     done
     sfdisk -d "$image" | sed -n 's/.*name="\(pyxis_[^"]*\)".*/\1/p' > "$dir/label"
+    # Intel's and ARM's system partitions have different types.
+    sfdisk -d "$image" | sed -n 's/.*type=\([0-9A-F-]*\),.*name="pyxis_.*/\1/p' > "$dir/type"
     # With the dev marker the system takes itself for already set up.
     debugfs -w -R "rm /etc/pyxis/dev-image" "$dir/root.img" 2>/dev/null
     debugfs -R "stat /etc/pyxis/dev-image" "$dir/root.img" 2>&1 | grep -q "not found" || die "the dev marker is still there"
@@ -92,8 +94,9 @@ check() { # check DIR DISK NAME N: read it back
 }
 
 write() {
-    local dir=$1 disk=$2 sectors
+    local dir=$1 disk=$2 sectors type
     claim "$dir" "$disk"
+    type=$(cat "$dir/type" 2>/dev/null) || type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709
     [ "$sectors" -ge $((16 * 1000 * 1000 * 1000 / 512)) ] || die "Pyxis needs at least 16 GB"
 
     echo "Partitioning"
@@ -101,8 +104,8 @@ write() {
     sfdisk --quiet --wipe always --no-tell-kernel "$disk" <<EOF
 label: gpt
 size=1GiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="PYXIS-ESP"
-size=3GiB, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="$(cat "$dir/label")"
-size=3GiB, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="_empty"
+size=3GiB, type=$type, name="$(cat "$dir/label")"
+size=3GiB, type=$type, name="_empty"
 type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="pyxis-data"
 EOF
     copy "$dir" "$disk" esp 1; copy "$dir" "$disk" root 2; copy "$dir" "$disk" data 4

@@ -1,0 +1,46 @@
+# The second start: a real account, and no stick (run.sh).
+R() { echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo; }
+W() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo; }
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+stick() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent); do case $(readlink -f ${p%/uevent}) in */usb[0-9]*) basename ${p%/uevent};; esac; done; }
+#!must pyxis.try=1
+cat /proc/cmdline
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must SHELL-READY
+for i in $(seq 1 800); do R > /run/r; grep -q '"desktop": true' /run/r && grep -q '"overlay": true' /run/r && echo SHELL''-READY && break; sleep 1; done; cat /run/r
+#!must SESSION-ada
+echo "SESSION-$(cat /var/lib/pyxis/session-user)"; ps -o user= -C vela | sort | uniq -c
+#!must MODE-installed
+echo-cli call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+# Warming up has 10 s, which this emulator doesn't always keep; anything else about it counts.
+journalctl -b -u pyxis-warm-evo -o short-monotonic --no-pager | tail -n 6
+#!must-not failed
+systemctl --failed --no-legend --plain --no-pager | while read -r u rest; do [ "$u $(systemctl show -P Result $u)" = "pyxis-warm-evo.service timeout" ] || echo "$u failed: $(systemctl show -P Result $u)"; done
+sleep 30
+#!shot w737-second-start
+echo "=== an app opens ==="
+pyxis-appctl launch org.pyxis.files
+#!must FILES-OPEN
+for i in $(seq 1 500); do W | grep -q '"app_id": "org.pyxis.files"' && break; sleep 1; done; W | grep -q '"app_id": "org.pyxis.files"' && echo FILES''-OPEN
+sleep 90
+#!shot w737-files
+# Its files are listed: the call its page makes, seen in Echo's log. Then time to draw them.
+sleep 200
+#!shot w737-files-later
+grep -aiE "filesystem|refus|denied|files" /var/log/echo.log | tail -n 25 | cut -c1-200
+tail -n 15 /var/log/vela.log | cut -c1-200; top -bn1 | head -n 15
+echo "=== what the tablet remembers ==="
+# After ten minutes nothing more is saved; the note comes with the first save after the desktop.
+#!must next=1
+mkdir -p /run/s; mount /dev/$(esp) /run/s && grep -a next= /run/s/pyxis/grubenv; stat -c %s /run/s/pyxis/grubenv
+#!must LOGS-KEPT
+ls -la /run/s/pyxis-logs/*/; for f in kernel journal evo vela echo devices; do [ -s /run/s/pyxis-logs/start-1/$f.txt ] || echo "no $f"; done | grep . || echo LOGS''-KEPT
+cp /run/s/pyxis/grubenv /run/grubenv; umount /run/s
+#!must FREE
+free -m | awk '/Mem/{print "FREE", $7, "MB of", $2}'
+#!must-not PYXIS-CRASH
+journalctl -b --no-pager | grep -iE "segfault|dumped core|illegal instruction" | sed 's/^/PYXIS-CRASH /' | head
+#!must RMTFS-inactive
+echo "RMTFS-$(systemctl is-active rmtfs)"; systemctl show --no-pager -p ConditionResult rmtfs tqftpserv

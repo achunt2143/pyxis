@@ -1,0 +1,32 @@
+#!/bin/sh
+# Before rmtfs: the modem's driver, its shared memory and its settings partitions.
+
+# The Wi-Fi's own address, from the tablet's factory data, where Windows finds it. The
+# driver can't, and makes one up at every start: to the router each was a new computer,
+# with a new address to be found for it. A .link file gives it before NetworkManager looks.
+wifi_address() {
+    part=/dev/disk/by-partlabel/DPP
+    [ -e "$part" ] || sleep 1
+    mkdir -p /run/w737-factory /run/systemd/network
+    mount -t vfat -o ro,nosuid,nodev,noexec "$part" /run/w737-factory || return
+    # A type, a length (7), a count (1), then the address.
+    address=$(od -An -v -tx1 /run/w737-factory/QCOM/WLAN.PROVISION |
+        sed -nE 's/^ 01 07 01 ([0-9a-f][02468ace]( [0-9a-f]{2}){5})$/\1/p' | tr ' ' ':')
+    umount /run/w737-factory
+    case $address in '' | 00:00:00:00:00:00) echo "no Wi-Fi address in the factory data" >&2; return ;; esac
+    printf '[Match]\nDriver=ath10k_snoc\n\n[Link]\nMACAddress=%s\n' "$address" > /run/systemd/network/10-w737-wifi.link
+    udevadm control --reload
+}
+
+modprobe -a rmtfs_mem qcom_pd_mapper qcom_sysmon qcom_q6v5_mss 2>/dev/null
+n=60
+while [ $n -gt 0 ]; do
+    if [ -e /dev/qcom_rmtfs_mem1 ] && [ -e /dev/disk/by-partlabel/modemst1 ] \
+        && ls -d /sys/bus/platform/drivers/qcom-q6v5-mss/*/remoteproc/remoteproc* >/dev/null 2>&1; then
+        wifi_address
+        exit 0
+    fi
+    sleep 0.5; n=$((n - 1))
+done
+echo "the modem's driver or its settings are missing" >&2
+exit 1

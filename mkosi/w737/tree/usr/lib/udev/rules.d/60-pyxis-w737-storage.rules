@@ -1,0 +1,9 @@
+# The tablet's storage is six disks. Pyxis is on the first. The others hold what starts
+# the tablet and the modem's calibration, which nothing can replace: they are read-only
+# to everything, root included. build-w737.sh puts this in the first files too.
+ACTION!="add|change", GOTO="pyxis_w737_end"
+SUBSYSTEM!="block", GOTO="pyxis_w737_end"
+DRIVERS=="ufshcd*", ENV{PYXIS_TABLET_STORAGE}="1"
+SUBSYSTEMS=="scsi", KERNELS=="*:0:0:0", GOTO="pyxis_w737_end"
+ENV{PYXIS_TABLET_STORAGE}=="1", RUN+="/usr/sbin/blockdev --setro $devnode"
+LABEL="pyxis_w737_end"

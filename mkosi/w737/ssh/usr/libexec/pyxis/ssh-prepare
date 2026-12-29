@@ -1,0 +1,12 @@
+#!/bin/sh
+# What SSH needs at each start: a key of this machine's own (made once, kept on the data
+# partition), the login key where only root can change it, and a way through the firewall
+# from home networks.
+set -eu
+umask 077
+mkdir -p /var/lib/pyxis/ssh
+[ -s /var/lib/pyxis/ssh/host_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C pyxis -f /var/lib/pyxis/ssh/host_ed25519
+install -d -m 755 /run/pyxis-ssh
+install -m 600 /usr/lib/pyxis/ssh/authorized_keys /run/pyxis-ssh/authorized_keys
+nft list chain inet filter input | grep -q 'dport 22 ' ||
+    nft add rule inet filter input ip saddr '{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }' tcp dport 22 ct state new limit rate 30/minute accept

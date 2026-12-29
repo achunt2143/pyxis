@@ -1,0 +1,8 @@
+[Match]
+Name=wlan* wl* en* eth* usb*
+
+[Network]
+DHCP=yes
+
+[Link]
+RequiredForOnline=no

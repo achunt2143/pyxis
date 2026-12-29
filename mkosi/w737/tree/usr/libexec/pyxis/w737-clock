@@ -1,0 +1,21 @@
+#!/bin/sh
+# The tablet's clock chip counts on while it is off, but can't be set, so it says 1970.
+# `note`, once a time server has set the clock: how far the chip is behind.
+# `restore`, early in a start: the chip's time and that, so that the clock is right
+# before there is a network. Only ever forwards: a chip that lost its count is no use.
+chip=${W737_CHIP:-/sys/class/rtc/rtc0/since_epoch}
+note=${W737_NOTE:-/var/lib/pyxis/clock-behind}
+
+counted=$(cat "$chip" 2>/dev/null) || exit 0
+case $1 in
+note)
+    behind=$(($(date +%s) - counted))
+    echo "$behind" > "$note.new" && mv "$note.new" "$note"
+    ;;
+restore)
+    behind=$(cat "$note" 2>/dev/null)
+    case $behind in '' | *[!0-9]*) exit 0 ;; esac
+    now=$((counted + behind))
+    [ "$now" -le "$(date +%s)" ] || ${W737_DATE:-date} -s "@$now"
+    ;;
+esac

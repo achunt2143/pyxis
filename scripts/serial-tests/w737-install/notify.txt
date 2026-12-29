@@ -1,0 +1,17 @@
+# The daily check finds an update and says so on the desktop. Any image, with a channel that
+# has a newer version (the files are never fetched):
+#   scripts/serial-test.py --image IMAGE --update-server DIR --script scripts/serial-tests/w737-install/notify.txt
+R() { echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo; }
+#!must SHELL-READY
+for i in $(seq 1 780); do R > /run/r 2>&1; grep -q '"desktop": true' /run/r && grep -q '"overlay": true' /run/r && echo SHELL''-READY && break; sleep 1; done
+# This disk is started with root=PARTLABEL=, the tablet with PARTUUID=, which is what its own
+# service goes by: it fails here, and only here.
+#!must-not failed
+systemctl --failed --no-legend --plain --no-pager | grep -v "^pyxis-board-boot" | sed 's/$/ failed/'
+printf 'base=%s\nchannel=dev\n' "$UPDATE_URL" > /etc/pyxis/update.conf
+sleep 15
+#!must TOLD-1
+echo-cli call org.pyxis.update check --args '{"automatic": true}' > /run/c 2>&1; sleep 3; L=$(echo-cli call org.pyxis.notification list); echo "$L"; echo TOLD''-$(echo "$L" | grep -c 'An update is available')
+#!shot update-notification
+#!must TOLD-1
+echo-cli call org.pyxis.update check --args '{"automatic": true}' > /run/c 2>&1; echo TOLD''-$(echo-cli call org.pyxis.notification list | grep -c 'An update is available')

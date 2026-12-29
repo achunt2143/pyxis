@@ -1,0 +1,27 @@
+# The installed system fetches a newer version over the network, as Settings has it do.
+#!must pyxis.try=1
+cat /proc/cmdline
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+parts() { sfdisk -d /dev/$(own) | sed -n 's/.*name="\(.*\)"$/\1/p' | tr '\n' ' '; echo; }
+call() { echo-cli call org.pyxis.update -i org.pyxis.update "$@"; }
+#!must OWN-ENTRY
+V=$(sed -n 's/^IMAGE_VERSION="\?\([^"]*\)"\?$/\1/p' /usr/lib/os-release); N=$V.1; E=/var/lib/pyxis/update/board/EFI/Linux; ls -l $E; [ -e $E/pyxis_$V.efi ] && echo OWN''-ENTRY
+# Empty, or an update that did not get to its end.
+#!must ROOM-FOR-IT
+parts; parts | grep -qwE "_empty|pyxis_$N" && echo ROOM''-FOR-IT
+# The helper as it is in the tree, whatever the image has (/usr can't be written).
+#!must OWN-HELPER
+mkdir -p /run/systemd/system/pyxis-echo.service.d; printf '[Service]\nEnvironment=PYXIS_UPDATE_BOARD=/var/lib/pyxis/update-board\n' > /run/systemd/system/pyxis-echo.service.d/helper.conf; chmod 755 /var/lib/pyxis/update-board; /var/lib/pyxis/update-board boot; systemctl daemon-reload; systemctl restart pyxis-echo; for i in $(seq 1 60); do echo-cli ping > /dev/null 2>&1 && break; sleep 1; done; tr '\0' '\n' < /proc/$(systemctl show -p MainPID --value pyxis-echo)/environ | grep -q BOARD=/var && echo OWN''-HELPER
+printf 'base=%s\nchannel=dev\n' "$UPDATE_URL" > /etc/pyxis/update.conf
+#!must SEES-IT
+for i in $(seq 1 60); do call check > /run/c 2>&1; grep -q "\"$N\"" /run/c && echo SEES''-IT && break; sleep 3; done; cat /run/c
+#!must STATE-ready
+call download; for i in $(seq 1 400); do s=$(call getState | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' | head -n 1); case $s in ready|error) break ;; esac; sleep 3; done; echo STATE''-$s; [ "$s" = ready ] || call getState
+#!must THREE-TRIES
+ls $E; [ -e $E/pyxis_$N+3-0.efi ] && echo THREE''-TRIES
+#!must SYSTEM-WRITTEN
+parts; parts | grep -qw pyxis_$N && echo SYSTEM''-WRITTEN
+#!must trial=/pyxis-2
+mkdir -p /run/s; mount -o ro /dev/$(esp) /run/s; grep -a = /run/s/pyxis/grubenv; ls -l /run/s/pyxis /run/s/pyxis-2; cat /run/s/pyxis*/root.cfg; df -h /run/s; umount /run/s
+sync

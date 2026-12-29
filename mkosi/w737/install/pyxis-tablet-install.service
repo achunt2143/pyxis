@@ -1,0 +1,18 @@
+[Unit]
+Description=The installer
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target systemd-udev-trigger.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/usr/libexec/pyxis/w737-install
+# The last console= is where it is read and answered: the tablet's screen, or the
+# emulator's serial port.
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/console
+TTYReset=yes
+Environment=TERM=linux

@@ -1,0 +1,37 @@
+# The ARM image reaches the desktop, in the emulator:
+#
+#   PYXIS_ARCH=arm64 scripts/serial-test.py --image target/arm64/mkosi/pyxis.raw \
+#     --boot-timeout 900 --timeout 600 --script scripts/serial-tests/arm64-desktop.txt
+#
+# About 5 minutes. Every ARM instruction is translated, so nothing here checks a speed.
+R() { echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo; }
+W() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo; }
+#!must aarch64
+uname -mr
+echo "=== the desktop, and the shell saying so itself ==="
+#!must STAGE-done
+for i in $(seq 1 540); do [ -e /run/pyxis/revealed ] && break; sleep 1; done; sleep 5; R | grep -q '"stage": "done"' && echo STAGE''-done || R
+# "why" is "no shell" when the 40 s Evo waits ran out first, as they do here. The
+# shell's own reports still have to come.
+#!must SHELL-READY
+for i in $(seq 1 240); do R > /run/r; grep -q '"desktop": true' /run/r && grep -q '"overlay": true' /run/r && echo SHELL''-READY && break; sleep 1; done; cat /run/r
+#!must BARS-DRAWN
+echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo | tr -d ' \n' | grep -q '"bottom":64' && echo BARS''-DRAWN
+#!must GL-ON
+grep -q "EGL hardware-acceleration enabled" /var/log/evo.log && echo GL''-ON
+#!must CHARGER-DRIVER
+modprobe isl9238-charger && grep -q isl9238_charger /proc/modules && echo CHARGER''-DRIVER
+#!must-not failed
+systemctl --failed --no-legend --plain --no-pager | sed 's/$/ failed/'
+sleep 20
+#!shot arm64-desktop
+echo "=== an app opens ==="
+pyxis-appctl launch org.pyxis.files
+#!must FILES-OPEN
+for i in $(seq 1 300); do W | grep -q '"app_id": "org.pyxis.files"' && break; sleep 1; done; W | grep -q '"app_id": "org.pyxis.files"' && echo FILES''-OPEN
+sleep 40
+#!shot arm64-files
+#!must FREE
+free -m | awk '/Mem/{print "FREE", $7, "MB of", $2}'
+#!must-not PYXIS-CRASH
+journalctl -b --no-pager | grep -iE "segfault|dumped core|illegal instruction" | sed 's/^/PYXIS-CRASH /' | head

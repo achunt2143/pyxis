@@ -1,0 +1,78 @@
+# The first start of the installed system, with the stick still in (README.md, run.sh).
+R() { echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo; }
+W() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo; }
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+stick() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent); do case $(readlink -f ${p%/uevent}) in */usb[0-9]*) basename ${p%/uevent};; esac; done; }
+# Pyxis has it open for a moment each time it saves its logs.
+look() { mkdir -p /run/s; for i in $(seq 1 60); do mount -o ro "$1" /run/s 2>/dev/null && return; sleep 1; done; mount -o ro "$1" /run/s; }
+echo "=== how it was started ==="
+#!must pyxis.try=1
+cat /proc/cmdline
+lun() { readlink -f /sys/class/block/$1/device | sed 's/.*://'; }
+firmware() { for d in /sys/class/block/sd*; do [ -e $d/partition ] && continue; d=$(basename $d); [ "$(cat $(readlink -f /sys/class/block/$d/device)/../../scsi_host/host*/proc_name)" = ufshcd ] && [ $(lun $d) != 0 ] && ls /sys/class/block/$d | grep "^$d"; [ "$(cat $(readlink -f /sys/class/block/$d/device)/../../scsi_host/host*/proc_name)" = ufshcd ] && [ $(lun $d) != 0 ] && echo $d; done; }
+#!must ON-THE-TABLETS-OWN-DISK
+echo "root $(findmnt -no SOURCE /) on $(own), part $(lun $(own))"; [ "$(cat $(readlink -f /sys/class/block/$(own)/device)/../../scsi_host/host*/proc_name)" = ufshcd ] && [ "$(lun $(own))" = 0 ] && echo ON''-THE-TABLETS-OWN-DISK
+# A stick with another Pyxis is in, whose partitions have the same names.
+#!must STICK-IS-IN
+ls -l /dev/disk/by-partlabel/ | grep -iE "pyxis|empty"; [ -n "$(stick)" ] && echo STICK''-IS-IN
+#!must FILES-BESIDE-THE-SYSTEM
+v=$(findmnt -no SOURCE /var); echo "/var on $v"; [ ! -e /var/THE-STICKS ] && [ -e /sys/class/block/$(own)/$(basename $v) ] && echo FILES''-BESIDE-THE-SYSTEM
+#!must ROOM-FOR-FILES
+df -h /var | tail -n 1; [ "$(df -B1G --output=size /var | tail -n 1)" -ge 95 ] && echo ROOM''-FOR-FILES
+# GRUB wrote this before it started Linux: a start that stops goes on to entry 2.
+#!must next=2
+mkdir -p /run/s; mount /dev/vda1 /run/s && grep -a next= /run/s/pyxis/grubenv; ls /run/s /run/s/pyxis; umount /run/s
+# The words reach the driver of the real tablet's storage, which isn't in this machine.
+#!must AWAKE-N
+modprobe ufs_qcom; echo "AWAKE-$(cat /sys/module/ufs_qcom/parameters/power_saving)"
+#!must SCREEN-simpledrm
+echo "SCREEN-$(basename $(readlink /sys/class/drm/card0/device/driver) | sed 's/simple-framebuffer/simpledrm/')"; ls /dev/dri
+# The normal start: the graphics chip's driver and sound may start, these may not.
+#!must-not LEFT-IN
+grep -E '^(ipa|isl9238_charger) ' /proc/modules | sed 's/^/LEFT-IN /'
+#!must ONLY-THE-CHARGER-AND-MOBILE-DATA-OUT
+grep -Eq 'blacklist=[^ ]*(msm|dispcc|q6v5_pas|snd_soc)' /proc/cmdline || { grep -q 'blacklist=[^ ]*isl9238_charger' /proc/cmdline && echo ONLY-THE-''CHARGER-AND-MOBILE-DATA-OUT; }
+echo "=== the tablet's firmware can't be written ==="
+#!must FIRMWARE-FOUND
+echo $(firmware); [ "$(firmware | wc -w)" -ge 12 ] && echo FIRMWARE''-FOUND
+#!must ALL-READ-ONLY
+bad=; for d in $(firmware); do [ "$(blockdev --getro /dev/$d)" = 1 ] || bad="$bad $d"; done; [ -z "$bad" ] && echo ALL''-READ-ONLY || echo "writable:$bad"
+# Each try makes udev read the partitions again, so they are gone for a moment: wait. And
+# the new ones have to be read-only as well.
+#!must WRITE-REFUSED
+n=0; all=$(firmware); for d in $all; do dd if=/dev/urandom of=/dev/$d bs=4096 count=1 conv=fsync,notrunc,nocreat 2>&1 | grep -iE "not permitted|read-only" && n=$((n+1)); udevadm settle; done; [ $n = "$(echo $all | wc -w)" ] && echo WRITE''-REFUSED
+#!must STILL-READ-ONLY
+bad=; for d in $(firmware); do [ "$(blockdev --getro /dev/$d)" = 1 ] || bad="$bad $d"; done; [ -z "$bad" ] && echo STILL''-READ-ONLY || echo "writable:$bad"
+#!must READS-WORK
+dd if=/dev/disk/by-partlabel/modemst1 of=/dev/null bs=4096 count=8 && echo READS''-WORK
+#!must OWN-WRITABLE
+[ "$(blockdev --getro /dev/$(own))" = 0 ] && touch /var/lib/pyxis/x && rm /var/lib/pyxis/x && echo OWN''-WRITABLE
+echo "=== the desktop ==="
+#!must STAGE-done
+for i in $(seq 1 800); do R > /run/r; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must SHELL-READY
+for i in $(seq 1 800); do R > /run/r; grep -q '"desktop": true' /run/r && grep -q '"overlay": true' /run/r && echo SHELL''-READY && break; sleep 1; done; cat /run/r
+#!must MODE-first-boot
+echo-cli call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+#!must WELCOME-WINDOW
+for i in $(seq 1 400); do W | grep -q '"app_id": "org.pyxis.setup"' && break; sleep 2; done; W | grep -q '"app_id": "org.pyxis.setup"' && echo WELCOME''-WINDOW
+sleep 90
+#!shot w737-welcome
+#!must INSTALL-REFUSED
+echo-cli call org.pyxis.setup install -a '{"diskId":"x","confirm":"x"}' 2>&1 | grep -q "only available from the live session" && echo INSTALL''-REFUSED
+#!must ACCOUNT-MADE
+echo-cli call org.pyxis.setup createAccount -a '{"account":{"name":"ada","fullName":"Ada Lovelace","password":"pyxis-test-pw"},"timezone":"America/New_York","keyboard":"us","language":"en_US.UTF-8"}' | tr -d ' \n' | grep -q '"ok":true' && echo ACCOUNT''-MADE
+# Warming up has 10 s, which this emulator doesn't always keep; anything else about it counts.
+journalctl -b -u pyxis-warm-evo -o short-monotonic --no-pager | tail -n 6
+#!must-not failed
+systemctl --failed --no-legend --plain --no-pager | while read -r u rest; do [ "$u $(systemctl show -P Result $u)" = "pyxis-warm-evo.service timeout" ] || echo "$u failed: $(systemctl show -P Result $u)"; done
+#!must NO-SLEEP
+[ "$(systemctl is-enabled suspend.target)" = masked ] && echo NO''-SLEEP
+# The start menu is told that this entry works; then what "Restart now" does.
+#!must next=1
+for i in $(seq 1 60); do [ -e /run/pyxis/start-noted ] && break; sleep 2; done; look /dev/$(esp) && grep -a next= /run/s/pyxis/grubenv; umount /run/s
+#!must LOGS-ON-THE-STICK
+look /dev/$(stick); ls /run/s/pyxis-logs/*; [ -s /run/s/pyxis-logs/start-1/journal.txt ] && echo LOGS''-ON-THE-STICK; umount /run/s
+#!must GUEST ENDED
+sync; echo-cli call org.pyxis.power reboot; sleep 300

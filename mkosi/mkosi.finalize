@@ -13,6 +13,9 @@ ln -sf ../run/systemd/resolve/stub-resolv.conf "${BUILDROOT}/etc/resolv.conf"
 mkdir -p "${BUILDROOT}/efi/loader"
 printf 'timeout 0\n' > "${BUILDROOT}/efi/loader/loader.conf"
 
+# Made as the package was installed, so every copy of the image would have the same ones.
+rm -f "${BUILDROOT}"/etc/ssh/ssh_host_*
+
 # The recovery UKI (lane carina) goes on the ESP as "Pyxis Recovery". Built
 # separately by mkosi/recovery/build.sh into target/mkosi-recovery/. A release
 # image without it has no way back from a broken slot, so a release build
@@ -22,12 +25,13 @@ if [ -n "${SRCDIR:-}" ] && [ -d "$SRCDIR/pyxis" ]; then
 else
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fi
-if [ -f "$root/target/mkosi-recovery/pyxis-recovery.efi" ]; then
-    "$root/mkosi/recovery/install-into-esp.sh" "${BUILDROOT}/efi" \
-        "$root/target/mkosi-recovery/pyxis-recovery.efi"
+recovery="$root/target/mkosi-recovery/pyxis-recovery.efi"
+[ "${ARCHITECTURE:-x86-64}" = x86-64 ] || recovery="$root/target/$ARCHITECTURE/mkosi-recovery/pyxis-recovery.efi"
+if [ -f "$recovery" ]; then
+    "$root/mkosi/recovery/install-into-esp.sh" "${BUILDROOT}/efi" "$recovery"
 elif [[ " ${PROFILES:-} " == *" dev "* ]]; then
     echo "mkosi.finalize: no recovery UKI (mkosi/recovery/build.sh --dev); image has no Pyxis Recovery entry" >&2
 else
-    echo "mkosi.finalize: no recovery UKI at target/mkosi-recovery/pyxis-recovery.efi; run mkosi/recovery/build.sh first" >&2
+    echo "mkosi.finalize: no recovery UKI at $recovery; run mkosi/recovery/build.sh first" >&2
     exit 1
 fi

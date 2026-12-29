@@ -1,0 +1,6 @@
+[Unit]
+Description=Note how far the clock chip is behind
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pyxis/w737-clock note

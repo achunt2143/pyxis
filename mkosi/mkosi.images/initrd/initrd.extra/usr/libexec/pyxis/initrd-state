@@ -3,7 +3,7 @@
 # before switch-root. Plan: docs/internal/pyxis-install-update-recovery-plan.md
 # section 1.
 #
-#   /var   the partition labelled pyxis-data, or a tmpfs with pyxis.live=1
+#   /var   the partition labelled pyxis-data on the disk the root is on, or a tmpfs with pyxis.live=1
 #          (live/ISO boot: nothing is kept)
 #   /etc   overlayfs: lower the image's /etc, upper and work under
 #          /var/lib/pyxis/etc/ on /var, so everything written to /etc at run
@@ -16,16 +16,33 @@ set -eu
 
 root=/sysroot
 dev=/dev/disk/by-partlabel/pyxis-data
+sys=${PYXIS_SYS:-/sys}
 upper="$root/var/lib/pyxis/etc/upper"
 work="$root/var/lib/pyxis/etc/work"
 
 say() { echo "pyxis-state: $*"; }
+
+# A stick with Pyxis on it, in a computer with Pyxis on it, is a second pyxis-data:
+# the by-partlabel link is then either one. The right one is beside the root.
+beside_root() {
+    local from part
+    from=$(readlink -f "$(findmnt -no SOURCE "$root")") || return 1
+    part=$(readlink -f "$sys/class/block/${from##*/}") || return 1
+    [ -e "$part/partition" ] || return 1
+    for part in "${part%/*}"/*/uevent; do
+        if grep -qx 'PARTNAME=pyxis-data' "$part" 2>/dev/null; then
+            part=${part%/uevent}; echo "/dev/${part##*/}"; return 0
+        fi
+    done
+    return 1
+}
 
 if grep -qw 'pyxis.live=1' /proc/cmdline; then
     say "live boot: /var on tmpfs"
     mount -t tmpfs -o mode=0755,size=50% tmpfs "$root/var"
 else
     n=0
+    if own=$(beside_root); then dev=$own; fi
     until [ -b "$dev" ]; do
         udevadm settle --timeout=5 >/dev/null 2>&1 || true
         [ -b "$dev" ] && break

@@ -1,0 +1,6 @@
+# The link to the tablet's two speaker amplifiers never sleeps, as in Windows (SwrSleep 0
+# in the tablet's own driver settings). By itself Linux switches amplifiers and link off
+# three seconds after a sound and starts both again for the next one; commands were lost
+# in that (scripts/kernel-patches/arm64-0012).
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="wcd934x-soundwire.*", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="soundwire", KERNEL=="sdw:*", ATTR{power/control}="on"

@@ -1,0 +1,166 @@
+#!/bin/sh
+# What works on this tablet? Runs by itself at the first login.
+#
+# Notes go to /run/book2, and to book2-logs/ on the USB stick after every step, so a
+# hang still says which step it was. The tablet's own storage is only ever
+# listed: nothing here mounts it or writes to it.
+notes=/run/book2; stick=/run/stick
+mkdir -p "$notes"
+[ "$(tty)" = /dev/tty1 ] && setfont /usr/share/consolefonts/Lat15-Terminus32x16.psf.gz 2>/dev/null
+
+# From here the screen is for the results; the stick still gets the kernel's messages.
+echo N > /sys/module/printk/parameters/ignore_loglevel 2>/dev/null; dmesg -n 1
+clear
+say() { printf '%s\n' "$*" | tee -a "$notes/summary.txt"; }
+# One file that can't be copied is no reason to stop (FAT refuses a ":" in a name): the
+# stick is gone when it isn't mounted, or doesn't hold the summary as it stands.
+put() {
+    mountpoint -q "$stick" || return 1
+    cp -r "$notes/." "$out/" 2>/dev/null
+    cmp -s "$notes/summary.txt" "$out/summary.txt" && sync -f "$out" 2>/dev/null
+}
+save() {
+    dmesg > "$notes/dmesg.txt" 2>&1
+    journalctl -b --no-pager > "$notes/journal.txt" 2>&1
+    [ -n "$out" ] || return
+    put && return
+    # The stick was there and stopped taking notes (2026-12-27: a whole run was lost without
+    # a word). Once more from the start, in a new folder; else say so.
+    umount -l "$stick" 2>/dev/null; rm -f /run/book2-out; book2-early stick
+    out=$(cat /run/book2-out 2>/dev/null)
+    if [ -n "$out" ] && put; then
+        say "  (the stick dropped out: notes go on in book2-logs/${out##*/})"
+    else
+        out=; say "  !! The stick stopped taking notes. They are only in $notes: take a photo."
+    fi
+}
+result() { # result NAME yes|no [DETAIL]
+    if [ "$2" = yes ]; then say "  [ OK ]  $1${3:+: $3}"; else say "  [ -- ]  $1${3:+: $3}"; fi
+}
+begin() { say ""; say "$1"; printf 'started: %s\n' "$1" > "$notes/last-step.txt"; save; }
+wait_for() { # wait_for SECONDS COMMAND...
+    n=$1; shift
+    while [ "$n" -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 1; n=$((n - 1)); done
+    return 1
+}
+
+say "Galaxy Book2 test, try $(sed -n 's/.*book2\.try=\([0-9]*\).*/\1/p' /proc/cmdline), $(uname -r), $(cat /sys/firmware/devicetree/base/model 2>/dev/null | tr -d '\0')"
+# book2-early found the stick and mounted it, or USB was too late for it: then again.
+[ -s /run/book2-out ] || book2-early stick
+out=$(cat /run/book2-out 2>/dev/null)
+if [ -n "$out" ]; then
+    say "Notes are saved on the USB stick, in book2-logs/${out##*/}."
+else
+    say "No Pyxis USB stick found: notes are only in memory."
+fi
+
+begin "1. The basics"
+udevadm settle --timeout=20
+result "Screen" "$([ -e /dev/fb0 ] || [ -e /dev/dri/card0 ] && echo yes || echo no)" "$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)"
+result "Memory" yes "$(awk '/MemTotal/ {printf "%.1f GB", $2 / 1048576}' /proc/meminfo)"
+lsblk -o NAME,SIZE,TRAN,MODEL,PARTLABEL,LOG-SEC > "$notes/disks.txt" 2>&1
+ufs=$(lsblk -dno NAME,MODEL | grep -c KLUD)
+result "The tablet's storage" "$([ "$ufs" -gt 0 ] && echo yes || echo no)" "$ufs parts"
+lsusb > "$notes/usb.txt" 2>&1
+result "Keyboard cover" "$(grep -qi 04e8:a036 "$notes/usb.txt" && echo yes || echo no)"
+cat /proc/bus/input/devices > "$notes/input.txt"
+result "Pen" "$(grep -qiE 'wacom|056a|2d1f' "$notes/input.txt" && echo yes || echo no)"
+result "Touch" "$(grep -qiE 'synp|06cb|0018:.*0020|hid-over-i2c 06CB' "$notes/input.txt" && echo yes || echo no)"
+battery() { grep -lx Battery /sys/class/power_supply/*/type 2>/dev/null | grep -q .; }
+modprobe -a i2c_qcom_geni sbs_battery 2>/dev/null; wait_for 5 battery
+# Two readings: a level alone could be a chip answering nonsense.
+{ for t in 1 2; do date +%T; cat /sys/class/power_supply/*/uevent; echo; [ $t = 2 ] || sleep 3; done; } > "$notes/battery.txt" 2>&1
+b=$(dirname "$(grep -lx Battery /sys/class/power_supply/*/type 2>/dev/null | head -n 1)")
+result "Battery" "$(battery && [ "$(cat "$b/capacity" 2>/dev/null)" -gt 0 ] 2>/dev/null && echo yes || echo no)" \
+    "$(battery && echo "$(cat "$b/capacity" 2>/dev/null)%, $(cat "$b/status" 2>/dev/null)")"
+# The charger beside it, 0x09: which chip, and what it is told to do. Reads only. On
+# Windows Samsung's driver runs it; nothing in Linux does. Twice, a while apart: some
+# charger chips stop by themselves when nobody has written to them for minutes.
+bus=${b##*/sbs-}; bus=${bus%%-*}
+charger() {
+    date +%T; cat /proc/uptime
+    for r in 0x14 0x15 0x38 0x39 0x3a 0x3b 0x3c 0x3d 0x3e 0x3f 0x4b 0x4c 0x4d 0x4e 0xfe 0xff; do
+        echo "$r $(i2cget -y "$bus" 0x09 $r w 2>&1)"
+    done
+    cat "$b/capacity" "$b/current_now" "$b/voltage_now" "$b/status"
+}
+case $bus in
+    [0-9]*) modprobe i2c-dev; charger > "$notes/charger.txt" 2>&1; (sleep 100; charger >> "$notes/charger.txt" 2>&1) & chg=$! ;;
+esac
+result "Charger" "$(grep -q '^0xfe 0x' "$notes/charger.txt" 2>/dev/null && echo yes || echo no)" \
+    "$(battery && echo "$(($(cat "$b/current_now") / 1000)) mA into the battery")"
+
+begin "2. The modem, which Wi-Fi needs"
+modprobe -a qrtr qrtr_smd rmtfs_mem qcom_pd_mapper qcom_sysmon 2>/dev/null
+# The driver first: rmtfs -s looks for it as it starts, and gives up without it.
+modprobe qcom_q6v5_mss 2>/dev/null
+mss() { [ -e /sys/bus/platform/drivers/qcom-q6v5-mss ] && ls /sys/class/remoteproc | grep -q .; }
+wait_for 10 mss
+systemd-run --quiet --unit=book2-tqftpserv tqftpserv
+# -r: it reads the calibration partitions and never writes them. -s: it starts the modem.
+if [ -e /dev/qcom_rmtfs_mem1 ]; then systemd-run --quiet --unit=book2-rmtfs rmtfs -r -P -s -v; fi
+modem() { grep -lx running /sys/class/remoteproc/*/state; }
+wait_for 30 modem
+for r in /sys/class/remoteproc/*; do [ -e "$r/state" ] && echo "$(cat "$r/name") $(cat "$r/state")"; done > "$notes/processors.txt"
+result "Modem" "$(modem >/dev/null 2>&1 && echo yes || echo no)" "$(tr '\n' ' ' < "$notes/processors.txt")"
+
+begin "3. Wi-Fi"
+modprobe ath10k_snoc 2>/dev/null
+wlan() { ls /sys/class/net | grep -q '^wl'; }
+wait_for 40 wlan
+w=$(ls /sys/class/net | grep -m 1 '^wl')
+result "Wi-Fi adapter" "$([ -n "$w" ] && echo yes || echo no)" "$w"
+if [ -n "$w" ]; then
+    # iwd owns the adapter and scans as soon as it appears; `iw scan` is refused meanwhile.
+    ip link set "$w" up
+    networks() {
+        iwctl station "$w" scan >/dev/null 2>&1; sleep 4
+        seen=$(iw dev "$w" scan dump 2>> "$notes/wifi.txt" | grep -c '^BSS'); [ "$seen" -gt 0 ]
+    }
+    wait_for 6 networks
+    { iwctl station "$w" show; iw reg get; iw dev; } >> "$notes/wifi.txt" 2>&1
+    result "Networks in range" "$([ "$seen" -gt 0 ] && echo yes || echo no)" "$seen"
+fi
+
+begin "4. Bluetooth"
+modprobe hci_uart 2>/dev/null
+bt() { ls /sys/class/bluetooth | grep -q hci; }
+wait_for 20 bt
+result "Bluetooth adapter" "$(bt 2>/dev/null && echo yes || echo no)"
+
+begin "5. The sound processor (this is the one that can hang)"
+modprobe qcom_q6v5_pas 2>/dev/null
+adsp() { grep -l adsp /sys/class/remoteproc/*/name | while read -r f; do grep -qx running "${f%name}state" && echo up; done | grep -q up; }
+wait_for 20 adsp
+result "Sound processor" "$(adsp 2>/dev/null && echo yes || echo no)"
+result "Sound card" "$(grep -q '\[' /proc/asound/cards 2>/dev/null && echo yes || echo no)"
+
+# What the input devices say about themselves, for whatever doesn't work.
+{ cat /sys/kernel/debug/gpio; cat /sys/kernel/debug/regulator/regulator_summary; } > "$notes/pins.txt" 2>/dev/null
+mkdir -p "$notes/hid"; for d in /sys/kernel/debug/hid/*; do cp "$d/rdesc" "$notes/hid/$(basename "$d" | tr : -).txt"; done 2>/dev/null
+
+begin "6. Your turn: 10 seconds each"
+try() { # try NAME WHAT-TO-DO: records every input device while the person does it
+    say ""; say "  >> $2"; t=$notes/try-$1; mkdir -p "$t"
+    for e in /dev/input/event*; do timeout 10 stdbuf -oL evtest "$e" > "$t/${e##*/}.txt" 2>&1 & done
+    sleep 10.5
+    who=$(for f in "$t"/*; do
+        c=$(grep -c '^Event:.*EV_' "$f"); [ "$c" -gt 0 ] && echo "$(sed -n 's/^Input device name: "\(.*\)"/\1/p' "$f") ($c)"
+    done | paste -sd, -)
+    result "$1" "$([ -n "$who" ] && echo yes || echo no)" "$who"; save
+}
+try finger "Put a finger on the SCREEN and draw circles"
+try trackpad "Move ONE finger on the TRACKPAD, then click"
+try scroll "Slide TWO fingers on the TRACKPAD"
+try pen "Draw on the screen with the PEN"
+
+[ -z "$chg" ] || wait "$chg"
+echo "finished" > "$notes/last-step.txt"; save
+say ""; say "Done."; save
+cat <<'T'
+
+A photo of this screen helps. Then, if you like:
+  evtest                      look at one input device (Ctrl+C ends it)
+  iwctl station wlan0 connect "Network name"
+  poweroff                    when you are finished (a short press of the power button does nothing)
+T

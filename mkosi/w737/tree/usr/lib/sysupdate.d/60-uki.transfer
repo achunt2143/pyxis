@@ -1,0 +1,19 @@
+# The tablet's start files, in place of a PC's one start file (UKI). They wait here, under
+# the name a PC's would have, until update-board puts them on the start-up partition.
+[Transfer]
+ProtectVersion=%A
+Verify=yes
+
+[Source]
+Type=url-file
+Path=https://updates.pyxis.invalid/stable
+MatchPattern=pyxis_@v.boot.tar
+
+[Target]
+Type=regular-file
+Path=/var/lib/pyxis/update/board/EFI/Linux
+MatchPattern=pyxis_@v+@l-@d.efi pyxis_@v+@l.efi pyxis_@v.efi
+Mode=0444
+TriesLeft=3
+TriesDone=0
+InstancesMax=2

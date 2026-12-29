@@ -1,0 +1,13 @@
+[Unit]
+Description=What became of a system update on trial, for the update service
+Before=pyxis-echo.service
+After=systemd-tmpfiles-setup.service
+RequiresMountsFor=/var/lib/pyxis
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pyxis/update-board boot
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# After two: only the basics, and nothing of the modem. The firmware starts the
+# installed disk itself here, not a copy of its start-up partition (run.sh).
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+stick() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/*/uevent); do case $(readlink -f ${p%/uevent}) in */usb[0-9]*) basename ${p%/uevent};; esac; done; }
+#!must pyxis.basic=1
+cat /proc/cmdline
+# The menu has set the next start to 1. On a quick computer the desktop is up before this looks, and
+# has set it to 3 already (checked below): then there is nothing left to see here, and it says so.
+#!must MENU-WENT-ON
+noted=$(ls /run/pyxis/start-noted 2>/dev/null); mkdir -p /run/s; mount /dev/$(esp) /run/s; n=$(grep -ao 'next=[0-9]' /run/s/pyxis/grubenv); umount /run/s; echo "$n ${noted:-not noted yet}"; { [ "$n" = next=1 ] || [ -n "$noted" -o -e /run/pyxis/start-noted ]; } && echo MENU-''WENT-ON
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+# It works, so it is the one to take again.
+#!must next=3
+for i in $(seq 1 60); do [ -e /run/pyxis/start-noted ] && break; sleep 2; done; mount /dev/$(esp) /run/s && grep -a next= /run/s/pyxis/grubenv; umount /run/s

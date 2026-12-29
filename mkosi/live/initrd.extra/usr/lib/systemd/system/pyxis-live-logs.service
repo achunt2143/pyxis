@@ -7,7 +7,8 @@ After=systemd-journald.service
 After=pyxis-live-root.service
 Conflicts=shutdown.target
 Before=shutdown.target
-ConditionKernelCommandLine=pyxis.live=1
+ConditionKernelCommandLine=|pyxis.live=1
+ConditionKernelCommandLine=|pyxis.save-logs=1
 
 [Service]
 Type=simple

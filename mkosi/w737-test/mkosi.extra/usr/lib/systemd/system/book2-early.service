@@ -1,0 +1,14 @@
+[Unit]
+Description=Save notes to the USB stick before this tablet's drivers load
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/book2-early
+TimeoutStartSec=120
+
+[Install]
+WantedBy=sysinit.target

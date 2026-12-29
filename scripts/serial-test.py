@@ -57,7 +57,8 @@ which is read from the guest shell, so a suite can aim at a window it has
 just measured. Pointer bugs like #7's
 press/release double-dispatch no longer need a human at `make run`.
 
-`#!touch tap X Y` and `#!touch drag X1 Y1 X2 Y2` do the same with one finger.
+`#!touch tap X Y` and `#!touch drag X1 Y1 X2 Y2` do the same with one finger,
+and `#!pen tap ...` / `#!pen drag ...` with a pen (QEMU's Wacom tablet).
 Only a suite that uses them boots with a touchscreen.
 
 And type: the virtio keyboard takes key events the same way. `#!type TEXT`
@@ -340,6 +341,31 @@ def find_ovmf() -> tuple[str, str]:
     sys.exit("OVMF firmware not found (apt install ovmf)")
 
 
+# PYXIS_ARCH=arm64: an ARM image in an emulated ARM machine. Every instruction is
+# translated, so allow several times the usual --boot-timeout and --timeout.
+# PYXIS_CMDLINE adds words to its kernel command line.
+# Drawing still goes through this computer's graphics card, unless
+# PYXIS_DISPLAY=firmware: then the only screen is the one the firmware sets up and
+# every pixel is drawn in software, as on a machine whose driver isn't there.
+# PYXIS_ROOT_BUS=usb puts the root image on a USB stick, usb4k on one with 4096-byte
+# sectors. PYXIS_QEMU_ARGS adds devices.
+ARM = os.environ.get("PYXIS_ARCH") == "arm64"
+
+
+def arm_tools() -> tuple[str, list[str], str, str]:
+    """The ARM emulator, its data folder, and the firmware with its variables.
+
+    Installed (qemu-system-arm, qemu-efi-aarch64), or Debian's packages of them
+    unpacked into target/w737/tools/root.
+    """
+    for root in (Path("/"), PROJECT_ROOT / "target/w737/tools/root"):
+        qemu, fw = root / "usr/bin/qemu-system-aarch64", root / "usr/share/AAVMF"
+        code = next((fw / n for n in ("AAVMF_CODE.no-secboot.fd", "AAVMF_CODE.fd") if (fw / n).is_file()), None)
+        if qemu.is_file() and code:
+            return str(qemu), [] if root == Path("/") else ["-L", str(root / "usr/share/qemu")], str(code), str(fw / "AAVMF_VARS.fd")
+    sys.exit("no ARM emulator (apt install qemu-system-arm qemu-efi-aarch64)")
+
+
 def kvm_args() -> list[str]:
     if os.access("/dev/kvm", os.R_OK):
         return ["-enable-kvm", "-cpu", "host"]
@@ -491,7 +517,7 @@ class Guest:
                  initrd: Path | None = None, append: str = "",
                  cdrom: Path | None = None, disks: list[Disk] | None = None,
                  nvram_path: Path | None = None, boot_cdrom_first: bool = False,
-                 usb: Path | None = None, touch: bool = False) -> None:
+                 usb: Path | None = None, touch: bool = False, pen: bool = False) -> None:
         # Next to the image, NOT tempfile.mkdtemp(). /tmp is a 16 GB tmpfs on
         # this machine — i.e. RAM — so putting a qcow2 overlay there means the
         # guest's writes are backed by the host's memory, competing with the
@@ -586,7 +612,22 @@ class Guest:
         self.qmp_dir = Path(tempfile.mkdtemp(prefix="pyxis-qmp-",
                                              dir=os.environ.get("XDG_RUNTIME_DIR") or None))
         self.qmp_path = self.qmp_dir / "qmp.sock"
-        code, vars_template = find_ovmf()
+        if ARM:
+            qemu, qemu_data, code, vars_template = arm_tools()
+            machine = [qemu, *qemu_data, "-name", "pyxis-serial-test", "-machine", "virt",
+                       "-cpu", "cortex-a76", "-accel", "tcg,thread=multi", "-m", str(memory), "-smp", "6",
+                       # Translated, a healthy start outlasts the limits meant for a real machine, and the
+                       # health check would restart it. The boot stub adds this to the image's command line.
+                       "-smbios", "type=11,value=io.systemd.stub.kernel-cmdline-extra="
+                                  "systemd.setenv=PYXIS_HEALTH_NO_REBOOT=1 systemd.default_timeout_start_sec=900 "
+                                  "systemd.default_device_timeout_sec=900 " + os.environ.get("PYXIS_CMDLINE", "")]
+            gpu = "virtio-gpu-gl-pci"
+        else:
+            code, vars_template = find_ovmf()
+            machine = ["qemu-system-x86_64", "-name", "pyxis-serial-test", "-machine", "q35",
+                       "-m", str(memory), "-smp", "4", *kvm_args()]
+            gpu = "virtio-vga-gl"
+        root_bus = os.environ.get("PYXIS_ROOT_BUS", "virtio")
         if nvram_path:
             # Kept between runs: an installer's EFI boot entry lives here.
             nvram = nvram_path
@@ -598,45 +639,49 @@ class Guest:
             shutil.copy(vars_template, nvram)
 
         self.argv = [
-            "qemu-system-x86_64",
-            "-name", "pyxis-serial-test",
-            "-machine", "q35",
-            "-m", str(memory),
-            "-smp", "4",
-            *kvm_args(),
+            *machine,
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={nvram}",
+            *(["-device", "qemu-xhci,id=rootxhci"] if image and root_bus.startswith("usb") else []),
             # bootindex: the firmware boots the root disk, never a transfer
             # disk or the NIC, whatever PCI slots the devices land in. See
             # emulate.sh, where a moved slot left the VM at a PXE prompt.
             *(["-drive", drive,
-               "-device", f"virtio-blk-pci,drive=root,bootindex={bootindex['root']}"] if image else []),
+               "-device", ("usb-storage,bus=rootxhci.0," if root_bus.startswith("usb") else "virtio-blk-pci,")
+                          + ("logical_block_size=4096,physical_block_size=4096," if root_bus.endswith("4k") else "")
+                          + f"drive=root,bootindex={bootindex['root']}"] if image else []),
             *xfer,
             *extra,
             # egl-headless + virtio-vga-gl: Evo will not start without a GL
             # backend, and a guest whose compositor died answers every Echo
             # call with a timeout that looks like an IPC bug.
             "-vga", "none",
-            "-device", f"virtio-vga-gl,xres={SCREEN_W},yres={SCREEN_H},edid=on,max_outputs=1",
-            "-display", "egl-headless,gl=on",
+            *(["-device", "ramfb", "-display", "none"] if os.environ.get("PYXIS_DISPLAY") == "firmware" else
+              ["-device", f"{gpu},xres={SCREEN_W},yres={SCREEN_H},edid=on,max_outputs=1",
+               "-display", "egl-headless,gl=on"]),
             "-device", "virtio-keyboard-pci",
             # Absolute pointer for `#!pointer` (see Guest.pointer). Evo sees
             # it through libinput like any mouse; nothing moves until a suite
             # sends an event.
             "-device", "virtio-tablet-pci",
             *(["-device", "virtio-multitouch-pci"] if touch else []),
-            "-netdev", "user,id=net0",
+            *(["-device", "qemu-xhci,id=penxhci", "-device", "usb-wacom-tablet,bus=penxhci.0"] if pen else []),
+            # PYXIS_SSH_PORT: this computer's port that leads to the guest's SSH.
+            "-netdev", "user,id=net0" + (f",hostfwd=tcp:127.0.0.1:{os.environ['PYXIS_SSH_PORT']}-:22"
+                                         if os.environ.get("PYXIS_SSH_PORT") else ""),
             "-device", "e1000,netdev=net0",
             # Everything the guest sends and receives, for whoever asks what a
             # boot talks to: PYXIS_NET_DUMP=file.pcap.
             *(["-object", f"filter-dump,id=netdump,netdev=net0,file={os.environ['PYXIS_NET_DUMP']}"]
               if os.environ.get("PYXIS_NET_DUMP") else []),
             *sound,
+            *shlex.split(os.environ.get("PYXIS_QEMU_ARGS", "")),
             "-serial", "stdio",
             "-monitor", "none",
             "-qmp", f"unix:{self.qmp_path},server=on,wait=off",
             "-no-reboot",
-            "-rtc", "base=utc,driftfix=slew",
+            # PYXIS_RTC=1970-01-01T00:20:00: a machine whose clock forgets the time.
+            "-rtc", f"base={os.environ.get('PYXIS_RTC', 'utc')},driftfix=slew",
         ]
         if kernel:
             if image is None:
@@ -720,6 +765,8 @@ class Guest:
             self.child.expect(END, timeout=timeout)
         except pexpect.TIMEOUT:
             return f"<TIMEOUT after {timeout}s>\n{self.child.before}"
+        except pexpect.EOF:  # the command turned it off or restarted it (-no-reboot)
+            return self._clean(self.child.before or "", command) + "\n<GUEST ENDED>"
         return self._clean(self.child.before or "", command)
 
     @staticmethod
@@ -923,6 +970,7 @@ class Guest:
         `drag X1 Y1 X2 Y2`, in output pixels. Returns (ok, report).
         `down X Y` moves and presses, `up` releases: with `move` between
         them, a suite can look at a window while it is held (a move grab).
+        `menu X Y` clicks the right button.
 
         A drag moves first and pauses before pressing. A press on Evo's
         frame hit-tests against where the pointer was last *seen*, and a grab
@@ -939,9 +987,9 @@ class Guest:
             action, nums = words[0], [int(n) for n in words[1:]]
         except (IndexError, ValueError):
             return False, f"bad pointer step {spec!r} (resolved: {' '.join(words)})"
-        want = {"move": 2, "click": 2, "drag": 4, "down": 2, "up": 0}.get(action)
+        want = {"move": 2, "click": 2, "drag": 4, "down": 2, "up": 0, "menu": 2}.get(action)
         if want != len(nums):
-            return False, f"bad pointer step {spec!r}: move/click/down X Y, drag X1 Y1 X2 Y2, up"
+            return False, f"bad pointer step {spec!r}: move/click/menu/down X Y, drag X1 Y1 X2 Y2, up"
 
         def at(x: int, y: int) -> list[dict]:
             # libinput maps value v to v * size / ABS_RANGE; the ceiling puts
@@ -950,15 +998,15 @@ class Guest:
                     for axis, v, size in (("x", x, SCREEN_W), ("y", y, SCREEN_H))]
 
         def button(down: bool) -> list[dict]:
-            return [{"type": "btn", "data": {"down": down, "button": "left"}}]
+            return [{"type": "btn", "data": {"down": down, "button": "right" if action == "menu" else "left"}}]
 
         steps: list[list[dict]] = [] if action == "up" else [at(nums[0], nums[1])]
-        if action in ("click", "drag", "down"):
+        if action in ("click", "drag", "down", "menu"):
             steps.append(button(True))
         if action == "drag":
             (x1, y1, x2, y2), n = nums, 12
             steps += [at(x1 + (x2 - x1) * i // n, y1 + (y2 - y1) * i // n) for i in range(1, n + 1)]
-        if action in ("click", "drag", "up"):
+        if action in ("click", "drag", "up", "menu"):
             steps.append(button(False))
 
         for events in steps:
@@ -1002,6 +1050,56 @@ class Guest:
                 return False, f"touch {spec}: {res['error'].get('desc', res['error'])}"
             time.sleep(0.1)
         return True, f"touch {spec}: ok"
+
+    def use_mouse(self, name: str) -> bool:
+        """QEMU hands pointer events to one device: the one named (`info mice`)."""
+        listed = self.qmp(execute="human-monitor-command", arguments={"command-line": "info mice"})
+        found = re.search(rf"#(\d+): [^\n]*{name}", listed.get("return", ""))
+        if found:
+            self.qmp(execute="human-monitor-command", arguments={"command-line": f"mouse_set {found[1]}"})
+        return bool(found)
+
+    def pen_step(self, spec: str) -> tuple[bool, str]:
+        """The Wacom pen: `move X Y`, `tap X Y` or `drag X1 Y1 X2 Y2`. `$NAME` works too."""
+        words = [self.run(f'echo "{w}"').strip() if re.fullmatch(r"\$\w+", w) else w for w in spec.split()]
+        try:
+            action, nums = words[0], [int(n) for n in words[1:]]
+        except (IndexError, ValueError):
+            return False, f"bad pen step {spec!r} (resolved: {' '.join(words)})"
+        if {"move": 2, "tap": 2, "drag": 4}.get(action) != len(nums):
+            return False, f"bad pen step {spec!r}: move X Y, tap X Y, drag X1 Y1 X2 Y2"
+        if not self.use_mouse("PenPartner"):
+            return False, f"pen {spec}: the guest has not taken the pen"
+
+        def at(x: int, y: int) -> list[dict]:
+            return [{"type": "abs", "data": {"axis": axis, "value": min(-(-v * ABS_RANGE // size), ABS_RANGE - 1)}}
+                    for axis, v, size in (("x", x, SCREEN_W), ("y", y, SCREEN_H))]
+
+        def tip(down: bool) -> list[dict]:
+            return [{"type": "btn", "data": {"down": down, "button": "left"}}]
+
+        # libinput reports the average of a pen's last four places, so it has to rest a moment
+        # where it lands and before it lifts, as a hand does. Steps under 3 px are noise to the
+        # kernel's driver, which drops them.
+        def rest(x: int, y: int) -> list[list[dict]]:
+            return [at(x + 3 * (i % 2), y) for i in range(5, -1, -1)]
+
+        steps = rest(nums[0], nums[1])
+        if action != "move":
+            steps.append(tip(True))
+        if action == "drag":
+            (x1, y1, x2, y2), n = nums, 12
+            steps += [at(x1 + (x2 - x1) * i // n, y1 + (y2 - y1) * i // n) for i in range(1, n + 1)]
+            steps += rest(x2, y2)
+        if action != "move":
+            steps.append(tip(False))
+        problem = None
+        for events in steps:
+            res = self.qmp(execute="input-send-event", arguments={"events": events})
+            problem = problem or res.get("error", {}).get("desc")
+            time.sleep(0.1)
+        self.use_mouse("[Vv]irtio.*[Tt]ablet")
+        return problem is None, f"pen {spec}: {problem or 'ok'}"
 
     def key(self, *qcodes: str) -> tuple[bool, str]:
         """Press `qcodes` together as one chord, then release them."""
@@ -1181,7 +1279,7 @@ def main() -> int:
                 # A misspelt directive must not quietly become a no-op or,
                 # worse, a vacuous must-not (anything not "must" was one).
                 kind = line[2:].split(" ", 1)[0]
-                if kind not in ("must", "must-not", "shot", "pointer", "touch", "listen", "type", "key",
+                if kind not in ("must", "must-not", "shot", "pointer", "touch", "pen", "listen", "type", "key",
                                 "keydown", "keyup"):
                     sys.exit(f"{args.script}: unknown directive {line!r}")
                 commands.append(line)
@@ -1205,7 +1303,8 @@ def main() -> int:
     # several sessions may run suites at once; polling for "no qemu running"
     # races and starves whichever poller waits longer. The kernel drops the
     # lock when this process exits, however it exits.
-    lock_path = PROJECT_ROOT / "target" / "serial-vm.lock"
+    # PYXIS_VM_SLOT=2 is a place of its own, for a run that needs no graphics card.
+    lock_path = PROJECT_ROOT / "target" / f"serial-vm{os.environ.get('PYXIS_VM_SLOT', '')}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
     try:
@@ -1238,7 +1337,8 @@ def main() -> int:
     guest = Guest(image, not args.no_overlay, args.memory, log, pushes,
                   args.kernel, args.initrd if args.kernel else None, args.append,
                   args.cdrom, disks, args.nvram, args.boot == "cdrom", args.usb,
-                  touch=any(c.startswith("#!touch") for c in commands))
+                  touch=any(c.startswith("#!touch") for c in commands),
+                  pen=any(c.startswith("#!pen ") for c in commands))
     failures = 0
     for spec in args.boot_answer:
         pattern, sep, text = spec.partition("=")
@@ -1304,6 +1404,11 @@ def main() -> int:
                     failures += 1
             elif cmd.startswith("#!pointer"):
                 step_ok, out = guest.pointer(cmd[len("#!pointer"):].strip())
+                print(f"\n\033[1m[{out}]\033[0m")
+                if not step_ok:
+                    failures += 1
+            elif cmd.startswith("#!pen "):
+                step_ok, out = guest.pen_step(cmd[len("#!pen"):].strip())
                 print(f"\n\033[1m[{out}]\033[0m")
                 if not step_ok:
                     failures += 1

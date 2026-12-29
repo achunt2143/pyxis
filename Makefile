@@ -1,4 +1,4 @@
-.PHONY: iso help build build-release build-debug run run-release run-debug test clean install-deps \
+.PHONY: iso image-arm64-dev help build build-release build-debug run run-release run-debug test clean install-deps \
         clean-dist clean-os clean-all clean-gecko distclean \
         pyxis-build pyxis-install pyxis-dev \
         gecko-build gecko-patches-check gecko-patches-regen install-hooks \
@@ -211,6 +211,19 @@ image-dev:
 	@raw=$$(ls -t target/mkosi/pyxis*.raw 2>/dev/null | head -n1); \
 	if [ -n "$$raw" ] && [ "$$(basename "$$raw")" != "pyxis.raw" ]; then ln -sfn "$$(basename "$$raw")" target/mkosi/pyxis.raw; fi
 	@echo "$(GREEN)✓ Rootless dev image ready in target/mkosi/$(NC)"
+
+# The ARM image (the Galaxy Book2 tablet; docs/internal/pyxis-galaxy-book2-plan.md),
+# cross-built here. Everything of it is in target/arm64/, so the Intel image and
+# its caches are left alone. Its parts are built one by one:
+#   scripts/build-arm64.sh; PYXIS_ARCH=arm64 scripts/build-kernel.sh
+#   MOZCONFIG=gecko/mozconfig-vela-esr-arm64 ./mach build   (in $(GECKO_SRC))
+image-arm64-dev:
+	scripts/strip-vela-arm64.sh
+	mkdir -p target/arm64/mkosi target/arm64/mkosi.cache
+	mkosi --directory mkosi --architecture=arm64 --profile=dev \
+		--output-directory ../target/arm64/mkosi --cache-directory ../target/arm64/mkosi.cache \
+		$(if $(wildcard target/mkosi-dev/tools/usr),--tools-tree ../target/mkosi-dev/tools) --force build
+	@echo "$(GREEN)✓ ARM dev image ready in target/arm64/mkosi/$(NC)"
 
 iso:
 	@echo "$(YELLOW)Building the install medium (target/iso/pyxis-<ver>.iso)...$(NC)"

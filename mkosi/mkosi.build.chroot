@@ -42,6 +42,6 @@ curl -fsSL -o "libdisplay-info-${LDI_VERSION}.tar.xz" \
 echo "${LDI_SHA256}  libdisplay-info-${LDI_VERSION}.tar.xz" | sha256sum -c -
 tar --no-same-owner -xf "libdisplay-info-${LDI_VERSION}.tar.xz"
 cd "libdisplay-info-${LDI_VERSION}"
-meson setup build-pyxis --prefix=/usr --libdir=lib/x86_64-linux-gnu --buildtype=release
+meson setup build-pyxis --prefix=/usr --libdir="lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" --buildtype=release
 ninja -C build-pyxis -j"$(nproc)"
 DESTDIR="$DESTDIR" ninja -C build-pyxis install

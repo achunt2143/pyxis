@@ -1,0 +1,94 @@
+#!/bin/bash
+# The Galaxy Book2 tablet's part of an install from the desktop on the stick: its disk
+# keeps the recovery partitions, and it starts through GRUB. The Setup app's service
+# (echo/src/services/setup.rs, BOARD) runs it as root:
+#
+#   setup-board partition DISK VERSION   the room of Windows, or of the Pyxis that is there,
+#                                        becomes Pyxis's. Prints "ESP ROOT DATA"
+#   setup-board start ESP ROOT FILES     the start-up files, once the system is written
+#
+# The rules are the stick's own installer's, w737-install, and so are the functions.
+# Nothing is written before every check in `partition` has passed. The five disks with the
+# tablet's firmware are read-only to everything (60-pyxis-w737-storage.rules).
+set -u
+export PYXIS_INSTALL_LOG=${PYXIS_INSTALL_LOG:-/var/log/setup-board.log}
+exec 3>&1 4>&2 >> "$PYXIS_INSTALL_LOG" 2>&1   # 3 the answer, 4 the reason for Echo's log
+PYXIS_INSTALL_LIB=1; . "${PYXIS_INSTALLER:-/usr/libexec/pyxis/w737-install}"
+say() { printf '[%s] %s\n' "$(cut -d' ' -f1 /proc/uptime)" "$*"; }
+mkdir -p /run/pyxis
+work=/run/pyxis/setup-board
+
+# What it did is in the logs on the stick, also when more than ten minutes have passed.
+logs() { "${PYXIS_LOGS:-/usr/libexec/pyxis/live-logs}" once; }
+stop() { say "Stopped: $*"; echo "$*" >&4; mountpoint -q "$esp" && umount "$esp"; rm -rf "$work"; logs; exit 1; }
+
+partition() { # partition DISK VERSION
+    local disk=$1 version=$2 name lun inside= old=/run/pyxis/table from end kind numbers n
+    say "=== partition $disk for $version, $(date -Is)"
+    while read -r name lun; do
+        if [ "$lun" = 0 ]; then inside=/dev/$name
+        elif [ "$(blockdev --getro "/dev/$name")" != 1 ]; then stop "$name, with the tablet's firmware, is not protected"; fi
+    done < <(inside_disks)
+    [ "$disk" = "$inside" ] || stop "$disk is not the tablet's own disk ($inside)"
+    [ "$(blockdev --getss "$disk")" = $SECTOR ] || stop "this is not the storage this was made for"
+    [ "$(storage_errors)" -eq 0 ] || stop "the storage has made errors since the start"
+    n=$(battery); say "battery: ${n:-not known}"
+    [ "${n:-100}" -ge 25 ] || stop "the battery is at $n %"
+    sfdisk -d "$disk" > "$old" || stop "the list of partitions can't be read"
+    cat "$old"
+    read -r from end kind numbers < <(region < "$old")
+    [ -n "${numbers:-}" ] || stop "neither Windows nor Pyxis is where it was expected"
+    [ $((end - from)) -ge $((20 * GiB / SECTOR)) ] || stop "there is too little room"
+    [ "$(value "$old" "$disk" 1 type)" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || stop "the start-up partition is not the first one"
+    mkdir -p "$esp"
+    mount -t vfat -o ro "${disk}1" "$esp" || stop "the start-up partition can't be read"
+    n=$(($(stat -f -c '%a * %S' "$esp")))
+    if [ -d "$esp/pyxis" ]; then n=$((n + $(du -sb "$esp/pyxis" | cut -f1))); fi
+    umount "$esp"
+    [ "$n" -ge $((120 * 1024 * 1024)) ] || stop "the start-up partition is too full"
+
+    new_table "$disk" "$old" "$from" "$end" "$numbers" "$(cat /proc/sys/kernel/random/uuid)" \
+        "pyxis_$version" B921B045-1DF0-41C3-AF44-4C6F280D3FAE
+    cat "$old.new"
+    sfdisk --no-act --no-reread --force "$disk" < "$old.new" || stop "the new list of partitions is not accepted"
+    say "replacing $kind, partitions $numbers"
+    sfdisk --no-reread --no-tell-kernel --force --wipe never --wipe-partitions never "$disk" < "$old.new" \
+        || stop "the list of partitions could not be written"
+    n=0
+    until blockdev --rereadpt "$disk"; do
+        n=$((n + 1)); [ $n -lt 10 ] || stop "the new partitions could not be opened"
+        sleep 1
+    done
+    udevadm settle --timeout=30
+    for n in "1 PYXIS-ESP" "${new[0]} pyxis_$version" "${new[2]} pyxis-data"; do
+        grep -qxF "PARTNAME=${n#* }" "$sys/class/block/${disk#/dev/}${n%% *}/uevent" || stop "partition ${n%% *} is not what was written"
+    done
+    logs
+    echo "${disk}1 $disk${new[0]} $disk${new[2]}" >&3
+}
+
+start() { # start ESP ROOT FILES
+    local part=$1 root=$2 files=$3 id root_bytes root_sum storage=normal
+    say "=== start files for $root, $(date -Is)"
+    rm -rf "$work"; mkdir -p "$work"
+    tar -xf "$files" -C "$work" --no-same-owner || stop "the start-up files can't be unpacked"
+    . "$work/facts"   # root_bytes, root_sum
+    sync "$root"
+    [ "$(read_back "$root" "$root_bytes")" = "$root_sum" ] || stop "the system was not written right"
+    id=$(blkid -p -s PART_ENTRY_UUID -o value "$root")
+    [ -n "$id" ] || stop "the system's partition has no identity"
+    case "$words" in *" pyxis.storage=slow "*) storage=slow ;; esac
+    mkdir -p "$esp"
+    mount -t vfat -o rw,flush "$part" "$esp" || stop "the start-up partition can't be written"
+    start_files "$work" "$id" "$storage"
+    sync -f "$esp"; (cd "$esp" && find . -type f); umount "$esp"
+    rm -rf "$work"
+    [ "$(storage_errors)" -eq 0 ] || stop "the storage made errors while it was written"
+    say "done"; logs
+}
+
+case ${1:-} in
+    partition) [ $# = 3 ] || stop "partition DISK VERSION"; partition "$2" "$3" ;;
+    start) [ $# = 4 ] || stop "start ESP ROOT FILES"; start "$2" "$3" "$4" ;;
+    *) stop "partition or start" ;;
+esac

@@ -1,0 +1,191 @@
+#!/bin/bash
+# The Galaxy Book2 tablet's part of a system update. systemd-sysupdate writes the new system
+# to the other system partition, as on a PC. But this tablet starts through GRUB, with files
+# of its own (its kernel, first files and description), so a PC's one start file won't do:
+#
+#   update-board apply VERSION   the new version's start files, beside those in use, and the
+#                                start menu told to try them (Echo, once sysupdate is done)
+#   update-board boot            what became of a try, for Echo (each start, before Echo)
+#   update-board bless           this try is good: it stays (after the health check)
+#
+# There are two sets of start files on the start-up partition, /pyxis and /pyxis-2, each with
+# the identity of its system in root.cfg. grubenv, which GRUB can write too, has
+#   slot   the set in use            trial  the one being tried, or nothing
+#   tries  how often it still may be: GRUB takes one off as it starts it, and with none
+#          left it starts `slot` again (mkosi/w737/installed.cfg)
+#
+# Echo and sysupdate find in $entries what they know from a PC: a file for each version, with
+# its tries in its name. Here that file is the archive with the start files.
+set -u
+esp=${PYXIS_ESP_MOUNT:-/run/pyxis/update-esp}
+entries=${PYXIS_ENTRIES:-/var/lib/pyxis/update/board/EFI/Linux}
+sys=${PYXIS_SYS:-/sys}
+words=" $(cat "${PYXIS_CMDLINE:-/proc/cmdline}") "
+say() { echo "update-board: $*"; }
+applying=
+stop() { echo "$*" >&2; [ -z "$applying" ] || { rm -f "$applying"; clear_unused; }; mountpoint -q "$esp" && umount "$esp"; rm -rf "$esp.new"; exit 1; }
+
+# The disk this system runs from. A Pyxis stick has partitions of the same names.
+own_root() {
+    local id=${words#* root=PARTUUID=}
+    [ "$id" != "$words" ] || return 1
+    basename "$(readlink -f "/dev/disk/by-partuuid/${id%% *}")"
+}
+# Asks the disk: Linux keeps the name a partition had at the start while its disk is in use.
+parts() { # "DISK NUMBER PARTITION NAME" of each on this system's disk
+    local root part disk n
+    root=$(own_root) && root=$(readlink -f "$sys/class/block/$root") && [ -e "$root/partition" ] || return 1
+    disk=${root%/*}; disk=/dev/${disk##*/}
+    for part in "${root%/*}"/*/partition; do
+        n=$(cat "$part"); part=${part%/partition}
+        # Nobody may be listening any more: `named` stops at the one it looks for.
+        echo "$disk $n /dev/${part##*/} $(sfdisk --part-label "$disk" "$n" 2>/dev/null)" 2>/dev/null || break
+    done
+}
+named() { # named NAME: the partition of that name on this system's disk
+    local disk n part name
+    while read -r disk n part name; do
+        [ "$name" != "$1" ] || { echo "$part"; return 0; }
+    done < <(parts)
+    return 1
+}
+# A system without its start files is an update that did not get to its end. sysupdate would
+# count it as installed and never offer it again, so its partition is called empty.
+clear_unused() {
+    local disk n part name own
+    own=$(own_root) || return 0
+    while read -r disk n part name; do
+        case "$name" in pyxis_*) ;; *) continue ;; esac
+        [ "$part" != "/dev/$own" ] && ! compgen -G "$entries/$name[+.]*" > /dev/null || continue
+        sfdisk --no-reread --part-label "$disk" "$n" _empty > /dev/null 2>&1 && say "$name was not finished: its place is empty again"
+    done < <(parts)
+}
+# For writing, also to read: the log keeper has it open that way early in a start, and Linux
+# refuses the same partition in both ways at once.
+open_esp() {
+    local part
+    part=$(named PYXIS-ESP) || stop "the start-up partition was not found"
+    mkdir -p "$esp"
+    mount -t vfat -o rw,flush "$part" "$esp" || stop "the start-up partition can't be opened"
+}
+close_esp() { sync -f "$esp"; umount "$esp"; }
+
+env_get() { sed -n "s/^$1=//p" "$esp/pyxis/grubenv" 2>/dev/null | tail -n 1; }
+env_set() { # env_set KEY=VALUE...: GRUB takes a block of exactly 1024 bytes
+    local file=$esp/pyxis/grubenv pair keep
+    keep=$(grep -E '^[a-z]+=' "$file" 2>/dev/null)
+    for pair; do keep=$(printf '%s\n' "$keep" | grep -v "^${pair%%=*}="; echo "$pair"); done
+    { printf '# GRUB Environment Block\n'; printf '%s\n' "$keep" | grep .; head -c 1024 /dev/zero | tr '\0' '#'; } \
+        | head -c 1024 > "$file.new" && sync -f "$file.new" && mv -f "$file.new" "$file"
+}
+slot() { local s; s=$(env_get slot); echo "${s:-/pyxis}"; }
+version() { sed -n 's/^IMAGE_VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "${PYXIS_OS_RELEASE:-/usr/lib/os-release}"; }
+
+copy() { # copy FROM TO: and read back from the storage
+    cp "$1" "$2" && sync -f "$2" && dd if="$2" iflag=nocache count=0 status=none && cmp -s "$1" "$2"
+}
+
+apply() {
+    local want=$1 file root id bytes sum old new storage=normal dtb=tablet.dtb f
+    file=$(find "$entries" -name "pyxis_$want+*.efi" -o -name "pyxis_$want.efi" | head -n 1)
+    [ -n "$file" ] || stop "the start files of $want are not there"
+    applying=$file   # not in place: it is to be fetched again
+    root=$(named "pyxis_$want") || stop "the system of $want is not there"
+    [ "$(basename "$root")" != "$(own_root)" ] || stop "$want is the system that is running"
+    rm -rf "$esp.new"; mkdir -p "$esp.new"
+    tar -xf "$file" -C "$esp.new" --no-same-owner || stop "the start files can't be unpacked"
+    bytes=$(sed -n 's/^root_bytes=\([0-9]*\) .*/\1/p' "$esp.new/facts"); sum=$(sed -n 's/.* root_sum=\([0-9a-f]*\)$/\1/p' "$esp.new/facts")
+    [ -n "$bytes" ] && [ -n "$sum" ] || stop "the start files don't say which system they are for"
+    blockdev --flushbufs "$root"
+    [ "$(dd if="$root" bs=4M iflag=direct,count_bytes count="$bytes" status=none | sha256sum | cut -d' ' -f1)" = "$sum" ] \
+        || stop "the system of $want was not written right"
+    id=$(blkid -p -s PART_ENTRY_UUID -o value "$root"); [ -n "$id" ] || stop "the system's partition has no identity"
+
+    open_esp
+    old=$(slot); new=/pyxis; [ "$old" = /pyxis ] && new=/pyxis-2
+    # From before there were two: the identity stood in the start menu itself.
+    if [ ! -e "$esp$old/root.cfg" ]; then
+        grep -q '^set storage=slow' "$esp/EFI/debian/grub.cfg" && storage=slow
+        f=${words#* root=PARTUUID=}
+        root_cfg "${f%% *}" "$storage" > "$esp$old/root.cfg"
+    fi
+    grep -q 'storage=slow' "$esp$old/root.cfg" && { storage=slow; dtb=tablet-slow.dtb; }
+    env_set trial= tries=0
+    mkdir -p "$esp$new"
+    rm -f "$esp$new"/{linux,initrd,initrd-logs,tablet.dtb,tablet-graphics.dtb,root.cfg}
+    # Of its own start logs the oldest go first.
+    [ "$(room)" -gt "$(need)" ] || rm -rf "$esp"/pyxis-logs/*-before
+    [ "$(room)" -gt "$(need)" ] || rm -rf "$esp/pyxis-logs"
+    [ "$(room)" -gt "$(need)" ] || stop "the start-up partition is too full"
+    root_cfg "$id" "$storage" > "$esp.new/root.cfg"
+    for f in linux initrd initrd-logs root.cfg; do copy "$esp.new/$f" "$esp$new/$f" || stop "the start files could not be written"; done
+    copy "$esp.new/$dtb" "$esp$new/tablet.dtb" || stop "the start files could not be written"
+    if [ "$storage" = normal ]; then
+        copy "$esp.new/tablet-graphics.dtb" "$esp$new/tablet-graphics.dtb" || stop "the start files could not be written"
+    fi
+    # The menu last. One that knows both sets is needed before the new one can be tried.
+    if ! cmp -s "$esp.new/installed.cfg" "$esp/EFI/debian/grub.cfg"; then
+        copy "$esp.new/installed.cfg" "$esp/EFI/debian/grub.new" && mv -f "$esp/EFI/debian/grub.new" "$esp/EFI/debian/grub.cfg" \
+            || stop "the start menu could not be written"
+    fi
+    env_set "slot=$old" "trial=$new" tries=3 next=1
+    close_esp; rm -rf "$esp.new"
+    say "$want is in $new, and is tried at the next start"
+}
+
+room() { echo $(($(stat -f -c '%a * %S' "$esp"))); }
+need() { echo $(($(cat "$esp.new"/{linux,initrd,initrd-logs,tablet.dtb,tablet-graphics.dtb} | wc -c) + 4000000)); }
+root_cfg() { printf 'set root_id=%s\nset storage=%s\n' "$1" "$2"; }
+
+# The running version's own file never has tries; the one tried has as many as grubenv says.
+counted() { # counted VERSION LEFT
+    local file to=$entries/pyxis_$1+$2-$((3 - $2)).efi
+    for file in "$entries/pyxis_$1+"*.efi; do
+        [ ! -e "$file" ] || [ "$file" = "$to" ] || mv -f "$file" "$to"
+    done
+}
+
+boot() {
+    local trial tries file v
+    mkdir -p "$entries"
+    # The version the installer put here has no archive. Without a file it would not count as
+    # installed, and be offered as an update to itself.
+    v=$(version)
+    [ -z "$v" ] || compgen -G "$entries/pyxis_$v[+.]*" > /dev/null || : > "$entries/pyxis_$v.efi"
+    open_esp; trial=$(env_get trial); tries=$(env_get tries); umount "$esp"
+    # Fetched, but its start files were never put in place.
+    [ -n "$trial" ] || rm -f "$entries"/pyxis_*+3-0.efi
+    clear_unused
+    [ -n "$trial" ] || return 0
+    case "$tries" in [0-3]) ;; *) tries=0 ;; esac
+    case "$words" in
+        *" pyxis.trial=1 "*) counted "$v" "$tries" ;;
+        *)  # The version from before runs again: the newer one is out of tries, or has not had its turn.
+            [ "$tries" = 0 ] || return 0
+            for file in "$entries"/pyxis_*+*.efi; do
+                [ -e "$file" ] || continue
+                file=${file##*/pyxis_}; counted "${file%+*}" 0
+                say "${file%+*} did not start properly: $v is in use again"
+            done
+            open_esp; env_set trial= tries=0; close_esp ;;
+    esac
+}
+
+bless() {
+    local file v
+    case "$words" in *" pyxis.trial=1 "*) ;; *) return 0 ;; esac
+    v=$(version)
+    open_esp
+    env_set "slot=$(env_get trial)" trial= tries=0 next=1
+    close_esp
+    for file in "$entries/pyxis_$v+"*.efi; do [ -e "$file" ] && mv -f "$file" "$entries/pyxis_$v.efi"; done
+    say "$v is good: it stays"
+}
+
+[ -z "${PYXIS_BOARD_LIB:-}" ] || return 0
+case ${1:-} in
+    apply) [ $# = 2 ] || stop "apply VERSION"; apply "$2" ;;
+    boot) boot ;;
+    bless) bless ;;
+    *) stop "apply, boot or bless" ;;
+esac

@@ -1,0 +1,16 @@
+# The newer version's first start: healthy, so it stays.
+#!must pyxis.trial=1
+cat /proc/cmdline
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must IT-STAYS
+V=$(sed -n 's/^IMAGE_VERSION="\?\([^"]*\)"\?$/\1/p' /usr/lib/os-release); E=/var/lib/pyxis/update/board/EFI/Linux; for i in $(seq 1 200); do [ -e $E/pyxis_$V.efi ] && echo IT''-STAYS && break; sleep 3; done; ls $E; systemctl --no-pager status pyxis-health-check pyxis-board-bless | grep -v '^$' | tail -n 20
+#!must slot=/pyxis-2
+#!must tries=0
+mkdir -p /run/s; mount -o ro /dev/$(esp) /run/s; grep -a = /run/s/pyxis/grubenv; umount /run/s
+#!must SESSION-ada
+echo "SESSION-$(cat /var/lib/pyxis/session-user)"
+#!must-not "state": "error"
+echo-cli call org.pyxis.update -i org.pyxis.update getState

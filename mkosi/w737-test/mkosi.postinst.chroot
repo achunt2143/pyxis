@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+systemctl enable systemd-networkd systemd-resolved ssh iwd book2-early >/dev/null 2>&1
+# The test starts these itself, in order.
+systemctl mask rmtfs tqftpserv bluetooth >/dev/null 2>&1
+# Drivers this tablet can't have; they are most of the size.
+cd /usr/lib/modules/*/kernel
+rm -rf drivers/gpu/drm/amd drivers/gpu/drm/nouveau drivers/gpu/drm/radeon drivers/infiniband drivers/media \
+    drivers/net/ethernet drivers/scsi/[a-tv-z]*/ drivers/isdn drivers/staging drivers/iio fs/ocfs2 fs/xfs fs/btrfs fs/gfs2 \
+    fs/ceph fs/smb fs/nfs fs/nfsd net/ceph net/sctp net/tipc net/openvswitch net/batman-adv
+depmod "$(basename "$(dirname "$PWD")")"
+cd /usr/lib/firmware
+find ath10k ath11k ath12k ath6k ath9k_htc -mindepth 1 -maxdepth 1 ! -path 'ath10k/WCN3990' -exec rm -rf {} + 2>/dev/null || true

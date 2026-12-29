@@ -1,0 +1,35 @@
+# The tablet after the Setup app and its Restart button: its own Pyxis, without the stick.
+own() { d=$(readlink -f /sys/class/block/$(basename $(findmnt -no SOURCE /))); basename ${d%/*}; }
+esp() { for p in $(grep -lx PARTNAME=PYXIS-ESP /sys/class/block/$(own)/*/uevent); do basename ${p%/uevent}; done; }
+#!must pyxis.try=1
+cat /proc/cmdline
+#!must ON-UFS
+d=$(readlink -f /sys/class/block/$(own)/device); echo "root on $(own), part ${d##*:}"; [ "$(cat $d/../../scsi_host/host*/proc_name)" = ufshcd ] && [ "${d##*:}" = 0 ] && echo ON''-UFS
+#!must next=2
+mkdir -p /run/s; mount /dev/vda1 /run/s && grep -a next= /run/s/pyxis/grubenv; ls /run/s/pyxis; umount /run/s
+#!must STAGE-done
+for i in $(seq 1 800); do echo-cli call org.pyxis.evo GetRevealState --interface org.pyxis.evo > /run/r 2>&1; grep -q '"stage": "done"' /run/r && echo STAGE''-done && break; sleep 1; done; cat /run/r
+#!must SESSION-ada
+echo "SESSION-$(cat /var/lib/pyxis/session-user)"; getent passwd ada; ps -o user= -C vela | sort | uniq -c
+#!must MODE-installed
+echo-cli call org.pyxis.setup getMode | tr -d ' \n' | grep -o '"mode":"[a-z-]*"' | sed 's/"mode":"\(.*\)"/MODE-\1/'
+bar() { echo-cli call org.pyxis.evo GetOverlayState --interface org.pyxis.evo > /run/o 2>&1; tr -d ' \n' < /run/o | grep -q '"bottom":64'; }
+#!must BAR-IS-THERE
+for i in $(seq 1 90); do bar && break; sleep 2; done; tr -d ' \n' < /run/o; echo; bar && echo BAR''-IS-THERE
+#!shot w737-trial-first
+#!must PASSWORD-WORKS
+echo-cli call org.pyxis.session lock > /dev/null; sleep 3; echo-cli call org.pyxis.session unlock -a '{"user":"ada","password":"pyxis-test-pw"}' | tr -d ' \n' | tee /run/u; grep -q '"ok":true' /run/u && echo PASSWORD''-WORKS
+sleep 10
+#!must BAR-IS-BACK
+for i in $(seq 1 90); do bar && break; sleep 2; done; tr -d ' \n' < /run/o; echo; bar && echo BAR''-IS-BACK
+#!shot w737-trial-unlocked
+#!must CHOICES-KEPT
+cat /etc/timezone /etc/default/keyboard; [ "$(cat /etc/timezone)" = Europe/London ] && grep -q '^XKBLAYOUT="\{0,1\}gb' /etc/default/keyboard && echo CHOICES''-KEPT
+#!must ROOM-FOR-FILES
+findmnt -no SOURCE,FSTYPE /var; df -h /var | tail -n 1; [ "$(df -B1G --output=size /var | tail -n 1)" -ge 95 ] && echo ROOM''-FOR-FILES
+#!must-not failed
+systemctl --failed --no-legend --plain --no-pager | while read -r u rest; do [ "$u $(systemctl show -P Result $u)" = "pyxis-warm-evo.service timeout" ] || echo "$u failed: $(systemctl show -P Result $u)"; done
+#!must next=1
+for i in $(seq 1 60); do [ -e /run/pyxis/start-noted ] && break; sleep 2; done; mount /dev/$(esp) /run/s && grep -a next= /run/s/pyxis/grubenv; umount /run/s
+sleep 30
+#!shot w737-trial-installed
