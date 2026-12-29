@@ -56,4 +56,5 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - The start has been seen on a laptop and a tablet, and filmed only in QEMU. Two very short black blinks in the film come from the VM changing display modes.
 - Pyxis learns how long your computer takes to start a sound. The first start can sound a little late, and the next ones begin with the picture.
 - Pyxis also runs on one ARM tablet, the Samsung Galaxy Book2 (SM-W737V). That version is not for download, because it holds Samsung's firmware.
+- A keyboard's airplane mode key switches Wi-Fi off without saying so, and it stays off after a restart. Press the key again to get it back.
 - Still to come: pairing Bluetooth devices, sleep on every computer, a volume and brightness indicator (alpha 9), and notifications you can act on (alpha 10).

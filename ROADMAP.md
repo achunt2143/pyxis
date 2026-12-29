@@ -545,6 +545,13 @@ test matrix.
 - [ ] A brightness slider and the brightness keys.
 - [ ] A small on-screen indicator while the volume or brightness changes by its
       keys (asked for on the Galaxy Book2 tablet, 2026-12-28).
+- [ ] Airplane mode, with the same indicator. The kernel acts on a keyboard's
+      airplane mode key by itself, says nothing, and systemd keeps it over a
+      restart: on the tablet it looked like broken Wi-Fi, and the switch in
+      Settings failed with "RF-kill" (2026-12-29). The first half is written, on
+      the branch `alpha9/airplane-mode` in both repositories: a notification, and
+      a "Turn on" button in Settings that lifts the block. Left: the indicator,
+      and Bluetooth, which the key switches off too.
 - [ ] Power profiles.
 - [ ] Idle dimming and screen off (Evo DPMS).
 - [ ] A low-battery warning with its sound.
