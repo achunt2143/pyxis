@@ -1204,7 +1204,7 @@ fn rect_tuple(r: Rectangle<i32, smithay::utils::Logical>) -> (i32, i32, i32, i32
 /// commits while the wallpaper changes: watching it alone left the frost
 /// showing the palette it first saw. Any commit anywhere in the tree moves the
 /// sum.
-fn tree_commit(surface: &WlSurface) -> CommitCounter {
+pub(super) fn tree_commit(surface: &WlSurface) -> CommitCounter {
     let mut sum = 0usize;
     with_surface_tree_downward(
         surface,

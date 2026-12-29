@@ -14,8 +14,9 @@
 //! - **Two threads.** The compositor thread draws and reads back
 //!   (`EvoState::serve_thumbnail_requests`); the Echo broker encodes JPEG on a
 //!   blocking worker (`encode`), so a slow encode never costs a frame.
-//! - **A cache**, per window, valid while the window's surface commit counter
-//!   and frame size are unchanged, so an Alt+Tab walk over idle windows draws
+//! - **A cache**, per window, valid while no surface of the window's tree has
+//!   committed (vela paints into a subsurface: watching the toplevel alone left
+//!   an app photographed while loading blank) and its frame size is unchanged, so an Alt+Tab walk over idle windows draws
 //!   nothing. A window that commits every frame (a terminal, a video) would
 //!   miss every time, so an entry younger than `GRACE` is served as is.
 //! - **Minimized windows** keep their last thumbnail: one is taken as the
@@ -296,7 +297,6 @@ pub fn encode(raw: Raw) -> Result<(u32, Arc<Thumb>), String> {
 // ---------------------------------------------------------------------------
 
 use smithay::{
-    backend::renderer::utils::with_renderer_surface_state,
     desktop::space::SpaceElement,
     utils::Scale,
 };
@@ -309,7 +309,7 @@ impl<BackendData: Backend> EvoState<BackendData> {
     fn thumbnail_version(window: &WindowElement) -> Version {
         let commit = window
             .wl_surface()
-            .and_then(|s| with_renderer_surface_state(&s, |st| st.current_commit()))
+            .map(|s| super::frost::tree_commit(&s))
             .unwrap_or_default();
         let size = SpaceElement::geometry(window).size;
         Version { commit, frame: (size.w, size.h) }

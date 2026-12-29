@@ -113,6 +113,14 @@ Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
 - A link opened while Vela runs opens in a tab; it used to show "Close Vela".
 - systemd no longer pauses while disks are mounted: 2.6 s off every start.
 
+### Fixed (Alpha 8)
+
+- Settings said "Up to date" after a restart about an update it had already
+  announced. Echo keeps what the last check found until that version runs.
+- An app's card in the overview could stay blank: its picture was taken while it
+  loaded, and Evo missed that it had painted since (vela paints into a
+  subsurface). Every surface of the window counts now.
+
 ## [0.7.0-alpha7] - 2026-12-13
 
 Alpha 7 ("Install, update, recover") makes Pyxis installable: a hybrid UEFI
