@@ -1,0 +1,584 @@
+From d6d5035fec00981397f5d0230b3d793befa1060f Mon Sep 17 00:00:00 2001
+From: YOUR NAME <YOUR@EMAIL>
+Date: Sun, 27 Dec 2026 16:45:03 -0500
+Subject: [PATCH 2/4] power: supply: Add Renesas ISL9238 charger driver
+
+The ISL9238 is a buck-boost battery charger controlled over SMBus. On the
+Samsung Galaxy Book2 (SM-W737), a tablet with a Snapdragon 850, it sits
+beside a smart battery, and Windows has a driver for it. Linux has none,
+and the firmware sets a charging current only once: going by the datasheet
+and the timeout that the firmware leaves set, the charger stops charging
+87.5 seconds later.
+
+Ask the battery every ten seconds what it wants to be charged with, and
+pass that on, limited to what the "monitored-battery" allows. Stop when
+the battery asks for nothing, doesn't answer or is outside its operating
+temperature, and when there is no adapter. Leave the charger's timeout on,
+so that charging ends by itself if the host hangs.
+
+The charger can also charge on its own, at 2 A and without asking the
+battery. Turn that off while the driver is in charge, and give the charger
+back the way the firmware left it on shutdown, as charging while the
+machine is off may depend on it.
+
+The charger has an ACOK output for a change of adapter, but it isn't known
+where it goes on the Galaxy Book2, so the driver polls.
+
+How much the adapter can give is known to what it is plugged into. Take the
+input limit from the "power-supplies" if there are any, and look again as
+soon as one of them changes. Without them, keep the firmware's limit.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ drivers/power/supply/Kconfig           |  11 +
+ drivers/power/supply/Makefile          |   1 +
+ drivers/power/supply/isl9238-charger.c | 503 +++++++++++++++++++++++++++++++++
+ 3 files changed, 515 insertions(+)
+ create mode 100644 drivers/power/supply/isl9238-charger.c
+
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 92f9f7a..906f08e 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -513,6 +513,17 @@ config CHARGER_CPCAP
+ 	  Say Y to enable support for CPCAP PMIC charger driver for Motorola
+ 	  mobile devices such as Droid 4.
+ 
++config CHARGER_ISL9238
++	tristate "Renesas ISL9238 battery charger support"
++	depends on I2C
++	help
++	  Say Y to enable support for the Renesas (formerly Intersil) ISL9238
++	  battery charger, found in some notebooks and tablets with a smart
++	  battery and USB-C charging.
++
++	  This driver can also be built as a module. If so, the module will be
++	  called isl9238-charger.
++
+ config CHARGER_ISP1704
+ 	tristate "ISP1704 USB Charger Detection"
+ 	depends on USB_PHY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 4b79d5a..d36416c 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -71,6 +71,7 @@ obj-$(CONFIG_CHARGER_PF1550)	+= pf1550-charger.o
+ obj-$(CONFIG_BATTERY_RX51)	+= rx51_battery.o
+ obj-$(CONFIG_AB8500_BM)		+= ab8500_bmdata.o ab8500_charger.o ab8500_fg.o ab8500_btemp.o ab8500_chargalg.o
+ obj-$(CONFIG_CHARGER_CPCAP)	+= cpcap-charger.o
++obj-$(CONFIG_CHARGER_ISL9238)	+= isl9238-charger.o
+ obj-$(CONFIG_CHARGER_ISP1704)	+= isp1704_charger.o
+ obj-$(CONFIG_CHARGER_MAX8903)	+= max8903_charger.o
+ obj-$(CONFIG_CHARGER_TWL4030)	+= twl4030_charger.o
+diff --git a/drivers/power/supply/isl9238-charger.c b/drivers/power/supply/isl9238-charger.c
+new file mode 100644
+index 0000000..5540ac9
+--- /dev/null
++++ b/drivers/power/supply/isl9238-charger.c
+@@ -0,0 +1,503 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Driver for the Renesas (formerly Intersil) ISL9238 battery charger
++ *
++ * The charger leaves the charging algorithm to its host. The host writes a
++ * charging current and voltage and has to go on writing them: some time after
++ * the last write, the charger takes the battery off. A smart battery knows best
++ * what it can take at any moment, so this driver passes on what the battery
++ * asks for, never more than the limits in its "monitored-battery".
++ *
++ * What the adapter can give is known to whatever it is plugged into. If that is
++ * described ("power-supplies"), its limit is kept to; if not, the firmware's stays.
++ *
++ * Currents are for the recommended sense resistors: 10 mOhm at the battery and
++ * 20 mOhm at the adapter.
++ *
++ * Datasheet: https://www.renesas.com/en/document/dst/isl9238-datasheet
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/device/devres.h>
++#include <linux/i2c.h>
++#include <linux/minmax.h>
++#include <linux/module.h>
++#include <linux/power_supply.h>
++#include <linux/string.h>
++#include <linux/units.h>
++#include <linux/workqueue.h>
++
++#define ISL9238_CHARGE_CURRENT		0x14	/* mA */
++#define ISL9238_CHARGE_CURRENT_MASK	GENMASK(12, 2)
++#define ISL9238_CHARGE_CURRENT_MAX	6080
++#define ISL9238_CHARGE_VOLTAGE		0x15	/* mV, "MaxSystemVoltage" */
++#define ISL9238_CHARGE_VOLTAGE_MASK	GENMASK(14, 3)
++#define ISL9238_CHARGE_VOLTAGE_MAX	18304
++#define ISL9238_CONTROL0		0x39
++#define ISL9238_CONTROL0_NO_TIMEOUT	BIT(7)
++#define ISL9238_MIN_SYSTEM_VOLTAGE	0x3e	/* mV */
++#define ISL9238_INPUT_CURRENT		0x3f	/* mA, "AdapterCurrentLimit1" */
++#define ISL9238_INPUT_CURRENT_MASK	GENMASK(12, 2)
++#define ISL9238_INPUT_CURRENT_MAX	6080
++#define ISL9238_CONTROL3		0x4c
++#define ISL9238_CONTROL3_TIMEOUT	GENMASK(12, 11)
++#define ISL9238_CONTROL3_HOST_CONTROL	BIT(7)
++#define ISL9238_INFO2			0x4d
++#define ISL9238_INFO2_ADAPTER		BIT(14)
++#define ISL9238_INFO2_NO_BATTERY	BIT(12)
++#define ISL9238_INFO2_STATE		GENMASK(11, 8)
++#define ISL9238_STATE_CHARGE		5
++#define ISL9238_MANUFACTURER_ID		0xfe
++#define ISL9238_DEVICE_ID		0xff
++
++/* An adapter is noticed, and a battery's change of mind followed, this fast */
++#define ISL9238_POLL_MS			10000
++/* An adapter that is said to be there takes a moment to be noticed */
++#define ISL9238_ADAPTER_MS		500
++/* What an adapter can always give, for as long as nothing is known about it */
++#define ISL9238_INPUT_UNKNOWN_MA	100
++
++struct isl9238 {
++	struct i2c_client *client;
++	struct power_supply *psy;
++	struct power_supply_battery_info *limits;
++	struct delayed_work poll;
++	int control0;		/* as the firmware left them */
++	int control3;
++	int min_system_mv;
++	int error;
++	bool ready;
++	bool online;
++	bool charging;
++};
++
++struct isl9238_request {
++	struct isl9238 *chg;
++	int current_ma;
++	int voltage_mv;
++};
++
++static const unsigned int isl9238_timeout_ms[] = { 175000, 87500, 43750, 5000 };
++
++static int isl9238_read(struct isl9238 *chg, u8 reg)
++{
++	return i2c_smbus_read_word_data(chg->client, reg);
++}
++
++static int isl9238_write(struct isl9238 *chg, u8 reg, u16 val)
++{
++	return i2c_smbus_write_word_data(chg->client, reg, val);
++}
++
++/* Returns the register's new value */
++static int isl9238_update_bits(struct isl9238 *chg, u8 reg, u16 mask, u16 val)
++{
++	int old, new, ret;
++
++	old = isl9238_read(chg, reg);
++	if (old < 0)
++		return old;
++
++	new = (old & ~mask) | val;
++	if (new == old)
++		return old;
++
++	ret = isl9238_write(chg, reg, new);
++
++	return ret < 0 ? ret : new;
++}
++
++/* Is @to supplied by @from? */
++static bool isl9238_supplies(struct power_supply *from, struct power_supply *to)
++{
++	size_t i;
++
++	for (i = 0; i < to->num_supplies; i++)
++		if (!strcmp(to->supplied_from[i], from->desc->name))
++			return true;
++
++	return false;
++}
++
++static int isl9238_ask_battery(struct power_supply *psy, void *data)
++{
++	struct isl9238_request *req = data;
++	struct power_supply_battery_info *limits = req->chg->limits;
++	union power_supply_propval current_ua, voltage_uv, temp;
++	int ret;
++
++	if (psy->desc->type != POWER_SUPPLY_TYPE_BATTERY || !isl9238_supplies(req->chg->psy, psy))
++		return 0;
++
++	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
++					&current_ua);
++	if (!ret)
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
++						&voltage_uv);
++	if (!ret)
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TEMP, &temp);
++	if (ret) {
++		dev_dbg(&psy->dev, "no answer from the battery: %d\n", ret);
++		return 1;
++	}
++
++	/* A battery asks for nothing when it is full, or doesn't want a charge */
++	if (current_ua.intval <= 0 || voltage_uv.intval <= 0)
++		return 1;
++
++	/* The battery's is in tenths of a degree, the limits are in degrees */
++	if (temp.intval < 10LL * limits->temp_min || temp.intval > 10LL * limits->temp_max)
++		return 1;
++
++	req->current_ma = min(current_ua.intval, limits->constant_charge_current_max_ua) /
++			  (MICRO / MILLI);
++	req->voltage_mv = min(voltage_uv.intval, limits->constant_charge_voltage_max_uv) /
++			  (MICRO / MILLI);
++
++	return 1;
++}
++
++static int isl9238_ask_supply(struct power_supply *psy, void *data)
++{
++	struct isl9238_request *req = data;
++	union power_supply_propval online, current_ua;
++
++	if (!isl9238_supplies(psy, req->chg->psy))
++		return 0;
++
++	if (power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &online) || !online.intval ||
++	    power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &current_ua))
++		return 0;
++
++	req->current_ma = current_ua.intval / (MICRO / MILLI);
++
++	return 1;
++}
++
++/* Returns whether there should be an adapter, as far as anyone knows */
++static int isl9238_limit_input(struct isl9238 *chg)
++{
++	struct isl9238_request req = { .chg = chg };
++	int ma, ret;
++
++	if (!chg->psy->num_supplies)
++		return false;
++
++	power_supply_for_each_psy(&req, isl9238_ask_supply);
++	ma = clamp(req.current_ma, ISL9238_INPUT_UNKNOWN_MA, ISL9238_INPUT_CURRENT_MAX);
++	ret = isl9238_update_bits(chg, ISL9238_INPUT_CURRENT, ISL9238_INPUT_CURRENT_MASK,
++				  ma & ISL9238_INPUT_CURRENT_MASK);
++
++	return ret < 0 ? ret : req.current_ma > 0;
++}
++
++static int isl9238_stop(struct isl9238 *chg)
++{
++	return isl9238_update_bits(chg, ISL9238_CHARGE_CURRENT, ISL9238_CHARGE_CURRENT_MASK, 0);
++}
++
++static int isl9238_charge(struct isl9238 *chg, int current_ma, int voltage_mv)
++{
++	int ret;
++
++	current_ma = min(current_ma, ISL9238_CHARGE_CURRENT_MAX) & ISL9238_CHARGE_CURRENT_MASK;
++	voltage_mv = min(voltage_mv, ISL9238_CHARGE_VOLTAGE_MAX) & ISL9238_CHARGE_VOLTAGE_MASK;
++
++	/* The system runs from this voltage too: too low can only be a misreading */
++	if (!current_ma || voltage_mv <= chg->min_system_mv)
++		return isl9238_stop(chg);
++
++	/* Always written, changed or not: this is what keeps the charger going */
++	ret = isl9238_write(chg, ISL9238_CHARGE_VOLTAGE, voltage_mv);
++	if (ret < 0)
++		return ret;
++
++	return isl9238_write(chg, ISL9238_CHARGE_CURRENT, current_ma);
++}
++
++/* Returns the time until the next update is due, in ms */
++static int isl9238_update(struct isl9238 *chg)
++{
++	struct isl9238_request req = { .chg = chg };
++	unsigned int timeout_ms;
++	bool online, charging;
++	int info, control, expected, ret;
++
++	/*
++	 * Without this, the charger may charge on its own as soon as there is an
++	 * adapter: with 2 A, whatever the battery asks for, and without a timeout.
++	 */
++	control = isl9238_update_bits(chg, ISL9238_CONTROL3, ISL9238_CONTROL3_HOST_CONTROL,
++				      ISL9238_CONTROL3_HOST_CONTROL);
++	if (control < 0)
++		return control;
++
++	/* If the host hangs, charging has to end */
++	ret = isl9238_update_bits(chg, ISL9238_CONTROL0, ISL9238_CONTROL0_NO_TIMEOUT, 0);
++	if (ret < 0)
++		return ret;
++
++	expected = isl9238_limit_input(chg);
++	if (expected < 0)
++		return expected;
++
++	info = isl9238_read(chg, ISL9238_INFO2);
++	if (info < 0)
++		return info;
++
++	online = info & ISL9238_INFO2_ADAPTER;
++	charging = online && FIELD_GET(ISL9238_INFO2_STATE, info) == ISL9238_STATE_CHARGE;
++
++	if (online && !(info & ISL9238_INFO2_NO_BATTERY))
++		power_supply_for_each_psy(&req, isl9238_ask_battery);
++
++	ret = isl9238_charge(chg, req.current_ma, req.voltage_mv);
++	if (ret < 0)
++		return ret;
++
++	if (online != chg->online || charging != chg->charging) {
++		chg->online = online;
++		chg->charging = charging;
++		power_supply_changed(chg->psy);
++	}
++
++	if (expected && !online)
++		return ISL9238_ADAPTER_MS;
++
++	timeout_ms = isl9238_timeout_ms[FIELD_GET(ISL9238_CONTROL3_TIMEOUT, control)];
++
++	return min(timeout_ms / 3, ISL9238_POLL_MS);
++}
++
++static void isl9238_poll(struct work_struct *work)
++{
++	struct isl9238 *chg = container_of(work, struct isl9238, poll.work);
++	int next_ms;
++
++	next_ms = isl9238_update(chg);
++	if (next_ms < 0) {
++		/* Once is enough, it may go on for hours */
++		if (next_ms != chg->error)
++			dev_err(&chg->client->dev, "update failed: %d\n", next_ms);
++		chg->error = next_ms;
++		next_ms = ISL9238_POLL_MS;
++	} else {
++		chg->error = 0;
++	}
++
++	queue_delayed_work(system_freezable_wq, &chg->poll, msecs_to_jiffies(next_ms));
++}
++
++static const enum power_supply_property isl9238_properties[] = {
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
++	POWER_SUPPLY_PROP_MANUFACTURER,
++	POWER_SUPPLY_PROP_MODEL_NAME,
++};
++
++static int isl9238_get_property(struct power_supply *psy, enum power_supply_property psp,
++				union power_supply_propval *val)
++{
++	struct isl9238 *chg = power_supply_get_drvdata(psy);
++	int ret;
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		ret = isl9238_read(chg, ISL9238_INFO2);
++		if (ret < 0)
++			return ret;
++		if ((ret & ISL9238_INFO2_ADAPTER) &&
++		    FIELD_GET(ISL9238_INFO2_STATE, ret) == ISL9238_STATE_CHARGE)
++			val->intval = POWER_SUPPLY_STATUS_CHARGING;
++		else
++			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
++		return 0;
++	case POWER_SUPPLY_PROP_ONLINE:
++		ret = isl9238_read(chg, ISL9238_INFO2);
++		if (ret < 0)
++			return ret;
++		val->intval = !!(ret & ISL9238_INFO2_ADAPTER);
++		return 0;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		ret = isl9238_read(chg, ISL9238_CHARGE_CURRENT);
++		if (ret < 0)
++			return ret;
++		val->intval = (ret & ISL9238_CHARGE_CURRENT_MASK) * (MICRO / MILLI);
++		return 0;
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
++		ret = isl9238_read(chg, ISL9238_CHARGE_VOLTAGE);
++		if (ret < 0)
++			return ret;
++		val->intval = (ret & ISL9238_CHARGE_VOLTAGE_MASK) * (MICRO / MILLI);
++		return 0;
++	case POWER_SUPPLY_PROP_MANUFACTURER:
++		val->strval = "Renesas";
++		return 0;
++	case POWER_SUPPLY_PROP_MODEL_NAME:
++		val->strval = "ISL9238";
++		return 0;
++	default:
++		return -EINVAL;
++	}
++}
++
++static void isl9238_supply_changed(struct power_supply *psy)
++{
++	struct isl9238 *chg = power_supply_get_drvdata(psy);
++
++	/* Not before the probe is through */
++	if (smp_load_acquire(&chg->ready))
++		mod_delayed_work(system_freezable_wq, &chg->poll, 0);
++}
++
++static const struct power_supply_desc isl9238_desc = {
++	.name = "isl9238-charger",
++	.type = POWER_SUPPLY_TYPE_MAINS,
++	.properties = isl9238_properties,
++	.num_properties = ARRAY_SIZE(isl9238_properties),
++	.get_property = isl9238_get_property,
++	.external_power_changed = isl9238_supply_changed,
++};
++
++static int isl9238_check_id(struct isl9238 *chg, u8 reg, int expected)
++{
++	struct device *dev = &chg->client->dev;
++	int id;
++
++	id = isl9238_read(chg, reg);
++	if (id < 0)
++		return dev_err_probe(dev, id, "failed to read ID register 0x%02x\n", reg);
++	if (id != expected)
++		return dev_err_probe(dev, -ENODEV, "unexpected ID 0x%04x in register 0x%02x\n",
++				     id, reg);
++
++	return 0;
++}
++
++/*
++ * Give the charger back the way the firmware left it: what it does while the
++ * machine is off can depend on it.
++ */
++static void isl9238_release(void *data)
++{
++	struct isl9238 *chg = data;
++
++	/* The timeout would end the charging too, but not at once */
++	isl9238_stop(chg);
++	isl9238_update_bits(chg, ISL9238_CONTROL0, ISL9238_CONTROL0_NO_TIMEOUT,
++			    chg->control0 & ISL9238_CONTROL0_NO_TIMEOUT);
++	isl9238_update_bits(chg, ISL9238_CONTROL3, ISL9238_CONTROL3_HOST_CONTROL,
++			    chg->control3 & ISL9238_CONTROL3_HOST_CONTROL);
++}
++
++static void isl9238_stop_polling(void *data)
++{
++	struct isl9238 *chg = data;
++
++	disable_delayed_work_sync(&chg->poll);
++}
++
++static int isl9238_probe(struct i2c_client *client)
++{
++	struct power_supply_config psy_cfg = {};
++	struct device *dev = &client->dev;
++	struct isl9238 *chg;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_WORD_DATA))
++		return -EOPNOTSUPP;
++
++	chg = devm_kzalloc(dev, sizeof(*chg), GFP_KERNEL);
++	if (!chg)
++		return -ENOMEM;
++
++	chg->client = client;
++
++	ret = isl9238_check_id(chg, ISL9238_MANUFACTURER_ID, 0x49);
++	if (ret)
++		return ret;
++
++	ret = isl9238_check_id(chg, ISL9238_DEVICE_ID, 0x0c);
++	if (ret)
++		return ret;
++
++	chg->control0 = isl9238_read(chg, ISL9238_CONTROL0);
++	if (chg->control0 < 0)
++		return dev_err_probe(dev, chg->control0, "failed to read Control0\n");
++
++	chg->control3 = isl9238_read(chg, ISL9238_CONTROL3);
++	if (chg->control3 < 0)
++		return dev_err_probe(dev, chg->control3, "failed to read Control3\n");
++
++	chg->min_system_mv = isl9238_read(chg, ISL9238_MIN_SYSTEM_VOLTAGE);
++	if (chg->min_system_mv < 0)
++		return dev_err_probe(dev, chg->min_system_mv,
++				     "failed to read the minimum system voltage\n");
++
++	psy_cfg.drv_data = chg;
++	psy_cfg.fwnode = dev_fwnode(dev);
++	chg->psy = devm_power_supply_register(dev, &isl9238_desc, &psy_cfg);
++	if (IS_ERR(chg->psy))
++		return dev_err_probe(dev, PTR_ERR(chg->psy), "failed to register\n");
++
++	ret = power_supply_get_battery_info(chg->psy, &chg->limits);
++	if (ret)
++		return dev_err_probe(dev, ret, "no usable monitored-battery\n");
++	if (chg->limits->constant_charge_current_max_ua <= 0 ||
++	    chg->limits->constant_charge_voltage_max_uv <= 0)
++		return dev_err_probe(dev, -EINVAL, "monitored-battery has no charging limits\n");
++
++	i2c_set_clientdata(client, chg);
++
++	ret = devm_add_action_or_reset(dev, isl9238_release, chg);
++	if (ret)
++		return ret;
++
++	INIT_DELAYED_WORK(&chg->poll, isl9238_poll);
++	ret = devm_add_action_or_reset(dev, isl9238_stop_polling, chg);
++	if (ret)
++		return ret;
++
++	/* Everything an update needs is there: pairs with isl9238_supply_changed() */
++	smp_store_release(&chg->ready, true);
++	queue_delayed_work(system_freezable_wq, &chg->poll, 0);
++
++	return 0;
++}
++
++static void isl9238_shutdown(struct i2c_client *client)
++{
++	struct isl9238 *chg = i2c_get_clientdata(client);
++
++	isl9238_stop_polling(chg);
++	isl9238_release(chg);
++}
++
++static const struct of_device_id isl9238_of_match[] = {
++	{ .compatible = "renesas,isl9238" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, isl9238_of_match);
++
++static const struct i2c_device_id isl9238_id[] = {
++	{ "isl9238" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, isl9238_id);
++
++static struct i2c_driver isl9238_driver = {
++	.driver = {
++		.name = "isl9238-charger",
++		.of_match_table = isl9238_of_match,
++	},
++	.probe = isl9238_probe,
++	.shutdown = isl9238_shutdown,
++	.id_table = isl9238_id,
++};
++module_i2c_driver(isl9238_driver);
++
++MODULE_DESCRIPTION("Renesas ISL9238 battery charger driver");
++MODULE_LICENSE("GPL");
+-- 
+2.43.0
+

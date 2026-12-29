@@ -1,0 +1,63 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] ASoC: qdsp6: q6asm-dai: don't offer S24_LE
+
+The DSP takes 24-bit samples in the upper 24 bits of a 32-bit word (the comment on
+bits_per_sample in Qualcomm's struct asm_multi_channel_pcm_fmt_blk_v2). S24_LE has them
+in the lower 24, so what is played that way comes out 48 dB too quiet and distorted.
+PipeWire prefers it to S16_LE, and postmarketOS works around it with a rule for every
+SDM845 phone (pmaports merge request 4139). The back ends are 16 bit anyway.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -89,8 +89,7 @@
+ 				SNDRV_PCM_INFO_MMAP_VALID |
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+ 				SNDRV_PCM_INFO_PAUSE | SNDRV_PCM_INFO_RESUME),
+-	.formats =              (SNDRV_PCM_FMTBIT_S16_LE |
+-				SNDRV_PCM_FMTBIT_S24_LE),
++	.formats =              SNDRV_PCM_FMTBIT_S16_LE,
+ 	.rates =                SNDRV_PCM_RATE_8000_48000,
+ 	.rate_min =             8000,
+ 	.rate_max =             48000,
+@@ -112,8 +111,7 @@
+ 				SNDRV_PCM_INFO_NO_REWINDS | SNDRV_PCM_INFO_SYNC_APPLPTR |
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+ 				SNDRV_PCM_INFO_PAUSE | SNDRV_PCM_INFO_RESUME),
+-	.formats =              (SNDRV_PCM_FMTBIT_S16_LE |
+-				SNDRV_PCM_FMTBIT_S24_LE),
++	.formats =              SNDRV_PCM_FMTBIT_S16_LE,
+ 	.rates =                SNDRV_PCM_RATE_8000_192000,
+ 	.rate_min =             8000,
+ 	.rate_max =             192000,
+@@ -138,8 +136,7 @@
+ 				  SNDRV_PCM_RATE_96000 |		\
+ 				  SNDRV_PCM_RATE_176400 |		\
+ 				  SNDRV_PCM_RATE_192000),		\
+-			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-					SNDRV_PCM_FMTBIT_S24_LE),	\
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 8,				\
+ 			.rate_min =     8000,				\
+@@ -150,8 +147,7 @@
+ 			.rates = (SNDRV_PCM_RATE_8000_48000 |		\
+ 				  SNDRV_PCM_RATE_12000 |		\
+ 				  SNDRV_PCM_RATE_24000),		\
+-			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-				    SNDRV_PCM_FMTBIT_S24_LE),		\
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 4,				\
+ 			.rate_min =     8000,				\
+@@ -501,9 +497,6 @@
+ 	case SNDRV_PCM_FORMAT_S16_LE:
+ 		prtd->bits_per_sample = 16;
+ 		break;
+-	case SNDRV_PCM_FORMAT_S24_LE:
+-		prtd->bits_per_sample = 24;
+-		break;
+ 	}
+ 
+ 	return 0;

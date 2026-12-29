@@ -1,0 +1,70 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] arm64: dts: qcom: sdm850-samsung-w737: Add the USB-C ports' controllers
+
+Each of the tablet's two USB-C ports has an S2MM005. Both can charge the battery, and
+the charger needs to know from them how much it may draw.
+
+Port 1's bus (GPIO 0 and 1) and interrupt (GPIO 3) are within gpio-reserved-ranges.
+Leave their setup to the firmware, and take the interrupt from the PDC.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts | 31 ++++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+index 46232b5..666b342 100644
+--- a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
++++ b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+@@ -381,6 +381,25 @@
+ 			   <GCC_LPASS_SWAY_CLK>;
+ };
+ 
++/*
++ * The USB-C port on this bus, and its interrupt's pin, are among the pins that are
++ * reserved. The firmware has set them up, and the interrupt controller behind the
++ * pins can be used without touching them.
++ */
++&i2c0 {
++	/delete-property/ pinctrl-0;
++	/delete-property/ pinctrl-names;
++
++	status = "okay";
++	clock-frequency = <400000>;
++
++	usb_c1: usb-c@33 {
++		compatible = "samsung,s2mm005";
++		reg = <0x33>;
++		interrupts-extended = <&pdc_intc 31 IRQ_TYPE_LEVEL_LOW>;	/* GPIO 3 */
++	};
++};
++
+ &i2c7 {
+ 	status = "okay";
+ 	clock-frequency = <100000>;
+@@ -389,6 +408,7 @@
+ 		compatible = "renesas,isl9238";
+ 		reg = <0x9>;
+ 		monitored-battery = <&battery>;
++		power-supplies = <&usb_c0>, <&usb_c1>;
+ 	};
+ 
+ 	battery@b {
+@@ -430,6 +450,17 @@
+ 	};
+ };
+ 
++&i2c12 {
++	status = "okay";
++	clock-frequency = <400000>;
++
++	usb_c0: usb-c@33 {
++		compatible = "samsung,s2mm005";
++		reg = <0x33>;
++		interrupts-extended = <&pdc_intc 38 IRQ_TYPE_LEVEL_LOW>;	/* GPIO 26 */
++	};
++};
++
+ &i2c15 {
+ 	status = "okay";
+ 	clock-frequency = <400000>;

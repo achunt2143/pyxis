@@ -1,0 +1,30 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] ASoC: codecs: wsa881x: Keep the PA volume when the amplifier starts
+
+The registers written before each start of the amplifier include its gain, 12 dB. So
+whatever "PA Volume" was set to lasted until the next sound. Write it back.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -959,14 +959,19 @@
+ {
+ 	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
+ 	struct wsa881x_priv *wsa881x = snd_soc_component_get_drvdata(comp);
++	unsigned int gain;
+ 
+ 	switch (event) {
+ 	case SND_SOC_DAPM_PRE_PMU:
++		/* The sequence below has a gain of its own: keep the one that was set */
++		gain = snd_soc_component_read(comp, WSA881X_SPKR_DRV_GAIN);
+ 		snd_soc_component_update_bits(comp, WSA881X_SPKR_OCP_CTL,
+ 					      WSA881X_SPKR_OCP_MASK,
+ 					      WSA881X_SPKR_OCP_EN);
+ 		regmap_multi_reg_write(wsa881x->regmap, wsa881x_pre_pmu_pa_2_0,
+ 				       ARRAY_SIZE(wsa881x_pre_pmu_pa_2_0));
++		snd_soc_component_update_bits(comp, WSA881X_SPKR_DRV_GAIN,
++					      GENMASK(7, 4), gain);
+ 
+ 		snd_soc_component_update_bits(comp, WSA881X_SPKR_DRV_GAIN,
+ 					      WSA881X_PA_GAIN_SEL_MASK,

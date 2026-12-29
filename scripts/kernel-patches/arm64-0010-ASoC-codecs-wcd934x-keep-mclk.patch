@@ -1,0 +1,23 @@
+From: Gaurav Suman <gauravsuman007@gmail.com>
+Subject: [PATCH] ASoC: codecs: wcd934x: keep MCLK enabled so init writes reach the codec
+
+From Linux itself: commit 34430741db6b166f5bce6363c93ca6825758db63 (2026-11-18), as it
+is there. The sound chip drops what is written to it while its clock is off, and Linux
+still remembers it as written. Which starts are affected depends on the order in which
+the drivers come up.
+---
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -3007,6 +3007,12 @@
+ 	/* Default HPH Mode to Class-H Low HiFi */
+ 	wcd->hph_mode = CLS_H_LOHIFI;
+ 
++	/*
++	 * The digital core drops register writes while MCLK is off, but the
++	 * regmap cache still records them. Keep MCLK running so the init
++	 * sequence below and later mixer/DAPM writes actually reach the codec.
++	 */
++	__wcd934x_cdc_mclk_enable(wcd, true);
+ 	wcd934x_comp_init(component);
+ 
+ 	for (i = 0; i < NUM_CODEC_DAIS; i++)

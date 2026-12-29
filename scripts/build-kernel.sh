@@ -3,9 +3,18 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-BUILD_DIR="${PROJECT_ROOT}/target/kernel"
-BOOT_DIR="${PROJECT_ROOT}/target/boot"
-MODULES_INSTALL_DIR="${PROJECT_ROOT}/target/kernel-modules"
+# PYXIS_ARCH=arm64 builds the ARM kernel (the Galaxy Book2 tablet and ARM VMs)
+# into target/arm64/, from its own copy of the source, so neither build
+# disturbs the other.
+PYXIS_ARCH="${PYXIS_ARCH:-x86_64}"
+case "$PYXIS_ARCH" in
+  x86_64) OUT_DIR="${PROJECT_ROOT}/target" ;;
+  arm64) OUT_DIR="${PROJECT_ROOT}/target/arm64" ;;
+  *) echo "PYXIS_ARCH is x86_64 or arm64, not '$PYXIS_ARCH'" >&2; exit 1 ;;
+esac
+BUILD_DIR="${OUT_DIR}/kernel"
+BOOT_DIR="${OUT_DIR}/boot"
+MODULES_INSTALL_DIR="${OUT_DIR}/kernel-modules"
 
 KERNEL_VERSION="${KERNEL_VERSION:-7.0.1}"
 KERNEL_MAJOR="${KERNEL_MAJOR:-7}"
@@ -400,6 +409,68 @@ force_kconfig() {
   # Not here: Intel's sound DSP (SND_SOC_SOF). With the driver but without its
   # firmware package a laptop has no sound at all; without the driver the
   # speakers work the plain HDA way and only the built-in microphones don't.
+
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    force_kconfig_arm64
+  fi
+}
+
+# On top of the list above (olddefconfig drops its Intel and AMD parts). Uses
+# force_kconfig's ensure_* and its $cfg.
+force_kconfig_arm64() {
+  local sym
+  # One maker's chips: the tablet's Qualcomm, and what QEMU's `virt` machine
+  # needs. defconfig has every ARM board there is.
+  for sym in $(sed -n 's/^\(CONFIG_ARCH_[A-Z0-9_]*\)=y$/\1/p' "$cfg" |
+      grep -xFf <(sed -n 's/^\(menu\)\?config \(ARCH_[A-Z0-9_]*\)$/CONFIG_\2/p' arch/arm64/Kconfig.platforms)); do
+    [[ "$sym" == CONFIG_ARCH_QCOM || "$sym" == CONFIG_ARCH_VEXPRESS ]] || ensure_n "$sym"
+  done
+  # Intel and AMD graphics cards: no ARM machine here takes one.
+  for sym in DRM_AMDGPU DRM_XE DRM_NOUVEAU DRM_RADEON; do ensure_n "CONFIG_$sym"; done
+  # Seen on the tablet: the chip's crypto engine fails the kernel's own test of
+  # AES-XTS (LUKS uses the CPU's instructions instead), and its trace hardware
+  # refuses to start.
+  for sym in CRYPTO_DEV_QCE CORESIGHT; do ensure_n "CONFIG_$sym"; done
+  # In scripts/.config for Intel, not in defconfig.
+  for sym in DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT DEBUG_INFO_REDUCED; do ensure_n "CONFIG_$sym"; done
+  for sym in DEBUG_INFO_NONE PARTITION_ADVANCED SYN_COOKIES; do ensure_y "CONFIG_$sym"; done
+
+  # What the root file system, the screen and the keyboard hang on is built in.
+  # The big letters are for this tablet's screen: 2160 dots on 12 inches.
+  # The USB PHYs read a fuse (NVMEM_QCOM_QFPROM): without it the stick appears
+  # only after the start has given up on it (seen on the tablet, 2026-12-27).
+  for sym in \
+    PINCTRL_SDM845 SDM_GCC_845 QCOM_COMMAND_DB QCOM_RPMH QCOM_CLK_RPMH QCOM_RPMHPD QCOM_PDC QCOM_SCM QCOM_AOSS_QMP \
+    QCOM_GENI_SE SERIAL_QCOM_GENI SERIAL_QCOM_GENI_CONSOLE INTERCONNECT INTERCONNECT_QCOM INTERCONNECT_QCOM_SDM845 \
+    ARM_SMMU QCOM_SMEM QCOM_SMP2P QCOM_IPCC HWSPINLOCK_QCOM MAILBOX QCOM_APCS_IPC \
+    SPMI SPMI_MSM_PMIC_ARB MFD_SPMI_PMIC PINCTRL_QCOM_SPMI_PMIC REGULATOR_QCOM_RPMH REGULATOR_FIXED_VOLTAGE NVMEM_QCOM_QFPROM \
+    PHY_QCOM_QMP PHY_QCOM_QMP_COMBO PHY_QCOM_QMP_USB PHY_QCOM_QUSB2 USB_DWC3 USB_DWC3_QCOM USB_XHCI_PLATFORM \
+    I2C_QCOM_GENI QCOM_GPI_DMA QCOM_BAM_DMA I2C_HID_OF INPUT_PM8941_PWRKEY \
+    ARM_QCOM_CPUFREQ_HW QCOM_LLCC INTERCONNECT_QCOM_OSM_L3 QCOM_TSENS CPU_IDLE ARM_PSCI_CPUIDLE \
+    EFI EFI_STUB EFI_EARLYCON FB_EFI DRM_SIMPLEDRM SYSFB_SIMPLEFB \
+    VIRTIO_MMIO SERIAL_AMBA_PL011 SERIAL_AMBA_PL011_CONSOLE RTC_DRV_PL031 RTC_DRV_EFI PCI_HOST_GENERIC GPIO_PL061 KEYBOARD_GPIO \
+    VIRTIO_NET VIRTIO_CONSOLE HW_RANDOM_VIRTIO \
+    CRYPTO_AES_ARM64_CE CRYPTO_AES_ARM64_CE_BLK CRYPTO_AES_ARM64_NEON_BLK \
+    MODULES MODULE_SIG MODULE_SIG_ALL MODULE_SIG_SHA256 ARM64_4K_PAGES \
+    RANDOMIZE_BASE ARM64_SW_TTBR0_PAN COMPAT \
+    FONTS FONT_8x8 FONT_8x16 FONT_TER16x32; do
+    ensure_y "CONFIG_$sym"
+  done
+  # Started on purpose, after the root file system is up: the modem, sound and
+  # Wi-Fi processors load firmware from it, and the display chip's driver takes
+  # the screen from the firmware. The tablet's own storage too: its driver has a
+  # switch the start menu sets (kernel-patches/arm64-0005).
+  for sym in \
+    SCSI_UFSHCD SCSI_UFSHCD_PLATFORM SCSI_UFS_QCOM PHY_QCOM_QMP_UFS \
+    SDM_DISPCC_845 SDM_GPUCC_845 SDM_VIDEOCC_845 SDM_CAMCC_845 DRM_MSM DRM_TI_SN65DSI86 DRM_PANEL_EDP \
+    QCOM_Q6V5_MSS QCOM_Q6V5_PAS QCOM_SYSMON QCOM_PD_MAPPER QCOM_RMTFS_MEM QCOM_WCNSS_PIL \
+    RPMSG_CHAR RPMSG_QCOM_GLINK_SMEM QRTR QRTR_SMD QCOM_APR QCOM_FASTRPC QCOM_IPA ATH10K_SNOC VIDEO_QCOM_VENUS \
+    BT_HCIUART SND_SOC SND_SOC_QCOM SND_SOC_SDM845 SND_SOC_WCD934X SND_SOC_WSA881X SOUNDWIRE_QCOM SLIMBUS SLIM_QCOM_NGD_CTRL \
+    GPIO_WCD934X QCOM_SPMI_TEMP_ALARM QCOM_SPMI_ADC5 RTC_DRV_PM8XXX QCOM_WDT BATTERY_SBS CHARGER_ISL9238 S2MM005_POWER LEDS_QCOM_LPG BACKLIGHT_QCOM_WLED; do
+    ensure_m "CONFIG_$sym"
+  done
+  # DRM_DISPLAY_DP_AUX_CHARDEV: to ask the screen itself (its brightness).
+  for sym in DRM_DISPLAY_DP_AUX_CHARDEV REMOTEPROC REMOTEPROC_CDEV BT_HCIUART_QCA BT_HCIUART_SERDEV SERIAL_DEV_BUS SOUNDWIRE; do ensure_y "CONFIG_$sym"; done
 }
 
 main() {
@@ -408,7 +479,15 @@ main() {
   log_info "Config file: ${KERNEL_CONFIG}"
 
   require_cmds
-  [[ -f "$KERNEL_CONFIG" ]] || { log_error "Config not found: $KERNEL_CONFIG"; exit 1; }
+  # clang builds for ARM as it is; there is no ARM gcc here to install. The
+  # tools that run on this machine still come from its own gcc.
+  local -a kmake=(make) wants
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    local llvm="${PYXIS_LLVM:-$HOME/.mozbuild/clang/bin/}"
+    [[ -x "${llvm%/}/clang" ]] || { log_error "no clang in $llvm (PYXIS_LLVM)"; exit 1; }
+    kmake=(make ARCH=arm64 "LLVM=${llvm%/}/" HOSTCC=gcc HOSTCXX=g++)
+  fi
+  [[ "$PYXIS_ARCH" == arm64 || -f "$KERNEL_CONFIG" ]] || { log_error "Config not found: $KERNEL_CONFIG"; exit 1; }
 
   mkdir -p "$BUILD_DIR" "$BOOT_DIR"
   cd "$BUILD_DIR"
@@ -416,6 +495,9 @@ main() {
   local archive="linux-${KERNEL_VERSION}.tar.xz"
   local url="https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_MAJOR}.x/${archive}"
 
+  if [[ ! -f "$archive" && -f "${PROJECT_ROOT}/target/kernel/$archive" ]]; then
+    ln -s "${PROJECT_ROOT}/target/kernel/$archive" "$archive"
+  fi
   if [[ ! -f "$archive" ]]; then
     log_info "Downloading ${archive}"
     wget -O "$archive" "$url"
@@ -428,42 +510,80 @@ main() {
 
   cd "linux-${KERNEL_VERSION}"
 
+  # Patches named for an architecture go into that one's copy of the source.
+  # .pyxis-patches in it says which it has: a later patch can change the lines around
+  # an earlier one, so that can't be told from the source.
+  local patch name sum
+  touch .pyxis-patches
+  for patch in "$SCRIPT_DIR/kernel-patches/${PYXIS_ARCH}"-*.patch; do
+    [[ -e "$patch" ]] || continue
+    name="$(basename "$patch")"; sum="$(sha256sum < "$patch" | cut -d' ' -f1)"
+    if grep -qx "$sum $name" .pyxis-patches; then continue; fi
+    if ! patch -p1 -R --dry-run -sf < "$patch" >/dev/null 2>&1; then
+      if grep -q " $name$" .pyxis-patches; then
+        log_error "$PWD has an older version of $name. Move that folder away, and it is made anew."
+        exit 1
+      fi
+      log_info "Patching: $name"
+      patch -p1 -N < "$patch"
+    fi
+    sed -i "/ $name$/d" .pyxis-patches
+    echo "$sum $name" >> .pyxis-patches
+  done
+
   log_info "Applying config"
-  cp "$KERNEL_CONFIG" .config
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    "${kmake[@]}" defconfig
+  else
+    cp "$KERNEL_CONFIG" .config
+  fi
   force_kconfig .config
-  make olddefconfig
+  "${kmake[@]}" olddefconfig
 
   # olddefconfig drops a symbol whose dependencies are missing without a word,
   # which is how the image shipped with no laptop GPU driver until alpha 8.
+  wants=(ACPI_BGRT=y FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y MODULE_SIG_ALL=y PCI_MSI=y HID_MULTITOUCH=y
+    BT_HCIBTUSB=m EFI_VARS_PSTORE=y USER_NS=y DRM_SIMPLEDRM=y DRM_VIRTIO_GPU=y)
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    wants+=(NVMEM_QCOM_QFPROM=y PHY_QCOM_QUSB2=y PHY_QCOM_QMP_COMBO=y PHY_QCOM_QMP_UFS=m USB_DWC3_QCOM=y SCSI_UFS_QCOM=m
+      PINCTRL_SDM845=y SDM_GCC_845=y REGULATOR_QCOM_RPMH=y INTERCONNECT_QCOM_SDM845=y I2C_HID_OF=y I2C_QCOM_GENI=y
+      QCOM_Q6V5_MSS=m QCOM_Q6V5_PAS=m ATH10K_SNOC=m QCOM_PD_MAPPER=m DRM_MSM=m SND_SOC_SDM845=m BATTERY_SBS=m CHARGER_ISL9238=m S2MM005_POWER=m BT_HCIUART_QCA=y
+      SERIAL_AMBA_PL011_CONSOLE=y RTC_DRV_PL031=y PCI_HOST_GENERIC=y SECURITY_LOCKDOWN_LSM=y DM_CRYPT=y)
+  else
+    wants+=(DRM_I915=m DRM_XE=m DRM_AMDGPU=m DRM_BOCHS=m DRM_AMD_DC=y X86_X2APIC=y IRQ_REMAP=y INTEL_IOMMU=y
+      AMD_IOMMU=y PINCTRL_ALDERLAKE=y I2C_HID_ACPI=y MFD_INTEL_LPSS_PCI=y IWLWIFI=m IWLMVM=m UCSI_ACPI=m SAMSUNG_GALAXYBOOK=m)
+  fi
   local want
-  for want in CONFIG_ACPI_BGRT=y CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y \
-              CONFIG_DRM_I915=m CONFIG_DRM_XE=m CONFIG_DRM_AMDGPU=m CONFIG_DRM_BOCHS=m \
-              CONFIG_DRM_AMD_DC=y CONFIG_MODULE_SIG_ALL=y \
-              CONFIG_PCI_MSI=y CONFIG_X86_X2APIC=y CONFIG_IRQ_REMAP=y CONFIG_INTEL_IOMMU=y \
-              CONFIG_AMD_IOMMU=y CONFIG_PINCTRL_ALDERLAKE=y CONFIG_I2C_HID_ACPI=y \
-              CONFIG_HID_MULTITOUCH=y CONFIG_MFD_INTEL_LPSS_PCI=y CONFIG_IWLWIFI=m \
-              CONFIG_IWLMVM=m CONFIG_BT_HCIBTUSB=m CONFIG_UCSI_ACPI=m \
-              CONFIG_EFI_VARS_PSTORE=y CONFIG_SAMSUNG_GALAXYBOOK=m; do
-    grep -q "^${want}$" .config || { log_error "kernel config lost ${want}"; exit 1; }
+  for want in "${wants[@]}"; do
+    grep -q "^CONFIG_${want}$" .config || { log_error "kernel config lost CONFIG_${want}"; exit 1; }
   done
+  [[ -z "${CONFIG_ONLY:-}" ]] || { log_success "config written: $PWD/.config"; return 0; }
 
   log_info "Building kernel and modules"
-  make -j"$(nproc)" bzImage modules
+  local kernel_image=arch/x86/boot/bzImage
+  local -a targets=(bzImage modules)
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    kernel_image=arch/arm64/boot/Image
+    targets=(Image modules qcom/sdm850-samsung-w737.dtb qcom/sdm850-samsung-w737-graphics.dtb)
+  fi
+  "${kmake[@]}" -j"${JOBS:-$(nproc)}" "${targets[@]}"
 
   log_info "Installing kernel modules to ${MODULES_INSTALL_DIR}"
   rm -rf "$MODULES_INSTALL_DIR"
   mkdir -p "$MODULES_INSTALL_DIR"
-  make INSTALL_MOD_PATH="$MODULES_INSTALL_DIR" modules_install
+  "${kmake[@]}" INSTALL_MOD_PATH="$MODULES_INSTALL_DIR" modules_install
 
-  local kernel_image="arch/x86/boot/bzImage"
   [[ -f "$kernel_image" ]] || { log_error "Kernel image not found"; exit 1; }
 
   cp "$kernel_image" "${BOOT_DIR}/vmlinuz-pyxis"
   [[ -f System.map ]] && cp System.map "${BOOT_DIR}/System.map-pyxis"
+  if [[ "$PYXIS_ARCH" == arm64 ]]; then
+    cp arch/arm64/boot/dts/qcom/sdm850-samsung-w737{,-graphics}.dtb "${BOOT_DIR}/"
+  fi
 
   log_success "Kernel built: ${BOOT_DIR}/vmlinuz-pyxis"
-  log_success "Kernel modules installed under: ${MODULES_INSTALL_DIR}/lib/modules/$(make -s kernelrelease)"
-  log_info "Kernel release: $(make -s kernelrelease)"
+  log_success "Kernel modules installed under: ${MODULES_INSTALL_DIR}/lib/modules/$("${kmake[@]}" -s kernelrelease)"
+  log_info "Kernel release: $("${kmake[@]}" -s kernelrelease)"
 }
 
 main "$@"

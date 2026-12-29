@@ -1,0 +1,67 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] ASoC: codecs: wsa881x: Repeat the power-up writes before enabling the output
+
+The Qualcomm SoundWire controller gives no status back for a write, and on a
+command error the driver empties its queue. On a Samsung Galaxy Book2 (SDM850,
+WCD9340, two WSA8810) that happens half a millisecond after the ports are
+switched on:
+
+  qcom-soundwire wcd934x-soundwire.5.auto: qcom_swrm_irq_handler: SWR Port collision detected
+  qcom-soundwire wcd934x-soundwire.5.auto: qcom_swrm_irq_handler: SWR CMD error, fifo status 0x3e000200, flushing fifo
+
+What comes next on the bus is DAPM powering the amplifiers up. The cache has
+those writes, so nothing ever repeats them. Repeat them in the unmute, which
+comes after DAPM.
+
+Not yet known to be what keeps this tablet's speakers silent.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -1022,16 +1022,39 @@
+ 	return 0;
+ }
+ 
++/* What DAPM and the "BOOST Switch" write to power the amplifier up */
++static const unsigned int wsa881x_power_up_regs[] = {
++	WSA881X_CDC_DIG_CLK_CTL,
++	WSA881X_CDC_ANA_CLK_CTL,
++	WSA881X_SPKR_OCP_CTL,
++	WSA881X_SPKR_DRV_GAIN,
++	WSA881X_SPKR_MISC_CTL1,
++	WSA881X_SPKR_DAC_CTL,
++	WSA881X_BOOST_EN_CTL,
++};
++
+ static int wsa881x_digital_mute(struct snd_soc_dai *dai, int mute, int stream)
+ {
+ 	struct wsa881x_priv *wsa881x = dev_get_drvdata(dai->dev);
++	struct regmap *rm = wsa881x->regmap;
++	int i;
++
++	if (mute) {
++		regmap_update_bits(rm, WSA881X_SPKR_DRV_EN, 0x80, 0x00);
++		return 0;
++	}
+ 
+-	if (mute)
+-		regmap_update_bits(wsa881x->regmap, WSA881X_SPKR_DRV_EN, 0x80,
+-				   0x00);
+-	else
+-		regmap_update_bits(wsa881x->regmap, WSA881X_SPKR_DRV_EN, 0x80,
+-				   0x80);
++	/*
++	 * The SoundWire controller doesn't say whether a write arrived. On a
++	 * command error it empties its queue, and those writes are gone while
++	 * the cache has them. That happens as the ports are switched on, just
++	 * before DAPM powers the amplifier up: write what DAPM wrote once more
++	 * before the output is enabled.
++	 */
++	regmap_write_bits(rm, WSA881X_TEMP_OP, BIT(3), BIT(3)); /* Bandgap */
++	for (i = 0; i < ARRAY_SIZE(wsa881x_power_up_regs); i++)
++		regmap_write_bits(rm, wsa881x_power_up_regs[i], 0, 0);
++	regmap_write_bits(rm, WSA881X_SPKR_DRV_EN, 0x80, 0x80);
+ 
+ 	return 0;
+ }

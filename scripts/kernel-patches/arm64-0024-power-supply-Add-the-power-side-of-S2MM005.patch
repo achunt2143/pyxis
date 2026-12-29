@@ -1,0 +1,606 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] power: supply: Add the power side of Samsung's S2MM005 USB-C controller
+
+The S2MM005 talks to whatever is plugged into a USB-C port, USB Power Delivery
+included, and switches the port's power through to the battery charger. It agrees on
+5 V by itself. Asking for more and throwing the switch is up to the host.
+
+On the Samsung Galaxy Book2 (SM-W737) the firmware does that as it starts, and nobody
+afterwards. So a charger was used only if it was in when the tablet was switched on,
+and not always then: with both ports' switches set, or nothing agreed on, it stayed
+without power until the next restart.
+
+There is no public datasheet. The registers and commands were worked out from the
+tablet's Windows driver, its ACPI tables and the firmware's log, and tried on the
+tablet. The limits (20 V, 25 W, 2 A, and no more than one port at a time) are the
+Windows driver's.
+
+Take the highest voltage a charger offers up to 20 V. If nothing is agreed on after a
+while, have the controller start over, three times at most, and stay at 5 V and what
+the Type-C current says if that doesn't help. Let nothing in if there is water in the
+port, a short, or if the port gives power itself. Leave the switch as it is when the
+driver goes, as the machine may be running from it.
+
+This is a power supply that says how much may be drawn, and no Type-C port: data and
+display go on without the driver there.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ drivers/power/supply/Kconfig         |  11 +
+ drivers/power/supply/Makefile        |   1 +
+ drivers/power/supply/s2mm005_power.c | 532 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 544 insertions(+)
+ create mode 100644 drivers/power/supply/s2mm005_power.c
+
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 906f08e..fd9b87c 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1023,6 +1023,17 @@ config FUEL_GAUGE_STC3117
+          Say Y here to enable support for fuel gauge with STC3117
+          chip.
+ 
++config S2MM005_POWER
++	tristate "Samsung S2MM005 USB-C controller, power side"
++	depends on I2C
++	help
++	  Say Y to let a machine with Samsung's S2MM005 USB-C controller be
++	  charged through its USB-C ports. Without this, only a charger that
++	  was plugged in when the machine started is used.
++
++	  This driver can also be built as a module. If so, the module will be
++	  called s2mm005_power.
++
+ config CHARGER_UCS1002
+ 	tristate "Microchip UCS1002 USB Port Power Controller"
+ 	depends on I2C
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index d36416c..b54935b 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -118,6 +118,7 @@ obj-$(CONFIG_CHARGER_CROS_PCHG)	+= cros_peripheral_charger.o
+ obj-$(CONFIG_CHARGER_SC2731)	+= sc2731_charger.o
+ obj-$(CONFIG_FUEL_GAUGE_SC27XX)	+= sc27xx_fuel_gauge.o
+ obj-$(CONFIG_FUEL_GAUGE_STC3117)       += stc3117_fuel_gauge.o
++obj-$(CONFIG_S2MM005_POWER)	+= s2mm005_power.o
+ obj-$(CONFIG_CHARGER_UCS1002)	+= ucs1002_power.o
+ obj-$(CONFIG_CHARGER_BD71828)	+= bd71828-power.o
+ obj-$(CONFIG_CHARGER_BD99954)	+= bd99954-charger.o
+diff --git a/drivers/power/supply/s2mm005_power.c b/drivers/power/supply/s2mm005_power.c
+new file mode 100644
+index 0000000..03cae3f
+--- /dev/null
++++ b/drivers/power/supply/s2mm005_power.c
+@@ -0,0 +1,532 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Driver for the power side of a USB-C port with a Samsung S2MM005 controller
++ *
++ * The controller talks to the charger at the other end by itself. What it
++ * leaves to its host is to let the power in, to ask for a higher voltage than
++ * the 5 V everything starts with, and to keep the battery charger to what was
++ * agreed on. This driver does that and nothing else: power out of the port, data
++ * roles and alternate modes stay as the firmware set them.
++ *
++ * There is no public datasheet. The registers and commands are those of Samsung's
++ * drivers for this chip.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/device/devres.h>
++#include <linux/i2c.h>
++#include <linux/interrupt.h>
++#include <linux/jiffies.h>
++#include <linux/minmax.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/power_supply.h>
++#include <linux/unaligned.h>
++#include <linux/units.h>
++#include <linux/usb/pd.h>
++#include <linux/workqueue.h>
++
++/* Registers have 16 bit addresses, big endian; what is in them is little endian */
++#define S2MM005_COMMAND			0x10
++#define S2MM005_RESPONSE		0x14
++#define S2MM005_STATE			0x20
++#define S2MM005_WATER			0x60
++#define S2MM005_WATER_CHECKED		BIT(7)
++#define S2MM005_WATER_DRY		BIT(5)
++#define S2MM005_REQUEST			0x240	/* our last request: header, RDO */
++#define S2MM005_SOURCE_CAPS		0x260	/* the charger's offers: header, PDOs */
++
++/* The bytes of S2MM005_STATE */
++#define S2MM005_STATE_POLICY		0
++#define S2MM005_POLICY_SINK_READY	21	/* there is a contract */
++#define S2MM005_STATE_PORT		3
++#define S2MM005_PORT_ATTACHED		BIT(0)
++#define S2MM005_PORT_SOURCE		BIT(1)
++#define S2MM005_PORT_RP			GENMASK(4, 3)
++#define S2MM005_PORT_SHORT		GENMASK(6, 5)	/* CC, SBU */
++
++/* What the tablet's own firmware and Windows driver keep to */
++#define S2MM005_MAX_MV			20000
++#define S2MM005_MAX_MA			2000
++#define S2MM005_MAX_UW			25000000
++#define S2MM005_TRANSITION_UW		2500000	/* USB PD: while the voltage changes */
++
++#define S2MM005_WAKE_MS			20
++#define S2MM005_POLL_MS			2000	/* without an interrupt */
++#define S2MM005_SETTLE_MS		1000	/* while something is going on */
++#define S2MM005_CONTRACT_MS		4000	/* a charger has this long to agree */
++#define S2MM005_MAX_TRIES		3
++
++struct s2mm005 {
++	struct i2c_client *client;
++	struct power_supply *psy;
++	struct delayed_work work;
++	bool path;		/* power is let in here */
++	unsigned int tries;	/* to get a (better) contract */
++	unsigned long since;	/* the path is on, or the last try was made */
++	int error;
++	int mv;			/* 0: no power from here */
++	int ma;
++	bool contract;
++};
++
++/*
++ * All ports of a machine lead to the same charger. Two that let power in at once
++ * would connect one charger's output to the other's.
++ */
++static DEFINE_MUTEX(s2mm005_lock);
++static struct s2mm005 *s2mm005_path_owner;
++
++static int s2mm005_read(struct s2mm005 *port, u16 reg, void *buf, u16 len)
++{
++	u8 addr[2];
++	struct i2c_msg msgs[] = {
++		{ .addr = port->client->addr, .len = sizeof(addr), .buf = addr },
++		{ .addr = port->client->addr, .flags = I2C_M_RD, .len = len, .buf = buf },
++	};
++	int ret;
++
++	put_unaligned_be16(reg, addr);
++	ret = i2c_transfer(port->client->adapter, msgs, ARRAY_SIZE(msgs));
++	if (ret < 0)
++		return ret;
++
++	return ret == ARRAY_SIZE(msgs) ? 0 : -EIO;
++}
++
++static int s2mm005_command(struct s2mm005 *port, const u8 *cmd, size_t len)
++{
++	u8 buf[2 + 6];
++	int ret;
++
++	put_unaligned_be16(S2MM005_COMMAND, buf);
++	memcpy(buf + 2, cmd, len);
++	ret = i2c_master_send(port->client, buf, len + 2);
++	if (ret < 0)
++		return ret;
++
++	return ret == len + 2 ? 0 : -EIO;
++}
++
++#define s2mm005_send(port, ...) \
++	s2mm005_command(port, (const u8[]){ __VA_ARGS__ }, sizeof((const u8[]){ __VA_ARGS__ }))
++
++/* It sleeps while nothing is plugged in, and doesn't answer what wakes it */
++static void s2mm005_wake(struct s2mm005 *port)
++{
++	msleep(S2MM005_WAKE_MS);
++	s2mm005_send(port, 0xaa);
++	msleep(S2MM005_WAKE_MS);
++}
++
++static int s2mm005_clear_interrupt(struct s2mm005 *port)
++{
++	return s2mm005_send(port, 0x01);
++}
++
++/* The switch between this port and the battery charger */
++static int s2mm005_set_path(struct s2mm005 *port, bool on)
++{
++	int ret;
++
++	if (on && s2mm005_path_owner && s2mm005_path_owner != port)
++		return -EBUSY;
++
++	/* If this fails half way, it counts as on: the other port has to stay off */
++	port->path = true;
++	s2mm005_path_owner = port;
++
++	/* power out, power in, 0, both as bits */
++	ret = s2mm005_send(port, 0x03, 0x91, 0, on, 0, on << 1);
++	if (ret)
++		return ret;
++
++	if (!on) {
++		port->path = false;
++		s2mm005_path_owner = NULL;
++	}
++
++	return 0;
++}
++
++static int s2mm005_get_path(struct s2mm005 *port)
++{
++	u8 answer[4];
++	int ret;
++
++	ret = s2mm005_send(port, 0x03, 0x92);
++	if (!ret)
++		ret = s2mm005_read(port, S2MM005_RESPONSE, answer, sizeof(answer));
++
++	return ret ? ret : answer[1] == 1;
++}
++
++/* The charger offers what it has again, as if it had just been plugged in */
++static int s2mm005_start_over(struct s2mm005 *port)
++{
++	return s2mm005_send(port, 0x03, 0x02, 17);
++}
++
++static int s2mm005_request(struct s2mm005 *port, unsigned int pdo)
++{
++	int ret;
++
++	ret = s2mm005_send(port, 0x03, 0x03, pdo);
++
++	return ret ? ret : s2mm005_send(port, 0x03, 0x02, 19);
++}
++
++static void s2mm005_report(struct s2mm005 *port, int mv, int ma, bool contract)
++{
++	if (mv == port->mv && ma == port->ma && contract == port->contract)
++		return;
++
++	if (mv != port->mv || contract != port->contract)
++		dev_info(&port->client->dev, "%d mV, up to %d mA%s\n", mv, ma,
++			 contract ? " (USB PD)" : "");
++
++	port->mv = mv;
++	port->ma = ma;
++	port->contract = contract;
++	power_supply_changed(port->psy);
++}
++
++static int s2mm005_limit(int mv, int ma)
++{
++	return min3(ma, S2MM005_MAX_MA, S2MM005_MAX_UW / mv);
++}
++
++/* Counted from 1, as in a request. 0: nothing in there is of use */
++static unsigned int s2mm005_best_pdo(const __le32 *pdos, unsigned int count)
++{
++	unsigned int i, best = 0;
++	int uw, best_uw = 0;
++
++	for (i = 0; i < count; i++) {
++		u32 pdo = le32_to_cpu(pdos[i]);
++		int mv = pdo_fixed_voltage(pdo);
++
++		if (pdo_type(pdo) != PDO_TYPE_FIXED || !mv || mv > S2MM005_MAX_MV)
++			continue;
++
++		/* The same power at a higher voltage is less current in the cable */
++		uw = mv * s2mm005_limit(mv, pdo_max_current(pdo));
++		if (uw && uw >= best_uw) {
++			best = i + 1;
++			best_uw = uw;
++		}
++	}
++
++	return best;
++}
++
++static int s2mm005_check_contract(struct s2mm005 *port)
++{
++	struct { __le16 header, rsvd; __le32 obj[PDO_MAX_OBJECTS]; } caps, request;
++	unsigned int count, now, best;
++	int ret, mv;
++	u32 pdo;
++
++	ret = s2mm005_read(port, S2MM005_SOURCE_CAPS, &caps, sizeof(caps));
++	if (!ret)
++		ret = s2mm005_read(port, S2MM005_REQUEST, &request, sizeof(request));
++	if (ret)
++		return ret;
++
++	count = min(pd_header_cnt_le(caps.header), PDO_MAX_OBJECTS);
++	now = rdo_index(le32_to_cpu(request.obj[0]));
++	if (!now || now > count)
++		return S2MM005_SETTLE_MS;
++
++	pdo = le32_to_cpu(caps.obj[now - 1]);
++	mv = pdo_fixed_voltage(pdo);
++	if (pdo_type(pdo) != PDO_TYPE_FIXED || !mv)
++		return S2MM005_SETTLE_MS;
++
++	best = s2mm005_best_pdo(caps.obj, count);
++	if (!best || best == now || port->tries >= S2MM005_MAX_TRIES) {
++		s2mm005_report(port, mv, s2mm005_limit(mv, pdo_max_current(pdo)), true);
++		return 0;
++	}
++
++	port->tries++;
++	port->since = jiffies;
++	s2mm005_report(port, mv, S2MM005_TRANSITION_UW / mv, true);
++	msleep(S2MM005_WAKE_MS);
++	ret = s2mm005_request(port, best);
++
++	return ret ? ret : S2MM005_SETTLE_MS;
++}
++
++/* Returns when to look again, in ms. 0: when the controller says so */
++static int s2mm005_update(struct s2mm005 *port)
++{
++	/* What a charger says with its Rp resistor: nothing, default, 1.5 A, 3 A */
++	static const int rp_ma[] = { 100, 500, 1500, 3000 };
++	bool power_in;
++	u8 state[4], water, flags;
++	int ret;
++
++	s2mm005_wake(port);
++
++	/* First, so that whatever changes after this is not missed */
++	ret = s2mm005_clear_interrupt(port);
++	if (!ret)
++		ret = s2mm005_read(port, S2MM005_STATE, state, sizeof(state));
++	if (!ret)
++		ret = s2mm005_read(port, S2MM005_WATER, &water, sizeof(water));
++	if (ret)
++		return ret;
++
++	flags = state[S2MM005_STATE_PORT];
++	power_in = (flags & S2MM005_PORT_ATTACHED) &&
++		   !(flags & (S2MM005_PORT_SOURCE | S2MM005_PORT_SHORT)) &&
++		   (water & (S2MM005_WATER_CHECKED | S2MM005_WATER_DRY)) != S2MM005_WATER_CHECKED;
++
++	if (!power_in || (s2mm005_path_owner && s2mm005_path_owner != port)) {
++		s2mm005_report(port, 0, 0, false);
++		if (port->path) {
++			ret = s2mm005_set_path(port, false);
++			if (ret)
++				return ret;
++		}
++		return power_in ? S2MM005_POLL_MS : 0;
++	}
++
++	if (!port->path) {
++		/* A charger we made start over may look like a new one: don't go on forever */
++		if (time_after(jiffies, port->since + msecs_to_jiffies(3 * S2MM005_CONTRACT_MS)))
++			port->tries = 0;
++		ret = s2mm005_set_path(port, true);
++		if (ret)
++			return ret;
++		port->since = jiffies;
++	}
++
++	if (state[S2MM005_STATE_POLICY] == S2MM005_POLICY_SINK_READY)
++		return s2mm005_check_contract(port);
++
++	s2mm005_report(port, 5000, s2mm005_limit(5000, rp_ma[FIELD_GET(S2MM005_PORT_RP, flags)]),
++		       false);
++	if (port->tries >= S2MM005_MAX_TRIES)
++		return 0;
++
++	if (time_after(jiffies, port->since + msecs_to_jiffies(S2MM005_CONTRACT_MS))) {
++		port->tries++;
++		port->since = jiffies;
++		/* It can be stuck with a switch that is off, and say that it is on */
++		ret = s2mm005_set_path(port, false);
++		if (!ret)
++			ret = s2mm005_start_over(port);
++		if (ret)
++			return ret;
++	}
++
++	return S2MM005_SETTLE_MS;
++}
++
++static void s2mm005_check(struct s2mm005 *port)
++{
++	int next_ms;
++
++	mutex_lock(&s2mm005_lock);
++	next_ms = s2mm005_update(port);
++	if (next_ms < 0) {
++		if (next_ms != port->error)
++			dev_err(&port->client->dev, "update failed: %d\n", next_ms);
++		port->error = next_ms;
++		next_ms = S2MM005_POLL_MS;
++	} else {
++		port->error = 0;
++	}
++	mutex_unlock(&s2mm005_lock);
++
++	if (!next_ms && !port->client->irq)
++		next_ms = S2MM005_POLL_MS;
++	if (next_ms)
++		mod_delayed_work(system_freezable_wq, &port->work, msecs_to_jiffies(next_ms));
++}
++
++static void s2mm005_work(struct work_struct *work)
++{
++	s2mm005_check(container_of(work, struct s2mm005, work.work));
++}
++
++static irqreturn_t s2mm005_interrupt(int irq, void *data)
++{
++	s2mm005_check(data);
++
++	return IRQ_HANDLED;
++}
++
++static const enum power_supply_property s2mm005_properties[] = {
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_VOLTAGE_MAX,
++	POWER_SUPPLY_PROP_CURRENT_MAX,
++	POWER_SUPPLY_PROP_USB_TYPE,
++	POWER_SUPPLY_PROP_MANUFACTURER,
++	POWER_SUPPLY_PROP_MODEL_NAME,
++};
++
++static int s2mm005_get_property(struct power_supply *psy, enum power_supply_property psp,
++				union power_supply_propval *val)
++{
++	struct s2mm005 *port = power_supply_get_drvdata(psy);
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_ONLINE:
++		val->intval = !!READ_ONCE(port->mv);
++		return 0;
++	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
++		val->intval = READ_ONCE(port->mv) * (MICRO / MILLI);
++		return 0;
++	case POWER_SUPPLY_PROP_CURRENT_MAX:
++		val->intval = READ_ONCE(port->ma) * (MICRO / MILLI);
++		return 0;
++	case POWER_SUPPLY_PROP_USB_TYPE:
++		if (!READ_ONCE(port->mv))
++			val->intval = POWER_SUPPLY_USB_TYPE_UNKNOWN;
++		else if (READ_ONCE(port->contract))
++			val->intval = POWER_SUPPLY_USB_TYPE_PD;
++		else
++			val->intval = POWER_SUPPLY_USB_TYPE_C;
++		return 0;
++	case POWER_SUPPLY_PROP_MANUFACTURER:
++		val->strval = "Samsung";
++		return 0;
++	case POWER_SUPPLY_PROP_MODEL_NAME:
++		val->strval = "S2MM005";
++		return 0;
++	default:
++		return -EINVAL;
++	}
++}
++
++/*
++ * The path stays as it is: the machine may be running from it, and the firmware
++ * takes over from there.
++ */
++static void s2mm005_release(void *data)
++{
++	struct s2mm005 *port = data;
++
++	disable_delayed_work_sync(&port->work);
++	mutex_lock(&s2mm005_lock);
++	if (s2mm005_path_owner == port)
++		s2mm005_path_owner = NULL;
++	mutex_unlock(&s2mm005_lock);
++}
++
++static int s2mm005_take_over(struct s2mm005 *port)
++{
++	int i, ret;
++
++	guard(mutex)(&s2mm005_lock);
++
++	/* The battery charger waits for this, so don't give up on the first try */
++	for (i = 0; i < S2MM005_MAX_TRIES; i++) {
++		s2mm005_wake(port);
++		ret = s2mm005_get_path(port);
++		if (ret >= 0)
++			break;
++	}
++	if (ret < 0)
++		return ret;
++
++	/* If the firmware has both on, one goes off before anything else */
++	if (ret && s2mm005_path_owner)
++		return s2mm005_send(port, 0x03, 0x91, 0, 0, 0, 0);
++
++	if (ret) {
++		port->path = true;
++		port->since = jiffies;
++		s2mm005_path_owner = port;
++	}
++
++	return 0;
++}
++
++static int s2mm005_probe(struct i2c_client *client)
++{
++	struct power_supply_config psy_cfg = {};
++	struct device *dev = &client->dev;
++	struct power_supply_desc *desc;
++	struct s2mm005 *port;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
++		return -EOPNOTSUPP;
++
++	port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
++	desc = devm_kzalloc(dev, sizeof(*desc), GFP_KERNEL);
++	if (!port || !desc)
++		return -ENOMEM;
++
++	port->client = client;
++	/* Long ago, so that the first charger gets its tries */
++	port->since = jiffies - msecs_to_jiffies(4 * S2MM005_CONTRACT_MS);
++	INIT_DELAYED_WORK(&port->work, s2mm005_work);
++
++	desc->name = devm_kasprintf(dev, GFP_KERNEL, "s2mm005-%s", dev_name(dev));
++	if (!desc->name)
++		return -ENOMEM;
++	desc->type = POWER_SUPPLY_TYPE_USB;
++	desc->usb_types = BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) | BIT(POWER_SUPPLY_USB_TYPE_C) |
++			  BIT(POWER_SUPPLY_USB_TYPE_PD);
++	desc->properties = s2mm005_properties;
++	desc->num_properties = ARRAY_SIZE(s2mm005_properties);
++	desc->get_property = s2mm005_get_property;
++
++	psy_cfg.drv_data = port;
++	psy_cfg.fwnode = dev_fwnode(dev);
++	port->psy = devm_power_supply_register(dev, desc, &psy_cfg);
++	if (IS_ERR(port->psy))
++		return dev_err_probe(dev, PTR_ERR(port->psy), "failed to register\n");
++
++	ret = devm_add_action_or_reset(dev, s2mm005_release, port);
++	if (ret)
++		return ret;
++
++	ret = s2mm005_take_over(port);
++	if (ret)
++		return dev_err_probe(dev, ret, "no answer\n");
++
++	/* Before the interrupt, so that a charger that is in is known at once */
++	s2mm005_check(port);
++
++	if (client->irq) {
++		ret = devm_request_threaded_irq(dev, client->irq, NULL, s2mm005_interrupt,
++						IRQF_ONESHOT, dev_name(dev), port);
++		if (ret)
++			return dev_err_probe(dev, ret, "failed to request the interrupt\n");
++	}
++
++	return 0;
++}
++
++static const struct of_device_id s2mm005_of_match[] = {
++	{ .compatible = "samsung,s2mm005" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, s2mm005_of_match);
++
++static const struct i2c_device_id s2mm005_id[] = {
++	{ "s2mm005" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, s2mm005_id);
++
++static struct i2c_driver s2mm005_driver = {
++	.driver = {
++		.name = "s2mm005-power",
++		.of_match_table = s2mm005_of_match,
++	},
++	.probe = s2mm005_probe,
++	.id_table = s2mm005_id,
++};
++module_i2c_driver(s2mm005_driver);
++
++MODULE_DESCRIPTION("Samsung S2MM005 USB-C controller, power side");
++MODULE_LICENSE("GPL");

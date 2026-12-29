@@ -1,0 +1,68 @@
+From 7563180d252999acd7a8a1d8c10f87999dab4486 Mon Sep 17 00:00:00 2001
+From: YOUR NAME <YOUR@EMAIL>
+Date: Sun, 27 Dec 2026 16:45:03 -0500
+Subject: [PATCH 3/4] arm64: dts: qcom: sdm850-samsung-w737: Add battery and
+ charger
+
+The battery is a smart battery at 0xb and the charger an ISL9238 at 0x9,
+both on i2c7. The limits are the current and voltage that the firmware sets
+the charger to. The firmware has no temperature limits that are known, so
+use the usual ones for charging a lithium-ion battery.
+
+Keep the battery from talking to the charger by itself, as the charger's
+driver does that and keeps to the limits.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ .../boot/dts/qcom/sdm850-samsung-w737.dts     | 28 +++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+index a676d3e..9b80265 100644
+--- a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
++++ b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+@@ -59,6 +59,14 @@ aliases {
+ 		serial1 = &uart6;
+ 	};
+ 
++	/* The limits the firmware sets the charger to */
++	battery: battery {
++		compatible = "simple-battery";
++		constant-charge-current-max-microamp = <3000000>;
++		constant-charge-voltage-max-microvolt = <8696000>;
++		operating-range-celsius = <0 45>;
++	};
++
+ 	/* Reserved memory changes */
+ 	reserved-memory {
+ 		/* Bootloader display framebuffer region */
+@@ -349,6 +357,26 @@ &gcc {
+ 			   <GCC_LPASS_SWAY_CLK>;
+ };
+ 
++&i2c7 {
++	status = "okay";
++	clock-frequency = <100000>;
++
++	charger: charger@9 {
++		compatible = "renesas,isl9238";
++		reg = <0x9>;
++		monitored-battery = <&battery>;
++	};
++
++	battery@b {
++		compatible = "sbs,sbs-battery";
++		reg = <0xb>;
++		power-supplies = <&charger>;
++		sbs,disable-charger-broadcasts;
++		sbs,i2c-retry-count = <3>;
++		sbs,poll-retry-count = <10>;
++	};
++};
++
+ &i2c10 {
+ 	status = "okay";
+ 	clock-frequency = <400000>;
+-- 
+2.53.0
+

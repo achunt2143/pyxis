@@ -1,0 +1,18 @@
+From: Srinivas Kandagatla <srinivas.kandagatla@oss.qualcomm.com>
+Subject: [PATCH] soundwire: qcom: Fix port exhaustion check in stream_alloc_ports
+
+From Linux itself: commit 6ccec91c3535b07310e12d32fe9c67ff8d31d965 (2026-07-02), as it
+is there. With no port left, a stream got the last one again and again and played
+nothing, without a word in the log.
+---
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1271,7 +1271,7 @@
+ 				else
+ 					pn = find_first_zero_bit(port_mask, maxport);
+ 
+-				if (pn > maxport) {
++				if (pn >= maxport) {
+ 					dev_err(ctrl->dev, "All ports busy\n");
+ 					return -EBUSY;
+ 				}

@@ -1,0 +1,23 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] ASoC: codecs: wsa881x: Respect the machine driver's PA volume limit
+
+snd_soc_limit_volume() sets a control's platform_max. snd_soc_put_volsw()
+refuses anything above it, but "PA Volume" has a put function of its own,
+which doesn't look at it. So the limit shows in the control's range, and a
+write past it still reaches the amplifier. Refuse it here as well.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -751,6 +751,10 @@
+ 	unsigned int mask = (1 << fls(max)) - 1;
+ 	int val, ret, min_gain, max_gain;
+ 
++	if (mc->platform_max &&
++	    ucontrol->value.integer.value[0] > mc->platform_max)
++		return -EINVAL;
++
+ 	ret = pm_runtime_resume_and_get(comp->dev);
+ 	if (ret < 0 && ret != -EACCES)
+ 		return ret;

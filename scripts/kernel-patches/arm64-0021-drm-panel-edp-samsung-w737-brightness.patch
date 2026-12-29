@@ -1,0 +1,140 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] drm/panel-edp: Brightness for the panel of the Samsung Galaxy Book2
+
+The panel (SDCA029, OLED) doesn't say that its brightness can be set over
+the AUX channel (DPCD 0x701 = 0x8a, bit 0 is clear), and the standard's
+registers do nothing: a white picture takes the same power at every value
+of 0x722. Windows sets the controller's own registers instead, unlocked
+with a word at 0x490. Do the part of it that sets for how much of the time
+a pixel is lit. (Windows also has a colour table for each step.)
+
+Measured with a white picture, at the battery (8 V): 1008 mA as the
+firmware leaves it, 665 mA half lit, 343 mA at 6 %; 384 mA with a nearly
+black picture at full brightness.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/drivers/gpu/drm/panel/panel-edp.c
++++ b/drivers/gpu/drm/panel/panel-edp.c
+@@ -21,6 +21,7 @@
+  * DEALINGS IN THE SOFTWARE.
+  */
+ 
++#include <linux/backlight.h>
+ #include <linux/debugfs.h>
+ #include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
+@@ -755,6 +756,101 @@
+ 
+ static const struct edp_panel_entry *find_edp_panel(u32 panel_id, const struct drm_edid *edid);
+ 
++/*
++ * Samsung's SDCA029 (OLED) has no backlight, and doesn't act on the brightness registers of
++ * the eDP standard, though it accepts and returns them. Its controller has registers of its
++ * own, reached through four of the vendor's DPCD addresses. One pair holds for how many of a
++ * frame's lines (two frames are counted) a pixel is dark; a write to another applies it.
++ */
++#define SDCA029_KEY			0x490	/* reads 0 while the rest is locked */
++#define SDCA029_BANK_REG_VALUE		0x491
++#define SDCA029_REG_VALUE		0x492	/* in the bank of the last write to 0x491 */
++#define SDCA029_LINES			(2 * 1484)
++#define SDCA029_DARK_MIN		273	/* what the firmware starts it with */
++#define SDCA029_LIT_MIN			48
++#define SDCA029_LIT_MAX			(SDCA029_LINES - SDCA029_DARK_MIN)
++
++static int panel_edp_sdca029_unlock(struct drm_dp_aux *aux)
++{
++	static const char key[] = "PARAAUX-REG";
++	int i, ret, tries;
++	u8 open;
++
++	for (tries = 0; tries < 10; tries++) {
++		ret = drm_dp_dpcd_read_byte(aux, SDCA029_KEY, &open);
++		if (ret < 0 || open)
++			return ret;
++		/* Only while it is locked: the key locks it again. */
++		for (i = 0; i < strlen(key); i++) {
++			ret = drm_dp_dpcd_write_byte(aux, SDCA029_KEY, key[i]);
++			if (ret < 0)
++				return ret;
++		}
++		msleep(50);
++	}
++
++	return -ETIMEDOUT;
++}
++
++static int panel_edp_sdca029_set_brightness(struct backlight_device *bd)
++{
++	struct panel_edp *p = bl_get_data(bd);
++	u16 dark = SDCA029_LINES - max(backlight_get_brightness(bd), SDCA029_LIT_MIN);
++	struct {
++		unsigned int address;
++		u8 len, data[3];
++	} writes[] = {
++		{ SDCA029_BANK_REG_VALUE, 3, { 0x0f, 0xff, 0x00 } },
++		{ SDCA029_REG_VALUE, 2, { 0x9d, dark >> 8 } },
++		{ SDCA029_REG_VALUE, 2, { 0x9b, dark & 0xff } },
++		{ SDCA029_BANK_REG_VALUE, 3, { 0x07, 0xff, 0x04 } },
++		{ SDCA029_REG_VALUE, 2, { 0x32, 0x01 } },
++	};
++	int i, ret;
++
++	/* Off is the panel's own business. It is told again as it comes on. */
++	if (backlight_is_blank(bd))
++		return 0;
++
++	ret = panel_edp_sdca029_unlock(p->aux);
++	for (i = 0; i < ARRAY_SIZE(writes) && ret >= 0; i++)
++		ret = drm_dp_dpcd_write_data(p->aux, writes[i].address, writes[i].data,
++					     writes[i].len);
++
++	return ret < 0 ? ret : 0;
++}
++
++static const struct backlight_ops panel_edp_sdca029_backlight_ops = {
++	.update_status = panel_edp_sdca029_set_brightness,
++};
++
++static bool panel_edp_is_sdca029(struct panel_edp *p)
++{
++	return !IS_ERR_OR_NULL(p->detected_panel) &&
++	       p->detected_panel->ident.panel_id == drm_edid_encode_panel_id('S', 'D', 'C', 0xa029);
++}
++
++static int panel_edp_sdca029_backlight(struct device *dev, struct panel_edp *p)
++{
++	const struct backlight_properties props = {
++		.type = BACKLIGHT_RAW,
++		.scale = BACKLIGHT_SCALE_LINEAR,
++		.brightness = SDCA029_LIT_MAX,
++		.max_brightness = SDCA029_LIT_MAX,
++	};
++	struct backlight_device *bd;
++
++	bd = devm_backlight_device_register(dev, "panel-sdca029", dev, p,
++					    &panel_edp_sdca029_backlight_ops, &props);
++	if (IS_ERR(bd))
++		return PTR_ERR(bd);
++
++	backlight_disable(bd);
++	p->base.backlight = bd;
++
++	return 0;
++}
++
+ static void panel_edp_set_conservative_timings(struct panel_edp *panel, struct panel_desc *desc)
+ {
+ 	/*
+@@ -934,7 +1030,10 @@
+ 
+ 	if (!panel->base.backlight && panel->aux) {
+ 		pm_runtime_get_sync(dev);
+-		err = drm_panel_dp_aux_backlight(&panel->base, panel->aux);
++		if (panel_edp_is_sdca029(panel))
++			err = panel_edp_sdca029_backlight(dev, panel);
++		else
++			err = drm_panel_dp_aux_backlight(&panel->base, panel->aux);
+ 		pm_runtime_mark_last_busy(dev);
+ 		pm_runtime_put_autosuspend(dev);
+ 

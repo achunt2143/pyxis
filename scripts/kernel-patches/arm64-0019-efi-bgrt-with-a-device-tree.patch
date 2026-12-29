@@ -1,0 +1,171 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] efi/bgrt: keep the maker's logo on a machine started with a device tree
+
+The firmware's picture is found through the ACPI table BGRT, which is only read when ACPI
+is used. Laptops with Arm processors have the table and start with a device tree, so the
+splash had no logo to keep on the screen. Look for that one table, and give userspace the
+picture where it has always been, /sys/firmware/acpi/bgrt.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/arch/arm64/kernel/acpi.c
++++ b/arch/arm64/kernel/acpi.c
+@@ -231,6 +231,9 @@
+ 	if (acpi_disabled) {
+ 		if (earlycon_acpi_spcr_enable)
+ 			early_init_dt_scan_chosen_stdout();
++
++		if (IS_ENABLED(CONFIG_ACPI_BGRT) && !param_acpi_off)
++			efi_bgrt_init_dt();
+ 	} else {
+ #ifdef CONFIG_HIBERNATION
+ 		struct acpi_table_header *facs = NULL;
+--- a/drivers/acpi/bgrt.c
++++ b/drivers/acpi/bgrt.c
+@@ -14,6 +14,7 @@
+ 
+ static void *bgrt_image;
+ static struct kobject *bgrt_kobj;
++static struct kobject *bgrt_parent;
+ 
+ #define BGRT_SHOW(_name, _member) \
+ 	static ssize_t _name##_show(struct kobject *kobj,			\
+@@ -73,10 +74,19 @@
+ 	bin_attr_image.private = bgrt_image;
+ 	bin_attr_image.size = bgrt_image_size;
+ 
+-	bgrt_kobj = kobject_create_and_add("bgrt", acpi_kobj);
++	/* Started with a device tree: nobody else made the directory */
++	if (!acpi_kobj) {
++		bgrt_parent = kobject_create_and_add("acpi", firmware_kobj);
++		if (!bgrt_parent) {
++			ret = -ENOMEM;
++			goto out_memmap;
++		}
++	}
++
++	bgrt_kobj = kobject_create_and_add("bgrt", acpi_kobj ?: bgrt_parent);
+ 	if (!bgrt_kobj) {
+ 		ret = -EINVAL;
+-		goto out_memmap;
++		goto out_parent;
+ 	}
+ 
+ 	ret = sysfs_create_group(bgrt_kobj, &bgrt_attribute_group);
+@@ -87,6 +97,8 @@
+ 
+ out_kobject:
+ 	kobject_put(bgrt_kobj);
++out_parent:
++	kobject_put(bgrt_parent);
+ out_memmap:
+ 	memunmap(bgrt_image);
+ 	return ret;
+--- a/drivers/firmware/efi/efi-bgrt.c
++++ b/drivers/firmware/efi/efi-bgrt.c
+@@ -15,6 +15,7 @@
+ #include <linux/acpi.h>
+ #include <linux/efi.h>
+ #include <linux/efi-bgrt.h>
++#include <linux/unaligned.h>
+ 
+ struct acpi_table_bgrt bgrt_tab;
+ size_t bgrt_image_size;
+@@ -24,15 +25,12 @@
+ 	u32 size;
+ } __packed;
+ 
+-void __init efi_bgrt_init(struct acpi_table_header *table)
++static void __init efi_bgrt_keep(struct acpi_table_header *table)
+ {
+ 	void *image;
+ 	struct bmp_header bmp_header;
+ 	struct acpi_table_bgrt *bgrt = &bgrt_tab;
+ 
+-	if (acpi_disabled)
+-		return;
+-
+ 	if (!efi_enabled(EFI_MEMMAP))
+ 		return;
+ 
+@@ -86,3 +84,62 @@
+ out:
+ 	memset(bgrt, 0, sizeof(bgrt_tab));
+ }
++
++void __init efi_bgrt_init(struct acpi_table_header *table)
++{
++	if (acpi_disabled)
++		return;
++
++	efi_bgrt_keep(table);
++}
++
++/*
++ * A machine that is started with a device tree has the firmware's ACPI tables
++ * as well, only nobody reads them. Find this one, and leave the others alone.
++ */
++void __init efi_bgrt_init_dt(void)
++{
++	struct acpi_table_rsdp *rsdp;
++	struct acpi_table_header *table;
++	u64 xsdt = 0, at;
++	u32 length, i;
++	void *entries;
++
++	if (!efi_enabled(EFI_MEMMAP) || efi.acpi20 == EFI_INVALID_TABLE_ADDR)
++		return;
++
++	rsdp = early_memremap(efi.acpi20, sizeof(*rsdp));
++	if (!rsdp)
++		return;
++	if (ACPI_VALIDATE_RSDP_SIG(rsdp->signature) && rsdp->revision >= 2)
++		xsdt = rsdp->xsdt_physical_address;
++	early_memunmap(rsdp, sizeof(*rsdp));
++	if (!xsdt)
++		return;
++
++	table = early_memremap(xsdt, sizeof(*table));
++	if (!table)
++		return;
++	length = ACPI_COMPARE_NAMESEG(table->signature, ACPI_SIG_XSDT) ? table->length : 0;
++	early_memunmap(table, sizeof(*table));
++	if (length <= sizeof(*table) || length > SZ_4K)
++		return;
++
++	entries = early_memremap(xsdt, length);
++	if (!entries)
++		return;
++	for (i = sizeof(*table); i + sizeof(u64) <= length; i += sizeof(u64)) {
++		at = get_unaligned_le64(entries + i);
++		if (!at)
++			continue;
++		table = early_memremap(at, sizeof(struct acpi_table_bgrt));
++		if (!table)
++			break;
++		if (ACPI_COMPARE_NAMESEG(table->signature, ACPI_SIG_BGRT)) {
++			efi_bgrt_keep(table);
++			i = length;
++		}
++		early_memunmap(table, sizeof(struct acpi_table_bgrt));
++	}
++	early_memunmap(entries, length);
++}
+--- a/include/linux/efi-bgrt.h
++++ b/include/linux/efi-bgrt.h
+@@ -7,6 +7,7 @@
+ #ifdef CONFIG_ACPI_BGRT
+ 
+ void efi_bgrt_init(struct acpi_table_header *table);
++void efi_bgrt_init_dt(void);
+ int __init acpi_parse_bgrt(struct acpi_table_header *table);
+ 
+ /* The BGRT data itself; only valid if bgrt_image != NULL. */
+@@ -16,6 +17,7 @@
+ #else /* !CONFIG_ACPI_BGRT */
+ 
+ static inline void efi_bgrt_init(struct acpi_table_header *table) {}
++static inline void efi_bgrt_init_dt(void) {}
+ static inline int __init acpi_parse_bgrt(struct acpi_table_header *table)
+ {
+ 	return 0;

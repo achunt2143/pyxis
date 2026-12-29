@@ -1,0 +1,137 @@
+Pyxis's own, until it has run on the tablet: the Samsung Galaxy Book2 with Linux's
+drivers for the graphics chip and the screen.
+
+A description of its own, beside the kernel's, so the one that is known to start stays
+as it is. When it works, it belongs in sdm850-samsung-w737.dts.
+
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -288,6 +288,7 @@
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm850-huawei-matebook-e-2019.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm850-lenovo-yoga-c630.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdm850-samsung-w737.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sdm850-samsung-w737-graphics.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sdx75-idp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm4250-oneplus-billie2.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm4450-qrd.dtb
+--- a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737-graphics.dts
++++ b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737-graphics.dts
+@@ -0,0 +1,118 @@
++// SPDX-License-Identifier: BSD-3-Clause
++/*
++ * Samsung Galaxy Book2, with Linux's own drivers for the graphics chip and the
++ * screen in place of the picture the firmware set up.
++ *
++ * The screen's facts are from this tablet's own ACPI tables: the panel's
++ * description in the DSDT (2160x1440 at 60 Hz) and the list of bridge registers
++ * Windows writes. Register 0x0a = 0x02 there: the bridge runs on a clock of its
++ * own, 19.2 MHz.
++ */
++
++#include "sdm850-samsung-w737.dts"
++
++/ {
++	sn65dsi86_refclk: sn65dsi86-refclk {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <19200000>;
++	};
++};
++
++&gpu {
++	status = "okay";
++};
++
++&gpu_zap_shader {
++	firmware-name = "qcom/sdm850/samsung/w737/qcdxkmsuc850.mbn";
++};
++
++&i2c3 {
++	clock-frequency = <400000>;
++	status = "okay";
++
++	/*
++	 * Its power stays as the firmware left it: no driver may turn off what it
++	 * can't turn on again. Its reset line is DSI_PANEL_RESET in the ACPI tables
++	 * (GPU0), and the same pin as on the other SDM850 machines with this bridge.
++	 * Without it the bridge is set up anew while the firmware's picture runs.
++	 */
++	sn65dsi86: bridge@2c {
++		compatible = "ti,sn65dsi86";
++		reg = <0x2c>;
++
++		pinctrl-0 = <&sn65dsi86_pin_active>;
++		pinctrl-names = "default";
++
++		enable-gpios = <&tlmm 96 GPIO_ACTIVE_HIGH>;
++
++		clocks = <&sn65dsi86_refclk>;
++		clock-names = "refclk";
++
++		no-hpd;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++
++				sn65dsi86_in: endpoint {
++					remote-endpoint = <&mdss_dsi0_out>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++
++				sn65dsi86_out: endpoint {
++					remote-endpoint = <&panel_in>;
++				};
++			};
++		};
++
++		aux-bus {
++			/* Samsung SDCA029. It says the rest itself (EDID). */
++			panel {
++				compatible = "edp-panel";
++				no-hpd;
++
++				port {
++					panel_in: endpoint {
++						remote-endpoint = <&sn65dsi86_out>;
++					};
++				};
++			};
++		};
++	};
++};
++
++&mdss {
++	status = "okay";
++};
++
++/* The firmware uses both channels, each for half a line. One is enough. */
++&mdss_dsi0 {
++	vdda-supply = <&vdda_mipi_dsi0_1p2>;
++	status = "okay";
++};
++
++&mdss_dsi0_out {
++	data-lanes = <0 1 2 3>;
++	remote-endpoint = <&sn65dsi86_in>;
++};
++
++&mdss_dsi0_phy {
++	vdds-supply = <&vdda_mipi_dsi0_pll>;
++	status = "okay";
++};
++
++&tlmm {
++	sn65dsi86_pin_active: sn65dsi86-enable-state {
++		pins = "gpio96";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++};

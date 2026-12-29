@@ -1,0 +1,53 @@
+From: Pyxis
+Subject: [PATCH] arm64: dts: qcom: sdm850-samsung-w737: Add the volume buttons
+
+The tablet's volume buttons are on the PM8998: up is its GPIO 6 (0x85 in the
+ACPI "Generic Buttons Device" BTNS), down is RESIN (pin 1 there). The Huawei
+MateBook E (2019) has them in the same places.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
++++ b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+@@ -57,6 +57,20 @@
+ 
+ 	aliases {
+ 		serial1 = &uart6;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&volume_up_gpio>;
++		pinctrl-names = "default";
++
++		key-vol-up {
++			label = "Volume up";
++			gpios = <&pm8998_gpios 6 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++			debounce-interval = <15>;
++		};
+ 	};
+ 
+ 	/* The limits the firmware sets the charger to */
+@@ -460,6 +474,20 @@
+ 		bias-disable;
+ 		qcom,drive-strength = <PMIC_GPIO_STRENGTH_HIGH>;
+ 	};
++
++	volume_up_gpio: volume-up-gpio-state {
++		pins = "gpio6";
++		function = "normal";
++		input-enable;
++		bias-pull-up;
++		qcom,drive-strength = <PMIC_GPIO_STRENGTH_NO>;
++	};
++};
++
++&pm8998_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++
++	status = "okay";
+ };
+ 
+ &qup_i2c10_default {

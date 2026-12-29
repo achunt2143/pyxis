@@ -1,0 +1,98 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] drm/bridge: ti-sn65dsi86: check that the panel has a picture
+
+Link training ends when the bridge is content. When the panel then makes nothing of the
+stream, the screen stays dark for as long as the mode is set, and nothing says so. Read
+the panel's own link status and sink status after the stream starts, and train again, up
+to three times, while it reports no picture. A panel that doesn't report keeps the stream.
+
+On a Samsung Galaxy Book2 two starts of five ended with a dark screen, with the bridge's
+registers the same as after a good one.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/drivers/gpu/drm/bridge/ti-sn65dsi86.c
++++ b/drivers/gpu/drm/bridge/ti-sn65dsi86.c
+@@ -141,6 +141,7 @@
+ #define SN_GPIO_PHYSICAL_OFFSET		1
+ 
+ #define SN_LINK_TRAINING_TRIES		10
++#define SN_PANEL_SYNC_RETRIES		3
+ 
+ #define SN_PWM_GPIO_IDX			3 /* 4th GPIO */
+ 
+@@ -1092,13 +1093,35 @@
+ 	return ret;
+ }
+ 
++/*
++ * Link training ends when the bridge is content. Whether the panel can make a
++ * picture of what it gets only the panel knows.
++ */
++static bool ti_sn_panel_in_sync(struct ti_sn65dsi86 *pdata, u8 *status)
++{
++	int i;
++
++	for (i = 0; i < 10; i++) {
++		msleep(20);
++		if (drm_dp_dpcd_read_link_status(&pdata->aux, status))
++			continue;
++		if (drm_dp_channel_eq_ok(status, pdata->dp_lanes) &&
++		    status[DP_SINK_STATUS - DP_LANE0_1_STATUS] & DP_RECEIVE_PORT_0_STATUS)
++			return true;
++	}
++
++	return false;
++}
++
+ static void ti_sn_bridge_atomic_enable(struct drm_bridge *bridge,
+ 				       struct drm_atomic_state *state)
+ {
+ 	struct ti_sn65dsi86 *pdata = bridge_to_ti_sn65dsi86(bridge);
+ 	struct drm_connector *connector;
+ 	const char *last_err_str = "No supported DP rate";
++	u8 status[DP_LINK_STATUS_SIZE] = {};
+ 	unsigned int valid_rates;
++	int tries = 0;
+ 	int dp_rate_idx;
+ 	unsigned int val;
+ 	int ret = -EINVAL;
+@@ -1161,6 +1184,7 @@
+ 
+ 	valid_rates = ti_sn_bridge_read_valid_rates(pdata);
+ 
++train:
+ 	/* Train until we run out of rates */
+ 	for (dp_rate_idx = ti_sn_bridge_calc_min_dp_rate_idx(pdata, state, bpp);
+ 	     dp_rate_idx < ARRAY_SIZE(ti_sn_bridge_dp_rate_lut);
+@@ -1183,6 +1207,30 @@
+ 	/* enable video stream */
+ 	regmap_update_bits(pdata->regmap, SN_ENH_FRAME_REG, VSTREAM_ENABLE,
+ 			   VSTREAM_ENABLE);
++
++	if (pdata->bridge.type != DRM_MODE_CONNECTOR_eDP)
++		return;
++
++	if (ti_sn_panel_in_sync(pdata, status)) {
++		dev_info(pdata->dev, "The panel has a picture (%*ph), %d lanes, rate %d, %d retries\n",
++			 DP_LINK_STATUS_SIZE, status, pdata->dp_lanes,
++			 ti_sn_bridge_dp_rate_lut[dp_rate_idx], tries);
++		return;
++	}
++
++	dev_warn(pdata->dev, "The panel has no picture (%*ph), %d lanes, rate %d\n",
++		 DP_LINK_STATUS_SIZE, status, pdata->dp_lanes,
++		 ti_sn_bridge_dp_rate_lut[dp_rate_idx]);
++	/* Not every panel tells: after the last try the stream stays on */
++	if (++tries > SN_PANEL_SYNC_RETRIES)
++		return;
++
++	regmap_update_bits(pdata->regmap, SN_ENH_FRAME_REG, VSTREAM_ENABLE, 0);
++	regmap_write(pdata->regmap, SN_ML_TX_MODE_REG, 0);
++	regmap_write(pdata->regmap, SN_PLL_ENABLE_REG, 0);
++	drm_dp_dpcd_writeb(&pdata->aux, DP_EDP_CONFIGURATION_SET,
++			   DP_ALTERNATE_SCRAMBLER_RESET_ENABLE);
++	goto train;
+ }
+ 
+ static void ti_sn_bridge_atomic_pre_enable(struct drm_bridge *bridge,

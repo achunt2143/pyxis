@@ -1,0 +1,53 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] soundwire: qcom: serialise register access through the codec's bridge
+
+On SDM845 the controller sits in the WCD934x codec and is reached through a bridge
+there: a write is two transfers, the data and then the address, a read the address and
+then the data. Nothing kept two of them apart. The interrupt thread, the slaves' register
+accesses and the setup of a stream's ports run side by side, so one's data could land at
+the other's address.
+
+Seen on a Samsung Galaxy Book2, while a debugging tool also read registers: DP3's port
+control register held 0x01193107, which is a command for the first amplifier (write 1 to
+its register 0x3107), and DP6's 0x011a3108. The controller reported port collisions.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -200,6 +200,8 @@
+ 	struct completion enumeration;
+ 	/* Port alloc/free lock */
+ 	struct mutex port_lock;
++	/* One register access through the codec's bridge at a time */
++	struct mutex ahb_lock;
+ 	struct clk *hclk;
+ 	int irq;
+ 	unsigned int version;
+@@ -334,6 +336,8 @@
+ 	struct regmap *wcd_regmap = ctrl->regmap;
+ 	int ret;
+ 
++	guard(mutex)(&ctrl->ahb_lock);
++
+ 	/* pg register + offset */
+ 	ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_RD_ADDR_0,
+ 			  (u8 *)&reg, 4);
+@@ -353,6 +357,9 @@
+ {
+ 	struct regmap *wcd_regmap = ctrl->regmap;
+ 	int ret;
++
++	guard(mutex)(&ctrl->ahb_lock);
++
+ 	/* pg register + offset */
+ 	ret = regmap_bulk_write(wcd_regmap, SWRM_AHB_BRIDGE_WR_DATA_0,
+ 			  (u8 *)&val, 4);
+@@ -1557,6 +1564,7 @@
+ #else
+ 	if (false) {
+ #endif
++		mutex_init(&ctrl->ahb_lock);
+ 		ctrl->reg_read = qcom_swrm_ahb_reg_read;
+ 		ctrl->reg_write = qcom_swrm_ahb_reg_write;
+ 		ctrl->regmap = dev_get_regmap(dev->parent, NULL);

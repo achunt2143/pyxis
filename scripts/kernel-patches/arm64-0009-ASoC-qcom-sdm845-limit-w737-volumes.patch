@@ -1,0 +1,59 @@
+From: YOUR NAME <YOUR@EMAIL>
+Subject: [PATCH] ASoC: qcom: sdm845: Limit the volumes on the Samsung Galaxy Book2
+
+Nothing measures the speakers' temperature or excursion here, and the codec's
+digital gain goes up to 40 dB, which a sound server takes for 100%. Limit the
+speakers to 15 dB in the amplifier, 3 dB more than it starts with
+(wsa881x_pre_pmu_pa_2_0) and 3 dB less than it can do, and everything before it
+to 0 dB. 12 dB and -3 dB were too quiet on the tablet.
+
+Only on the SM-W737: other machines may have found their own levels.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/qcom/sdm845.c
++++ b/sound/soc/qcom/sdm845.c
+@@ -5,6 +5,7 @@
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+@@ -227,6 +228,25 @@
+ 	snd_soc_component_set_jack(component, NULL, NULL);
+ }
+ 
++static void sdm845_limit_volumes(struct snd_soc_card *card)
++{
++	/*
++	 * There is no active speaker protection: stay 3 dB below the most the
++	 * amplifiers can do. The codec's digital gain goes up to 40 dB, which
++	 * sound servers take for 100%: limit it to 0 dB.
++	 */
++	snd_soc_limit_volume(card, "SpkrLeft PA Volume", 10);
++	snd_soc_limit_volume(card, "SpkrRight PA Volume", 10);
++	snd_soc_limit_volume(card, "RX7 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX8 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX7 Mix Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX8 Mix Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX1 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX2 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX1 Mix Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX2 Mix Digital Volume", 84);
++}
++
+ static int sdm845_dai_init(struct snd_soc_pcm_runtime *rtd)
+ {
+ 	struct snd_soc_component *component;
+@@ -314,6 +334,9 @@
+ 			}
+ 		}
+ 
++		if (of_machine_is_compatible("samsung,w737"))
++			sdm845_limit_volumes(card);
++
+ 		pdata->slim_port_setup = true;
+ 
+ 		break;

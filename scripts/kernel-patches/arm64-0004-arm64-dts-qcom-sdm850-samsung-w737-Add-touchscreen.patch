@@ -1,0 +1,98 @@
+From 3b2e14ebaf4f3dad733b84610e0bc3ce7ae80be6 Mon Sep 17 00:00:00 2001
+From: YOUR NAME <YOUR@EMAIL>
+Date: Sun, 27 Dec 2026 16:45:04 -0500
+Subject: [PATCH 4/4] arm64: dts: qcom: sdm850-samsung-w737: Add touchscreen
+
+The touch panel is an HID over I2C device at 0x20 on i2c11. Its interrupt,
+reset and power pins are from the ACPI tables, and the panel works with
+them.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ .../boot/dts/qcom/sdm850-samsung-w737.dts     | 49 ++++++++++++++++++-
+ 1 file changed, 48 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+index 9b80265..4b914a3 100644
+--- a/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
++++ b/arch/arm64/boot/dts/qcom/sdm850-samsung-w737.dts
+@@ -130,6 +130,16 @@ spss_mem: memory@98f00000 {
+ 			no-map;
+ 		};
+ 	};
++
++	/* ACPI counts the PMIC's pins from 0: its 0x12 is gpio19. */
++	vreg_touch: regulator-touch {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_touch";
++		gpio = <&pm8998_gpios 19 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touch_en>;
++	};
+ };
+ 
+ &adsp_pas {
+@@ -389,7 +399,21 @@ &i2c11 {
+ 	status = "okay";
+ 	clock-frequency = <400000>;
+ 
+-	/* HID-I2C Touchscreen @ 0x20 */
++	touchscreen@20 {
++		compatible = "hid-over-i2c";
++		reg = <0x20>;
++		hid-descr-addr = <0x20>;
++
++		interrupts-extended = <&tlmm 120 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 6 GPIO_ACTIVE_LOW>;
++		vdd-supply = <&vreg_touch>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&touch_int>, <&touch_rst>;
++
++		post-power-on-delay-ms = <20>;
++		post-reset-deassert-delay-ms = <1200>;
++	};
+ };
+ 
+ &i2c15 {
+@@ -428,6 +452,16 @@ &mss_pil {
+ 	firmware-name = "qcom/sdm850/samsung/w737/qcdsp1v2850.mbn", "qcom/sdm850/samsung/w737/qcdsp2850.mbn";
+ };
+ 
++&pm8998_gpios {
++	touch_en: touch-en-state {
++		pins = "gpio19";
++		function = "normal";
++		power-source = <0>;
++		bias-disable;
++		qcom,drive-strength = <PMIC_GPIO_STRENGTH_HIGH>;
++	};
++};
++
+ &qup_i2c10_default {
+ 	drive-strength = <2>;
+ 	bias-disable;
+@@ -545,6 +579,19 @@ codec {
+ &tlmm {
+ 	gpio-reserved-ranges = <0 6>, <85 4>;
+ 
++	touch_int: touch-int-state {
++		pins = "gpio120";
++		function = "gpio";
++		bias-disable;
++	};
++
++	touch_rst: touch-rst-state {
++		pins = "gpio6";
++		function = "gpio";
++		bias-disable;
++		drive-strength = <2>;
++	};
++
+ 	pen_irq_l: pen-irq-l-state {
+ 		pins = "gpio119";
+ 		function = "gpio";
+-- 
+2.53.0
+

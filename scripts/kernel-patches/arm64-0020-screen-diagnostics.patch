@@ -1,0 +1,38 @@
+Not for Linux: the logs on the stick show what the panel says about itself, each time it is
+switched on. Reads only, over the channel the driver already uses for its settings.
+
+---
+--- a/drivers/gpu/drm/panel/panel-edp.c
++++ b/drivers/gpu/drm/panel/panel-edp.c
+@@ -539,6 +539,22 @@
+ 	return 0;
+ }
+ 
++/* What the panel says about itself: reads only */
++static void panel_edp_log_registers(struct panel_edp *p)
++{
++	static const struct { u16 at, len; } part[] = {
++		{ 0x000, 16 }, { 0x100, 12 }, { 0x170, 1 }, { 0x200, 8 },
++		{ 0x600, 1 }, { 0x700, 5 }, { 0x720, 16 },
++	};
++	u8 val[16];
++	int i;
++
++	for (i = 0; p->aux && i < ARRAY_SIZE(part); i++)
++		if (!drm_dp_dpcd_read_data(p->aux, part[i].at, val, part[i].len))
++			dev_info(p->base.dev, "panel register %03x: %*ph\n",
++				 part[i].at, part[i].len, val);
++}
++
+ static int panel_edp_enable(struct drm_panel *panel)
+ {
+ 	struct panel_edp *p = to_panel_edp(panel);
+@@ -574,6 +590,8 @@
+ 
+ 	panel_edp_wait(p->powered_on_time, p->desc->delay.powered_on_to_enable);
+ 
++	panel_edp_log_registers(p);
++
+ 	return 0;
+ }
+ 

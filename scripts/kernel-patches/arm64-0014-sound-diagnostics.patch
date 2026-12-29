@@ -1,0 +1,80 @@
+Not for Linux: what the logs on the stick need to tell where the sound stops
+(system/libexec/live-logs). /sys/kernel/debug/asoc/<card>/<amplifier>/hardware lists the
+settings the amplifier holds differently from what Linux believes it wrote, and the
+kernel's log says which ports of the link to the speakers a sound took.
+
+Not for the codec: its registers are in pages, and regmap_read_bypassed() turns the
+chip's page without telling the cache, so what comes next is read and written on the
+wrong page. The first version of this did that, and broke the link to the amplifiers.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1283,6 +1283,9 @@
+ 		}
+ 	}
+ 
++	dev_info_ratelimited(ctrl->dev, "a stream takes %d ports, now in use: %*pbl\n",
++			     nports, ctrl->nports, &ctrl->port_mask);
++
+ 	sdw_stream_add_master(&ctrl->bus, &sconfig, pconfig,
+ 			      nports, stream);
+ 
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -3,6 +3,8 @@
+ // Copyright (c) 2019, Linaro Limited
+ 
+ #include <linux/bitops.h>
++#include <linux/debugfs.h>
++#include <linux/seq_file.h>
+ #include <linux/gpio.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/module.h>
+@@ -732,12 +734,45 @@
+ 	wsa881x->hw_init = true;
+ }
+ 
++#ifdef CONFIG_DEBUG_FS
++/*
++ * What the chip holds against what Linux remembers having written. Reading a
++ * setting the usual way answers from the cache, also when the write was lost.
++ */
++static int wsa881x_hardware_show(struct seq_file *s, void *unused)
++{
++	struct regmap *map = s->private;
++	unsigned int reg, cached, chip, count = 0, differ = 0;
++
++	for (reg = 0; reg <= regmap_get_max_register(map); reg++) {
++		if (!regcache_reg_cached(map, reg) || regmap_read(map, reg, &cached))
++			continue;
++		count++;
++		if (regmap_read_bypassed(map, reg, &chip)) {
++			seq_printf(s, "%04x linux %02x chip can't be read\n", reg, cached);
++			differ++;
++		} else if (chip != cached) {
++			seq_printf(s, "%04x linux %02x chip %02x\n", reg, cached, chip);
++			differ++;
++		}
++	}
++	seq_printf(s, "%u of %u settings differ\n", differ, count);
++	return 0;
++}
++DEFINE_SHOW_ATTRIBUTE(wsa881x_hardware);
++#endif
++
+ static int wsa881x_component_probe(struct snd_soc_component *comp)
+ {
+ 	struct wsa881x_priv *wsa881x = snd_soc_component_get_drvdata(comp);
+ 
+ 	snd_soc_component_init_regmap(comp, wsa881x->regmap);
+ 
++#ifdef CONFIG_DEBUG_FS
++	debugfs_create_file("hardware", 0400, comp->debugfs_root, wsa881x->regmap,
++			    &wsa881x_hardware_fops);
++#endif
++
+ 	return 0;
+ }
+ 
