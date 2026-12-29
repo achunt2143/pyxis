@@ -565,7 +565,7 @@ fn hex(bytes: &[u8]) -> String {
 // Replies and records
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Available {
     pub version: String,
@@ -636,6 +636,10 @@ struct Checks {
     /// The version `UpdateAvailable` last went out for.
     #[serde(default)]
     announced: Option<String>,
+    /// What the last check found: Settings said "Up to date" after every start
+    /// until the next day's check, whatever the user had been told.
+    #[serde(default)]
+    available: Option<Available>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -813,6 +817,7 @@ impl UpdateService {
         let booted = self.booted();
         self.reconcile_pending(&booted);
         self.detect_rollback(&booted);
+        self.restore_available(&booted);
         self.restore_ready(&booted);
         let shadowed = self.refresh_etc_shadowed(&booted);
         self.inner.lock().etc_shadowed = shadowed;
@@ -877,6 +882,13 @@ impl UpdateService {
                 json!({ "from": bad.version, "to": booted.version, "reason": reason }),
             );
         }
+    }
+
+    /// What was found before this start, unless this start is of it.
+    fn restore_available(&self, booted: &Booted) {
+        let checks: Checks = read_json(&self.paths.checks());
+        self.inner.lock().available =
+            checks.available.filter(|a| compare_versions(&a.version, &booted.version) == Ordering::Greater);
     }
 
     /// An update in the idle slot with tries left, found at start: `ready`.
@@ -1035,6 +1047,7 @@ impl UpdateService {
         let announce = {
             let mut inner = self.inner.lock();
             inner.last_check = Some(now);
+            inner.available = available.clone();
             match &available {
                 Some(a) if inner.announced.as_deref() != Some(a.version.as_str()) => {
                     inner.announced = Some(a.version.clone());
@@ -1052,7 +1065,11 @@ impl UpdateService {
 
     fn save_checks(&self) {
         let inner = self.inner.lock();
-        let checks = Checks { last_check: inner.last_check, announced: inner.announced.clone() };
+        let checks = Checks {
+            last_check: inner.last_check,
+            announced: inner.announced.clone(),
+            available: inner.available.clone(),
+        };
         drop(inner);
         if let Err(e) = write_json(&self.paths.checks(), &checks) {
             tracing::warn!("update: can't record the last check: {e:#}");
@@ -1794,6 +1811,21 @@ mod tests {
         *r.fake.newest.lock() = Some("0.8.0".into());
         r.service.check().unwrap();
         assert_eq!(r.service.automatic_check(), None);
+    }
+
+    #[test]
+    fn a_found_update_is_still_there_after_a_restart_until_it_runs() {
+        let r = rig("0.6.0");
+        *r.fake.newest.lock() = Some("0.7.0".into());
+        r.service.check().unwrap();
+        let start = |r: &Rig| {
+            let again = UpdateService::new(Paths::with_root(r.root.path()), r.fake.clone(), Arc::new(|_, _| {}));
+            again.startup();
+            again.get_state()
+        };
+        assert_eq!(start(&r)["available"]["version"], "0.7.0");
+        fs::write(r.root.path().join("proc/cmdline"), "quiet root=PARTLABEL=pyxis_0.7.0 ro\n").unwrap();
+        assert_eq!(start(&r)["available"], Value::Null);
     }
 
     #[test]
