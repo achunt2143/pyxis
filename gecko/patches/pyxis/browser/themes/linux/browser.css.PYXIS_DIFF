@@ -9,7 +9,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/themes/linux/browser.css b/browser/themes/linux/browser.css
-index 5a088e3..53a775d 100644
+index 5a088e3658..53a775dce7 100644
 --- a/browser/themes/linux/browser.css
 +++ b/browser/themes/linux/browser.css
 @@ -4,6 +4,7 @@

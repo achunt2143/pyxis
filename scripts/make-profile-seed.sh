@@ -83,4 +83,5 @@ grep -q "LastPlatformDir=$app\$" "$out.new/compatibility.ini"
 rm -rf "$out"; mv "$out.new" "$out"
 # Which vela it is for: Gecko throws another build's start-up cache away.
 stat -L -c '%s %Y' "$vela/libxul.so" > "$out.for"
+"$root/scripts/vela-id.sh" "$vela" > "$out.id"
 du -sh "$out"

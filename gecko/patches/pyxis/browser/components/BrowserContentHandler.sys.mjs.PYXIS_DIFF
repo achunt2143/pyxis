@@ -54,10 +54,18 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
-index 64c325fc46..8fb5ad1463 100644
+index 64c325fc46..888631b00d 100644
 --- a/browser/components/BrowserContentHandler.sys.mjs
 +++ b/browser/components/BrowserContentHandler.sys.mjs
-@@ -128,6 +128,15 @@ let gMajorUpgrade = false;
+@@ -21,6 +21,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   LaterRun: "resource:///modules/LaterRun.sys.mjs",
+   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
++  PyxisApp: "resource:///modules/PyxisApp.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+   SessionStartup: "resource:///modules/sessionstore/SessionStartup.sys.mjs",
+   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
+@@ -128,6 +129,15 @@ let gMajorUpgrade = false;
  let gFirstRunProfile = false;
  var gFirstWindow = false;
  
@@ -73,7 +81,7 @@ index 64c325fc46..8fb5ad1463 100644
  const OVERRIDE_NONE = 0;
  const OVERRIDE_NEW_PROFILE = 1;
  const OVERRIDE_NEW_MSTONE = 2;
-@@ -403,6 +412,133 @@ function openBrowserWindow(
+@@ -403,6 +413,135 @@ function openBrowserWindow(
    });
  }
  
@@ -154,6 +162,8 @@ index 64c325fc46..8fb5ad1463 100644
 + * @returns {Promise<ChromeWindow>}
 + */
 +function openPyxisAppWindow(cmdLine, appId, entry, { overlay = false } = {}) {
++  lazy.PyxisApp.setDefaults();
++
 +  // pyxis:// URIs are only resolvable once the PyxisProtocolHandler /
 +  // PyxisOriginMap (netwerk/protocol/pyxis/, owned by a parallel
 +  // workstream - not touched here) can map `appId` to a real webroot. This
@@ -207,7 +217,7 @@ index 64c325fc46..8fb5ad1463 100644
  function openPreferences(cmdLine) {
    openBrowserWindow(cmdLine, lazy.gSystemPrincipal, "about:preferences");
  }
-@@ -493,6 +629,119 @@ nsBrowserContentHandler.prototype = {
+@@ -493,6 +632,119 @@ nsBrowserContentHandler.prototype = {
        gKiosk = true;
        Glean.browserStartup.kioskMode.set(true);
      }
@@ -327,7 +337,7 @@ index 64c325fc46..8fb5ad1463 100644
      if (cmdLine.handleFlag("disable-pinch", false)) {
        let defaults = Services.prefs.getDefaultBranch(null);
        defaults.setBoolPref("apz.allow_zooming", false);
-@@ -729,6 +978,14 @@ nsBrowserContentHandler.prototype = {
+@@ -729,6 +981,14 @@ nsBrowserContentHandler.prototype = {
        "  --kiosk-monitor <num> Place kiosk browser window on given monitor.\n";
      info +=
        "  --disable-pinch    Disable touch-screen and touch-pad pinch gestures.\n";
@@ -342,7 +352,7 @@ index 64c325fc46..8fb5ad1463 100644
      return info;
    },
  
-@@ -1160,6 +1417,21 @@ nsBrowserContentHandler.prototype = {
+@@ -1160,6 +1420,21 @@ nsBrowserContentHandler.prototype = {
      return gKiosk;
    },
  

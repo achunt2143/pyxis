@@ -1,0 +1,134 @@
+# Alpha 8: an app's window, the desktop and the lock screen have none of the
+# browser's keys, menus and offers (browser/modules/PyxisApp.sys.mjs in vela).
+# F12 opened the developer tools on the lock screen, and a password typed there
+# or in Settings brought up "Save password?".
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-app-keys.txt
+#
+# A key that does nothing leaves the picture as it was, so this compares part of
+# the screen before and after. LOOK at keys-*: the text menu (keys-textmenu) has
+# only editing in it, and the browser (keys-browser-tools) still has its tools.
+
+evo() { echo-cli call org.pyxis.evo "$1" --interface org.pyxis.evo --args "${2:-{\}}"; }
+setting() { echo-cli call org.pyxis.settings set --interface org.pyxis.settings --args "{\"key\":\"$1\",\"value\":$2}" | grep -c '"ok"\|success'; }
+geom() { evo ListWindows | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"]; exit } on = 0 }'; }
+up() { echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args "{\"appId\":\"$1\"}" | grep -E 'Error'; i=0; while [ $i -lt 60 ] && [ -z "$(geom $1)" ]; do sleep .5; i=$((i+1)); done; while [ $i -lt 90 ] && [ "$(look -g '0,80 1280x640' - | wc -c)" -lt 25000 ]; do sleep .5; i=$((i+1)); done; steady; }
+look() { XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim "$@"; }
+# up waits for the app to have drawn something: an empty window is a small picture.
+# pic: a fingerprint of the part of the screen named in R. steady: wait until it stops changing.
+pic() { look -g "$R" -t ppm - | sha256sum | cut -c1-16; }
+steady() { a=; n=0; for i in $(seq 40); do b=$(pic); [ "$a" = "$b" ] && n=$((n+1)) || n=0; a=$b; [ $n -ge 3 ] && break; sleep .5; done; WAS=$a; echo "steady after $i"; }
+same() { sleep "${2:-2}"; [ "$(pic)" = "$WAS" ] && echo "$1 NOTHING" || echo "$1 CHANGED"; }
+shell() { pgrep -f 'vela --kiosk' | head -1; }
+
+echo "=== a desktop that stands still ==="
+setting pyxis.wallpaper.motion '"still"'; setting pyxis.wallpaper.pinnedTime 720; setting pyxis.animations '"off"'
+echo-cli call org.pyxis.accounts setPassword --interface org.pyxis.accounts --args '{"user":"geckouser","current":"","new":"Tr0ub4dor-keys"}' | grep -c '"ok"'
+#!pointer move 700 600
+# (the storage figure at the left changes by itself)
+R="270,80 1010x656"; up org.pyxis.files; geom org.pyxis.files
+#!shot keys-files
+
+echo "=== in an app ==="
+#!key f7
+#!must F7 NOTHING
+same F7
+#!key f12
+#!must F12 NOTHING
+same F12 5
+#!key ctrl shift j
+#!must CONSOLE NOTHING
+same CONSOLE 5
+#!key slash
+#!must SLASH NOTHING
+same SLASH
+#!pointer menu 700 600
+#!must MENU NOTHING
+same MENU
+#!key ctrl f4
+#!must CTRL-F4 NOTHING
+same CTRL-F4
+P=$(pgrep -f 'vela --profile.*org.pyxis.files' | head -1)
+#!key ctrl alt r
+#!must RESTART NOTHING
+same RESTART 4
+#!must SAME-PROCESS
+[ "$(pgrep -f 'vela --profile.*org.pyxis.files' | head -1)" = "$P" ] && echo SAME-PROCESS || echo RESTARTED
+#!pointer menu 458 217
+sleep 1
+#!shot keys-textmenu
+#!key esc
+sleep 1
+
+echo "=== on the lock screen ==="
+S=$(shell); R="0,60 440x740"
+#!key meta_l l
+sleep 4
+# The first touch wakes the page, so that comes before the picture.
+#!pointer click 300 700
+sleep 2; steady
+#!shot keys-locked
+#!key f7
+#!must LOCKED-F7 NOTHING
+same LOCKED-F7
+#!key f12
+#!must LOCKED-F12 NOTHING
+same LOCKED-F12 6
+#!key ctrl shift i
+#!must LOCKED-INSPECTOR NOTHING
+same LOCKED-INSPECTOR 5
+#!pointer menu 300 700
+#!must LOCKED-MENU NOTHING
+same LOCKED-MENU
+#!key f11
+#!must LOCKED-F11 NOTHING
+same LOCKED-F11
+#!key ctrl f4
+#!must LOCKED-CTRL-F4 NOTHING
+same LOCKED-CTRL-F4
+#!key ctrl alt r
+#!must LOCKED-RESTART NOTHING
+same LOCKED-RESTART 4
+#!must SAME-SHELL
+[ "$(shell)" = "$S" ] && evo GetLockState | tr -d ' \n' | grep -q '"locked":true.*"overlay":true' && echo SAME-SHELL || echo "SHELL $S $(shell)"
+
+echo "=== a password typed there is nobody's to save ==="
+#!pointer click 640 461
+#!type Tr0ub4dor-keys
+#!key ret
+sleep 4
+#!must UNLOCKED
+evo GetLockState | tr -d ' \n' | grep -q '"locked":false' && echo UNLOCKED || echo STILL-LOCKED
+#!shot keys-unlocked
+#!must NOTHING-SAVED
+ls /var/lib/pyxis/profiles/*/logins.json 2>/dev/null || echo NOTHING-SAVED
+
+echo "=== a new password in Settings: Vela does not offer to make one up and keep it ==="
+rm -f /var/lib/pyxis/profiles/org.pyxis.settings/xulstore.json
+R="680,434 260x100"; up org.pyxis.settings; sleep 6
+#!pointer click 120 504
+sleep 2
+#!pointer click 400 336
+sleep 2
+# Beside the field, then in it: the picture is of what is under it.
+#!pointer click 1100 620
+sleep 1; steady
+#!pointer click 1200 408
+#!must OFFER NOTHING
+same OFFER 3
+#!shot keys-new-password
+
+echo "=== the browser is still a browser ==="
+R="0,80 1280x640"; up org.pyxis.browser; sleep 5; steady
+P=$(pgrep -f 'vela --profile.*org.pyxis.browser' | head -1)
+#!key f7
+#!must BROWSER-F7 NOTHING
+same BROWSER-F7
+#!key ctrl alt r
+sleep 4
+#!must SAME-BROWSER
+[ "$(pgrep -f 'vela --profile.*org.pyxis.browser' | head -1)" = "$P" ] && echo SAME-BROWSER || echo RESTARTED
+#!key f12
+#!must BROWSER-F12 CHANGED
+same BROWSER-F12 6
+#!shot keys-browser-tools

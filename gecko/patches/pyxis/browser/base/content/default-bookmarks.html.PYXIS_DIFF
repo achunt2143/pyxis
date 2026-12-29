@@ -11,7 +11,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/base/content/default-bookmarks.html b/browser/base/content/default-bookmarks.html
-index 2f764ca..3dd10a9 100644
+index 2f764caf6f..3dd10a9351 100644
 --- a/browser/base/content/default-bookmarks.html
 +++ b/browser/base/content/default-bookmarks.html
 @@ -28,30 +28,11 @@

@@ -1272,10 +1272,18 @@ const BRIDGE_SIGNALS = {
   settings: {
     SettingChanged: null,
   },
-  // The zone changed: {timezone, utc_offset_minutes}. Needs nothing, like
-  // time.getClock, which tells any app the same.
+  // The zone changed: {timezone, utc_offset_minutes}, or the clock was set
+  // ({}). Needs nothing, like time.getClock, which tells any app the same.
   time: {
     TimezoneChanged: null,
+    ClockChanged: null,
+  },
+  // What network.getStatus and power.getBatteryStatus answer, as it changes.
+  network: {
+    StatusChanged: "network:read",
+  },
+  power: {
+    BatteryChanged: null,
   },
   // The lock changed ({locked, seq, mac}) or a try failed ({attempts_left,
   // retry_at_ms}). Says when the user is away, so windows:manage, like the

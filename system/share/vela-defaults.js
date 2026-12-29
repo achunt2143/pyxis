@@ -50,3 +50,7 @@ pref("network.connectivity-service.enabled", false);
 pref("extensions.unifiedExtensions.button.always_visible", false);
 pref("identity.fxaccounts.toolbar.enabled", false);
 pref("browser.tabs.tabMinWidth", 100);
+
+// F7 asked about "caret browsing" (a text cursor on web pages), by accident far
+// more often than not. The setting itself stays, in the browser's settings.
+pref("accessibility.browsewithcaret_shortcut.enabled", false);

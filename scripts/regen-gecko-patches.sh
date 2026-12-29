@@ -80,6 +80,10 @@ for rel in $(cd "$GECKO" && git status --porcelain | awk '/^\?\?/{print $2}' \
   for f in $files; do
     if [ "$CHECK_ONLY" = 1 ]; then
       diff -q "$GECKO/$f" "$P/$f" >/dev/null 2>&1 || { echo "STALE    $f (verbatim copy)"; rc=1; }
+    elif [ -e "$P/$f" ] && [ "$P/$f" -nt "$GECKO/$f" ] && ! cmp -s "$GECKO/$f" "$P/$f"; then
+      # Images take the bridge from here, so it gets edited here. Copying the
+      # checkout's older one over it once threw such an edit away.
+      echo "KEPT     $f is newer here than in the checkout: copy it there, or touch the checkout's"; rc=1
     else
       mkdir -p "$(dirname "$P/$f")"; cp "$GECKO/$f" "$P/$f"; echo "copied   $f"
     fi

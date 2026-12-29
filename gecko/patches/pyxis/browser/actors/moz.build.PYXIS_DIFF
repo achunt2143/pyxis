@@ -10,7 +10,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/actors/moz.build b/browser/actors/moz.build
-index 9036589..4e6cd6f 100644
+index 90365893ac..4e6cd6f8be 100644
 --- a/browser/actors/moz.build
 +++ b/browser/actors/moz.build
 @@ -130,6 +130,8 @@ FINAL_TARGET_FILES.actors += [

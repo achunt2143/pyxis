@@ -1,0 +1,18 @@
+# Vela for ARM (the Galaxy Book2 tablet), cross-compiled on this PC: the Intel
+# build's settings, then what differs. A later line replaces an earlier one.
+# Licensed under the Apache License, Version 2.0.
+#
+#   cd target/gecko-src/esr153 && MOZCONFIG=$PWD/../../../gecko/mozconfig-vela-esr-arm64 ./mach build
+#
+# Its libraries are the ones scripts/build-arm64.sh unpacks: run that first.
+. "$topsrcdir/../../../gecko/mozconfig-vela-esr"
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-vela-esr153-arm64
+ac_add_options --target=aarch64-linux-gnu
+ac_add_options --with-sysroot=$topsrcdir/../../arm64/sysroot
+ac_add_options --with-host-sysroot=$HOME/.mozbuild/sysroot-trixie-x86_64
+unset NASM
+
+# No debugging information in the Rust code: with it, the last step (gkrust)
+# needs more than 21 GB of memory, and scripts/strip-vela-arm64.sh removes it.
+export RUSTFLAGS="-C debuginfo=0"

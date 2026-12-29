@@ -8,13 +8,14 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/modules/moz.build b/browser/modules/moz.build
-index 5660bf5..a94b0e4 100644
+index 5660bf5ff9..7d3206f669 100644
 --- a/browser/modules/moz.build
 +++ b/browser/modules/moz.build
-@@ -134,6 +134,10 @@ EXTRA_JS_MODULES += [
+@@ -134,6 +134,11 @@ EXTRA_JS_MODULES += [
      "PermissionUI.sys.mjs",
      "PopupAndRedirectBlockerObserver.sys.mjs",
      "ProcessHangMonitor.sys.mjs",
++    "PyxisApp.sys.mjs",
 +    "PyxisLinks.sys.mjs",
 +    "PyxisLook.sys.mjs",
 +    "PyxisSun.sys.mjs",

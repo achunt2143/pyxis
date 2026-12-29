@@ -70,7 +70,7 @@ git apply ignores it. Regenerate with scripts/regen-gecko-patches.sh.
 ════════════════════════════════════════════════════════════════════════
 
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
-index 0091b91..c0ba9e0 100644
+index 0091b91320..d554157848 100644
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
 @@ -184,6 +184,8 @@ var gBrowserInit = {
@@ -159,10 +159,32 @@ index 0091b91..c0ba9e0 100644
      // Run menubar initialization first, to avoid CustomTitlebar code picking
      // up mutations from it and causing a reflow.
      BrowserUtils.callModulesFromCategory(
-@@ -690,6 +755,80 @@ var gBrowserInit = {
+@@ -631,9 +696,8 @@ var gBrowserInit = {
+       gDataNotificationInfoBar.init();
+     }
+ 
+-    if (!AppConstants.MOZILLA_OFFICIAL) {
+-      DevelopmentHelpers.init();
+-    }
++    // PYXIS: not DevelopmentHelpers.init(). Vela is no official build, so it
++    // would make Ctrl+Alt+R restart the whole program at once.
+ 
+     gExtensionsNotifications.init();
+ 
+@@ -690,6 +754,90 @@ var gBrowserInit = {
        }
      }
  
++    // PYXIS: an app has none of the browser's keys, menus and offers.
++    if (document.documentElement.hasAttribute("pyxisapp")) {
++      ChromeUtils.importESModule(
++        "resource:///modules/PyxisApp.sys.mjs"
++      ).PyxisApp.start(
++        window,
++        Services.env.get("PYXIS_DISPLAY_MODE") == "fullscreen"
++      );
++    }
++
 +    // PYXIS: day and night, and one search box on the start page.
 +    this._pyxisWindow?.start(window);
 +
