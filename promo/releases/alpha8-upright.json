@@ -1,0 +1,306 @@
+{
+ "title": "PYXIS ALPHA 8",
+ "line": "Go on. Start something.",
+ "out": "pyxis_alpha8_promo_upright.mp4",
+ "bpm": 122,
+ "size": [
+  1080,
+  1920
+ ],
+ "shots": [
+  {
+   "take": "opening",
+   "beats": 8,
+   "map": [
+    [
+     0,
+     2.6
+    ],
+    [
+     1,
+     4.23
+    ],
+    [
+     1.5,
+     6.2
+    ],
+    [
+     8,
+     31.8
+    ]
+   ],
+   "camera": [
+    [
+     0,
+     720,
+     405,
+     1.25
+    ],
+    [
+     5.6,
+     720,
+     405,
+     1.1
+    ],
+    [
+     8,
+     720,
+     405,
+     1
+    ]
+   ]
+  },
+  {
+   "take": "day",
+   "map": [
+    [
+     0,
+     14.4
+    ],
+    [
+     2,
+     24
+    ],
+    [
+     4,
+     34.5
+    ]
+   ],
+   "beats": 4,
+   "camera": [
+    [
+     0,
+     720,
+     405,
+     1
+    ],
+    [
+     4,
+     720,
+     405,
+     1.06
+    ]
+   ],
+   "into": {
+    "fade": 0.3
+   }
+  },
+  {
+   "take": "playing",
+   "map": [
+    [
+     0,
+     0.25
+    ],
+    [
+     0.9,
+     1.4
+    ],
+    [
+     1.7,
+     5.2
+    ],
+    [
+     2.1,
+     5.7
+    ],
+    [
+     2.7,
+     7.0
+    ],
+    [
+     3.1,
+     7.5
+    ],
+    [
+     4,
+     9.2
+    ]
+   ],
+   "beats": 4,
+   "camera": [
+    [
+     0,
+     1212,
+     405,
+     1
+    ],
+    [
+     4,
+     1212,
+     380,
+     1.04
+    ]
+   ]
+  },
+  {
+   "take": "type",
+   "map": [
+    [
+     0,
+     0.9
+    ],
+    [
+     0.8,
+     1.5
+    ],
+    [
+     1.5,
+     2.4
+    ],
+    [
+     4,
+     7.4
+    ]
+   ],
+   "beats": 4,
+   "camera": [
+    [
+     0,
+     228,
+     405,
+     1
+    ],
+    [
+     4,
+     214,
+     350,
+     1.12
+    ]
+   ]
+  },
+  {
+   "take": "drawer",
+   "map": [
+    [
+     0,
+     0.2
+    ],
+    [
+     1.1,
+     1.0
+    ],
+    [
+     4,
+     4.3
+    ]
+   ],
+   "beats": 4,
+   "camera": [
+    [
+     0,
+     228,
+     405,
+     1
+    ],
+    [
+     4,
+     228,
+     430,
+     1.03
+    ]
+   ]
+  },
+  {
+   "take": "notify",
+   "map": [
+    [
+     0,
+     0.2
+    ],
+    [
+     1.1,
+     1.0
+    ],
+    [
+     4,
+     5.6
+    ]
+   ],
+   "beats": 4,
+   "camera": [
+    [
+     0,
+     1212,
+     405,
+     1
+    ],
+    [
+     4,
+     1212,
+     440,
+     1.05
+    ]
+   ]
+  },
+  {
+   "kind": "device",
+   "note": "FILMED TONIGHT: hands, screen, real room",
+   "beats": 4
+  },
+  {
+   "kind": "end",
+   "line_at": 2.5,
+   "beats": 8
+  }
+ ],
+ "titles": [
+  {
+   "text": "FIRST",
+   "at": 8.1,
+   "beats": 3.8,
+   "ink": "dark",
+   "size": 104,
+   "y": 560
+  },
+  {
+   "text": "IMPRESSIONS.",
+   "at": 8.5,
+   "beats": 3.4,
+   "ink": "dark",
+   "size": 104,
+   "y": 700
+  },
+  {
+   "text": "ON A REAL",
+   "at": 28.3,
+   "beats": 3.6,
+   "size": 84,
+   "y": 820
+  },
+  {
+   "text": "DEVICE.",
+   "at": 28.7,
+   "beats": 3.2,
+   "size": 84,
+   "y": 940
+  }
+ ],
+ "audio": {
+  "track": "/home/andrew/geckos/pyxis-sounds/pyxis_promo.wav",
+  "sounds": "/home/andrew/geckos/pyxis-sounds",
+  "downbeat": 1.508,
+  "pieces": [
+   {
+    "at": 4,
+    "bar": 39,
+    "bars": 9,
+    "rise": 1.9,
+    "fade": 2.4
+   }
+  ],
+  "music_db": -1,
+  "duck_db": 5,
+  "cues": [
+   {
+    "at": 1.5,
+    "play": "pyxis_flow"
+   },
+   {
+    "at": 24.3,
+    "play": "pyxis_im-text",
+    "db": 2
+   }
+  ]
+ }
+}

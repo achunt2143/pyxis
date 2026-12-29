@@ -82,3 +82,20 @@ python3 -m http.server 8080
 - Default release (`promo.config.json`): `http://127.0.0.1:8080/`
 - Preview any other config without activating it: `http://127.0.0.1:8080/?config=releases/alpha7.json`
 - Controls: `F` Fullscreen · `S` Playback Speed (`1.0×` / `0.5×` / `0.25×`) · `R` Reset · `D` Beat HUD
+
+## From Alpha 8 On: Filmed, Not Captured (`film/`)
+
+`film/` films the real desktop in a virtual machine at 2880x1620, slowed down, and cuts
+it on the music's beats. `ALPHA8_PLAN.md` says how and why.
+
+```bash
+python3 -B promo/film/stage.py &                 # the set; ready when it says "listening"
+bash promo/film/dress.sh                         # Ada moves in
+python3 -B promo/film/cue.py 'slow 5' 'rec drawer' 'move 36 778' 'click' 'wait 4' 'cut' 'slow 1'
+python3 -B promo/film/cut.py promo/releases/alpha8.json --draft   # or --still SECONDS OUT.png
+python3 -B promo/film/cue.py quit
+```
+
+Takes go to `target/film/takes/` (not in git, about 2.6 GB). Real devices are filmed with
+`film/device.sh`, which puts the owner's things aside first and back afterwards;
+`film/clip.py CLIP NAME` makes the camera's clip a take. `film/thumb.py` draws the thumbnail.

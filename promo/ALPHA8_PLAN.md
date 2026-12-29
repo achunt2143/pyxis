@@ -1,90 +1,116 @@
 # The alpha 8 promo
 
-Plan of 2026-12-29. Nothing is filmed yet: that starts when Andrew says so.
+Plan of 2026-12-29. Andrew gave the go the same afternoon. Everything but the
+real-device shots is made first; those are filmed together at night.
 
 **The idea:** alpha 8 is the release where Pyxis looks, sounds and starts like
 itself. So the promo shows it moving, with its own sounds on the beat, and ends on
-a real tablet that updated itself.
+real hardware. Which device it is doesn't matter and isn't said.
 
 ## What gets better than alpha 7
 
 | Alpha 7 | Alpha 8 |
 |---|---|
 | Slow zooms over still screenshots | Real motion, 60 distinct frames a second |
-| The desktop in a frame, 1280x800 scaled up | Filmed at 1920x1200, fills the picture, with room for the camera to move |
+| The desktop in a frame, 1280x800 scaled up | Filmed at 2880x1620, fills the picture, with room for the camera to move |
 | A dark smudge behind each title | Titles in clear space, or on their own beat |
 | Mostly white setup pages | Colour: the wallpaper through a whole day, the apps, the dark look |
 | The first 32 seconds of the track, its quiet part | The build, the drop and the full part |
 | One sound effect | Pyxis's own sounds, made by what is on screen |
-| 36 seconds, four scenes | 55 seconds, twelve scenes, plus a 20 second upright cut for phones |
+| 36 seconds, four scenes | 57 seconds, thirteen scenes, plus a 20 second upright cut for phones |
 
 ## The cut
 
-One bar is 1.78 s (135 bpm). 31 bars, 55.1 s. "Track" is the bar of
-`pyxis_promo.wav` that plays: loudness was measured per bar, and bar 44 is the drop
-(quiet), 45 to 61 the full part, 62 and 63 the tail.
+The track is 122 bpm (fitted to its own kicks; earlier promos were cut to 135, which it
+isn't), so a bar is 1.967 s. Its downbeats are at 1.508 s + n bars. Bar 39 is the breath
+before the drop and bar 40 the drop, at 80.196 s. From the third bar on the film plays
+**one unbroken stretch** of it, bars 31 to 57: no edit to hear anywhere. 29 bars, 57.0 s.
 
 | Time | Bars | Track | Picture | Title | Sound of its own |
 |---|---|---|---|---|---|
-| 0:00 | 3 | none | Black. Three shapes, the start-up film, and its ring opens on the living desktop | | Flow |
-| 0:05 | 2 | 8-9 | The wallpaper goes from dawn to night in two bars, the launch bar changing with it | FIRST IMPRESSIONS. | |
-| 0:09 | 2 | 10-11 | Files opens out of a blur, then drops into its icon, which ripples. Close: a window burns away | | Restore, Minimize, Close |
-| 0:12 | 2 | 12-13 | Vela: the start page, a new tab, and it turns dark together with the desktop | A BROWSER THAT BELONGS. | |
-| 0:16 | 2 | 14-15 | Notes, Contacts, Tasks: a page slides in, and the title bar says what is open | | Task |
-| 0:20 | 1 | 44 | The music drops. Every window blurs away, the lock screen's clock stands alone | | Screen lock |
-| 0:21 | 7 | 45-51 | Unlock on the downbeat, then one thing a bar: now playing, volume keys, just type, quick settings, a notification, show desktop and back | | Screen unlock, Click, Notification |
-| 0:34 | 4 | 52-55 | "Pyxis is ready to download", Settings fills its line, the ring closes, the film, the ring opens: the new version | IT UPDATES ITSELF. | Shutdown, Flow (short) |
-| 0:41 | 4 | 56-59 | The real tablet: it starts, the pen moves and resizes a window, a press of the power button locks it | ON A REAL TABLET. | |
-| 0:48 | 2 | 60-61 | The camera pulls back until every scene is a card in the overview | | |
-| 0:52 | 2 | 62-63 | White. The three shapes land, PYXIS ALPHA 8, the closing line | | the track's own tail |
+| 0:00 | 2 | none | Black. Three shapes, the start-up film, and its ring opens on the sunset | | Flow |
+| 0:04 | 3 | 30, swelling in; from 31 at 0:05.9 | A whole day passes: night first, and the music comes in with the sunrise | FIRST IMPRESSIONS. | |
+| 0:10 | 2 | 33-34 | Files opens out of a blur, drops into its icon, comes back, and burns away | | Minimize, Restore, Close |
+| 0:14 | 2 | 35-36 | Vela: the start page, a new tab, and it turns dark | A BROWSER THAT BELONGS. | |
+| 0:18 | 2 | 37-38 | Close: a line typed in Notes, a face in Contacts, a task ticked off | | Task |
+| 0:22 | 1 | 39 | The music breathes in. Every window blurs away, the clock stands alone | | Screen lock |
+| 0:24 | 6 | 40-45 | **The drop.** Unlock on it, then one thing a bar, each at another time of day: now playing (evening), just type (noon), the apps (dawn), a message (night), show desktop and back (evening) | | Screen unlock, Message |
+| 0:35 | 3 | 46-48 | "Pyxis is ready to download", Settings fills its line, the ring closes, the ring opens: the new version | IT UPDATES ITSELF. | Notification, Shutdown |
+| 0:41 | 3 | 49-51 | A real device in a dark room | ON A REAL DEVICE. | |
+| 0:47 | 2 | 52-53 | Everything open flies into the cards, one is picked, then all of it gives way to the sky | | |
+| 0:51 | 3 | 54-57 | White. The three shapes land, PYXIS ALPHA 8, the closing line | | the track's own tail |
 
-The upright cut (1080x1920, 20 s): start-up film, windows, update, tablet, end.
+The upright cut (`releases/alpha8-upright.json`, 1080x1920, 20 s): the start-up film, the
+day on the drop, now playing, just type, the apps, a message, the real device, end.
 
-The thumbnail: the dark desktop with Files and Now playing, the three shapes large.
-Two versions to choose from.
+The thumbnail (`film/thumb.py`): the start-up's ring opening from black onto the sky, with
+the three shapes in it. Two versions: at dusk and at dawn.
 
 ## How it is filmed
 
-- **In the virtual machine, slowed down.** Evo can run every animation 10 to 30 times
-  slower, the start-up film included. Filmed slowly and sped up afterwards, every
-  frame is a clean one, whatever speed the machine manages.
-- **From outside.** `scripts/boot-film.py` already keeps every change of the screen
-  with its time, start-up included. It needs a larger screen (1920x1200) and a pointer
-  that glides.
-- **What can't be slowed:** the overview's cards and the quick settings panel belong
-  to the shell, not Evo. They get short shots, or a slow-motion switch in the shell
-  that no release has.
-- **The wallpaper's day** is stepped frame by frame with `pyxis.wallpaper.pinnedTime`.
+Everything is in `promo/film/`:
+
+- `stage.py` starts a virtual machine with today's programs, 2880x1620 at scale 2, films
+  its screen from outside and takes cues; `dress.sh` moves Ada in.
+- **Slowed down, sped up again.** Evo runs its animations up to 10 times slower and
+  `slow.js` does the same to the shell's and the apps' pages, so every frame of the film
+  is a clean one, whatever the machine manages. Only the filmed copies carry it.
+- **The day is real:** the machine's clock is set forward minute by minute, and clock,
+  wallpaper and launch bar follow by themselves.
+- **The update** runs Pyxis's own screens over a stand-in for the download server. The
+  versions are the ones the first real update over the network had.
+- `cut.py` puts it together from `releases/alpha8.json`, everything in bars and beats.
 - **Everything shown is the real Pyxis.** Only the camera, the cut, the titles and
   the colour are added. The volume and brightness indicator is not in alpha 8, so it
   is not shown.
+- **The encoder's cap:** `x264enc` stops at 2 Mbit/s unless told otherwise, which turned
+  the skies to blocks (alpha 5 to 7 were made under it). `cut.py` lifts it.
 - **The mix** ducks the track a little under Pyxis's own sounds.
 
-Order of work: a 10 second test (start-up film, ring, one window) to judge the look
-first. Then the other shots, a rough cut to look at, the finished cut, the upright one
-and the thumbnail. New settings go in `releases/alpha8.json`. Alpha 5 to 7 must still
-export as before, and so must the start-up film (`render_flow_layer`): Evo's code is
-a copy of it.
+Alpha 5 to 7 still export as before, and so does the start-up film
+(`render_flow_layer`): Evo's code is a copy of it.
 
 ## Not in the picture
 
 - Sounds from `system-sounds/`, and songs or covers that aren't ours. Now playing
-  shows the promo's own track, with a cover drawn for it. Jukie stays out.
-- Samsung's or Verizon's marks: the tablet is filmed from the first shape on, and its
-  back stays out.
+  shows a made-up song with a cover drawn for it. Jukie stays out.
+- The device's maker, model or marks: it is filmed from the first shape on, close,
+  and its back and its keyboard's logo stay out. No word about what it is.
 - Real accounts, network names, addresses, or websites of others. The person in it is
   Ada, as in the tests.
 
-## From Andrew
+## The night shoot
 
-1. **"We are good"**, after using 0.8.0-alpha8.7 for a while.
-2. **Three clips of the tablet with a phone.** Phone sideways and still (leaned on
-   something), 4K at 60 if it has it, a dark room, no lamp in the glass:
-   1. Restart it and film until the desktop has been there for 5 seconds.
-   2. With the pen: move a window, make it bigger, close it. Slowly, twice.
-   3. Press the power button to lock it, wait 3 seconds, unlock it. Use an account
-      with nothing private on the desktop, and keep the password out of the picture.
+Andrew holds the camera and watches the viewfinder. Claude runs the device over the
+network, so nobody's hands are in the picture and a take can be done again exactly.
 
-   Without them the tablet scene goes, and the cut is 48 seconds.
-3. **The closing line.** Proposed: **"It looks like itself now."** Others: "Starts like
-   it means it." or "Look. Listen. It's Pyxis."
+- **Camera:** on a stand, sideways, 4K at 60 if it has it. Dark room, no lamp in the
+  glass, the screen filling the frame with a little of its edge showing. Focus and
+  exposure locked on the lit desktop. If dark bands roll through the picture, the
+  shutter goes to 1/60 or 1/120.
+- **Each take:** Andrew says "rolling", Claude starts it, five seconds of stillness,
+  the take, three seconds of stillness, "cut".
+  1. The start: a restart, from black to the desktop.
+  2. The show, about 25 s: apps open out of the blur, one drops into its icon and comes
+     back, the wallpaper goes from dawn to dusk, the cards, show desktop. No hands.
+  3. The lock: the windows blur away and the clock stays.
+- Before the first take Andrew closes his windows. His settings, notes, contacts and
+  tasks are put aside on the device (renamed, not touched) and Ada's shown instead;
+  `restore` puts them back. `promo/film/device.sh ADDRESS prepare|play|lock|restart|restore`.
+
+Without them the cut is 51 seconds.
+
+## The closing line
+
+Andrew on "Starts like it means it.": fun and meaningful, but not loved yet. What it
+has is the start, a wink, and somebody who cares. Lines in that direction:
+
+- **"Go on. Start something."** A nudge from a friend: the wink is in the first half, the
+  meaning in the second.
+- "Start something." Shorter, more earnest.
+- "Press start." All play.
+- "Start something good."
+- "Start like you mean it."
+- "Every day deserves a good start."
+
+The cut is made with the first; the others are one line of `releases/alpha8.json`.
