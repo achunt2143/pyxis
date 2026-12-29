@@ -303,6 +303,21 @@ fn start_connection_handler(bus: Arc<IPCBus>) {
     });
 }
 
+/// A client that has taken nothing for this long is let go. Its queue is full,
+/// and everybody else's signals wait behind the one it doesn't take.
+const STUCK_CLIENT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+
+async fn write_frame(stream: &mut tokio::net::unix::OwnedWriteHalf, data: &[u8]) -> anyhow::Result<()> {
+    tokio::time::timeout(STUCK_CLIENT, UnixSocketTransport::send_message(stream, data))
+        .await
+        .map_err(|_| anyhow::anyhow!("the client stopped reading"))?
+}
+
+/// How long a call may hold up the rest of its connection.
+const SLOW_CALL: std::time::Duration = std::time::Duration::from_millis(100);
+/// Slow calls one connection may have out at a time.
+const MAX_SLOW_CALLS: usize = 32;
+
 async fn handle_connection(
     bus: Arc<IPCBus>,
     connection_id: String,
@@ -321,10 +336,12 @@ async fn handle_connection(
     let (broadcast_tx, mut broadcast_rx) = mpsc::channel::<Message>(64);
     bus.add_broadcast_sender(connection_id.clone(), broadcast_tx);
 
-    // Replies of held (root-action) calls: they are dispatched in tasks of
+    // Replies of held (root-action) and slow calls: they are dispatched in tasks of
     // their own so the connection keeps reading (the shell's Authenticate may
     // arrive on this very connection), and write back through this channel.
     let (held_tx, mut held_rx) = mpsc::channel::<Message>(32);
+    let slow_calls = Arc::new(tokio::sync::Semaphore::new(MAX_SLOW_CALLS));
+    let mut turns: std::collections::HashMap<(String, String), Arc<tokio::sync::Mutex<()>>> = Default::default();
 
     // Tracks in-flight forwarded calls that are waiting for a reply from THIS socket
     let pending_replies: Arc<DashMap<String, oneshot::Sender<anyhow::Result<Message>>>> =
@@ -421,7 +438,7 @@ async fn handle_connection(
                         );
 
                         let ack_data = serde_json::to_vec(&ack)?;
-                        UnixSocketTransport::send_message(&mut stream, &ack_data).await?;
+                        write_frame(&mut stream, &ack_data).await?;
 
                         info!("Handshake ACK sent to {}", connection_id);
                     }
@@ -503,7 +520,7 @@ async fn handle_connection(
                                 &format!("Permission denied: {}", reason),
                             );
                             let err_data = serde_json::to_vec(&err_msg)?;
-                            UnixSocketTransport::send_message(&mut stream, &err_data).await?;
+                            write_frame(&mut stream, &err_data).await?;
                             continue;
                         }
 
@@ -532,7 +549,7 @@ async fn handle_connection(
                                             .to_error_json(),
                                     );
                                     let err_data = serde_json::to_vec(&err_msg)?;
-                                    UnixSocketTransport::send_message(&mut stream, &err_data).await?;
+                                    write_frame(&mut stream, &err_data).await?;
                                     continue;
                                 }
                                 Hold::Ask(app_id, req) => {
@@ -560,24 +577,40 @@ async fn handle_connection(
                             }
                         }
 
-                        let response_res = dispatch_call(&bus, &connection_id, message).await;
-
-                        match response_res {
-                            Ok(response) => {
-                                let response_data = serde_json::to_vec(&response)?;
-                                UnixSocketTransport::send_message(&mut stream, &response_data).await?;
-                                debug!("Method response sent");
+                        // Two calls of one method keep their order all the same: the
+                        // last volume asked for is the one that stays.
+                        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+                        let turn = turns.entry((dest, message.header.method.clone())).or_default().clone();
+                        let mut call = Box::pin({
+                            let (bus, conn) = (bus.clone(), connection_id.clone());
+                            async move {
+                                let _turn = turn.lock_owned().await;
+                                dispatch_call(&bus, &conn, message).await.unwrap_or_else(|e| {
+                                    error!("Method call error: {}", e);
+                                    Message::error(message_id, &format!("Method failed: {}", e))
+                                })
                             }
-                            Err(e) => {
-                                error!("Method call error: {}", e);
-                                let error_msg = Message::error(
-                                    message_id,
-                                    &format!("Method failed: {}", e),
-                                );
-                                let error_data = serde_json::to_vec(&error_msg)?;
-                                UnixSocketTransport::send_message(&mut stream, &error_data).await?;
-                            }
-                        }
+                        });
+                        // Calls run in the order they came, but one that takes long
+                        // (a Wi-Fi scan takes seconds) goes on in a task of its own:
+                        // everything else for this client, signals included, waited
+                        // behind it. With too many of them out, it is waited for.
+                        let reply = match slow_calls.clone().try_acquire_owned() {
+                            Err(_) => call.await,
+                            Ok(permit) => match tokio::time::timeout(SLOW_CALL, &mut call).await {
+                                Ok(reply) => reply,
+                                Err(_) => {
+                                    let tx = held_tx.clone();
+                                    tokio::spawn(async move {
+                                        let _ = tx.send(call.await).await;
+                                        drop(permit);
+                                    });
+                                    continue;
+                                }
+                            },
+                        };
+                        let data = serde_json::to_vec(&reply)?;
+                        write_frame(&mut stream, &data).await?;
                     }
 
                     MessageType::MethodReturn | MessageType::Error => {
@@ -605,7 +638,7 @@ async fn handle_connection(
                         // Respond with PONG
                         let pong = Message::signal("org.pyxis.Echo", "Pong", json!({}))?;
                         let pong_data = serde_json::to_vec(&pong)?;
-                        UnixSocketTransport::send_message(&mut stream, &pong_data).await?;
+                        write_frame(&mut stream, &pong_data).await?;
                         debug!("PONG sent");
                     }
 
@@ -642,20 +675,22 @@ async fn handle_connection(
 
                 // Forward the message over THIS socket to the process on this connection (e.g. WM)
                 let data = serde_json::to_vec(&req.message)?;
-                if let Err(e) = UnixSocketTransport::send_message(&mut stream, &data).await {
+                if let Err(e) = write_frame(&mut stream, &data).await {
                     // If sending failed, clean up and return error to caller
                     error!("Failed to forward message {} on {}: {}", msg_id, connection_id, e);
                     if let Some((_id, tx)) = pending_replies.remove(&msg_id) {
                         let _ = tx.send(Err(anyhow::anyhow!("Failed to forward message: {}", e)));
                     }
+                    break;
                 }
             }
 
             // CASE 2b: a held call finished (answered or refused): write its reply
             Some(reply) = held_rx.recv() => {
                 let data = serde_json::to_vec(&reply)?;
-                if let Err(e) = UnixSocketTransport::send_message(&mut stream, &data).await {
+                if let Err(e) = write_frame(&mut stream, &data).await {
                     warn!("Failed to send held reply on {}: {}", connection_id, e);
+                    break;
                 }
             }
 
@@ -663,9 +698,16 @@ async fn handle_connection(
             // over THIS socket (fire-and-forget, no reply expected -- see
             // IPCBus::broadcast_to_all_connections).
             Some(signal_msg) = broadcast_rx.recv() => {
+                // An answer goes before the signals that came after it: a terminal's
+                // first output means nothing until its id is known.
+                while let Ok(reply) = held_rx.try_recv() {
+                    let data = serde_json::to_vec(&reply)?;
+                    write_frame(&mut stream, &data).await?;
+                }
                 let data = serde_json::to_vec(&signal_msg)?;
-                if let Err(e) = UnixSocketTransport::send_message(&mut stream, &data).await {
+                if let Err(e) = write_frame(&mut stream, &data).await {
                     warn!("Failed to push signal to {}: {}", connection_id, e);
+                    break;
                 }
             }
         }
@@ -877,6 +919,9 @@ async fn register_all_services(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::err
 
     // ==================== SYSTEM SERVICE ====================
     register_system_handlers(bus).await?;
+
+    // Last, so that whatever it announces can be asked about.
+    services::watch::start(bus);
 
     info!("✓ All services registered successfully");
     Ok(())
@@ -1430,21 +1475,29 @@ async fn register_time_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::er
 }
 
 // ==================== UPDATE SERVICE HANDLERS ====================
+/// Look for an update, and tell the user on the desktop when there is a new one.
+async fn daily_update_check(bus: &Arc<IPCBus>, update: &Arc<services::update::UpdateService>) {
+    let u = update.clone();
+    if let Ok(Some(version)) = tokio::task::spawn_blocking(move || u.automatic_check()).await {
+        deliver_notification(
+            bus,
+            &serde_json::json!({
+                "appId": "org.pyxis.settings",
+                "title": "An update is available",
+                "body": format!("Pyxis {version} is ready to download. Open Settings, then Updates."),
+                "timeout": 20_000,
+            }),
+        )
+        .await;
+    }
+}
+
 async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::error::Error>> {
     use services::update::{UpdateService, UPDATE_IFACE};
     info!("Registering update service handlers");
 
-    // Signals go out from the service's blocking threads: hand them to the runtime.
-    let runtime = tokio::runtime::Handle::current();
     let signal_bus = bus.clone();
-    let update = UpdateService::system(Arc::new(move |name, body| {
-        let bus = signal_bus.clone();
-        runtime.spawn(async move {
-            if let Err(e) = bus.emit_signal(UPDATE_IFACE, name, body).await {
-                warn!("update signal {} failed: {}", name, e);
-            }
-        });
-    }));
+    let update = UpdateService::system(Arc::new(move |name, body| signal_bus.queue_signal(UPDATE_IFACE, name, body)));
     {
         let update = update.clone();
         tokio::task::spawn_blocking(move || update.startup()).await?;
@@ -1479,7 +1532,33 @@ async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
         );
     }
     register(bus, &update, "getState", |u, _| Ok(u.get_state()));
-    register(bus, &update, "check", |u, _| u.check());
+    {
+        // `{"automatic": true}`: as the daily check does it, the notification included.
+        let (update, notify_bus) = (update.clone(), bus.clone());
+        bus.router().register_handler(
+            UPDATE_IFACE,
+            "check",
+            handler(move |msg| {
+                let (update, bus) = (update.clone(), notify_bus.clone());
+                Box::pin(async move {
+                    let result = if msg.body.get("automatic").and_then(|v| v.as_bool()) == Some(true) {
+                        daily_update_check(&bus, &update).await;
+                        Ok(update.get_state())
+                    } else {
+                        tokio::task::spawn_blocking(move || update.check())
+                            .await
+                            .map_err(|e| anyhow::anyhow!("update task failed: {e}"))
+                            .and_then(|r| r)
+                    };
+                    match result {
+                        Ok(value) => Ok(Message::method_return(msg.header.message_id, value)),
+                        Err(e) => Ok(Message::error(msg.header.message_id, &format!("{e:#}"))),
+                    }
+                })
+            })
+            .into(),
+        );
+    }
     register(bus, &update, "download", |u, _| u.download());
     register(bus, &update, "getHistory", |u, _| Ok(u.get_history()));
     register(bus, &update, "setChannel", |u, body| {
@@ -1493,7 +1572,7 @@ async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
     // restarts), and never within the first minutes after start, which are
     // busy enough. PYXIS_UPDATE_AUTOCHECK=0 turns it off (tests, dev runs).
     if std::env::var("PYXIS_UPDATE_AUTOCHECK").map(|v| v != "0").unwrap_or(true) {
-        let update = update.clone();
+        let (update, bus) = (update.clone(), bus.clone());
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(300)).await;
             loop {
@@ -1502,8 +1581,7 @@ async fn register_update_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::
                     tokio::time::sleep(std::time::Duration::from_secs(wait.min(3600))).await;
                     continue;
                 }
-                let u = update.clone();
-                let _ = tokio::task::spawn_blocking(move || u.automatic_check()).await;
+                daily_update_check(&bus, &update).await;
                 // Whatever the outcome, not again for an hour (a failed check
                 // leaves last_check alone, so it is retried then).
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
@@ -1520,16 +1598,8 @@ async fn register_setup_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn std::e
     use services::setup::{SetupService, SETUP_IFACE};
     info!("Registering setup service handlers");
 
-    let runtime = tokio::runtime::Handle::current();
     let signal_bus = bus.clone();
-    let setup = SetupService::system(Arc::new(move |name, body| {
-        let bus = signal_bus.clone();
-        runtime.spawn(async move {
-            if let Err(e) = bus.emit_signal(SETUP_IFACE, name, body).await {
-                warn!("setup signal {} failed: {}", name, e);
-            }
-        });
-    }));
+    let setup = SetupService::system(Arc::new(move |name, body| signal_bus.queue_signal(SETUP_IFACE, name, body)));
 
     // Every method blocks (lsblk, files, password hashing): off the async
     // threads. `install` returns at once; its work has a thread of its own.
@@ -2557,38 +2627,56 @@ async fn register_deviceinfo_handlers(bus: &Arc<IPCBus>) -> Result<(), Box<dyn s
 }
 
 // ==================== NOTIFICATION SERVICE HANDLERS ====================
+/// Every change is signalled, so a shell never has to poll: Bloom draws its toast from
+/// `NotificationShown`, and every open view of the centre drops an entry on
+/// `NotificationClosed`. A signal that fails to send is logged, not returned: the store
+/// already changed, and the caller's `show` did succeed.
+async fn notify_signal(bus: &IPCBus, name: &str, payload: serde_json::Value) {
+    if let Err(e) = bus.emit_signal(services::notification::NOTIFICATION_IFACE, name, payload).await {
+        warn!("notification signal {} failed: {}", name, e);
+    }
+}
+
+/// The notification sound follows the toast's rules (Bloom's NotificationToasts): a
+/// low-urgency notification is silent, Do Not Disturb silences the rest, and a critical
+/// one sounds regardless.
+fn notification_should_sound(n: &services::notification::Notification) -> bool {
+    use services::notification::Urgency;
+    match n.urgency {
+        Urgency::Low => false,
+        Urgency::Critical => true,
+        Urgency::Normal => !services::SettingsService::get("pyxis.dnd")
+            .ok()
+            .and_then(|v| v["value"].as_bool())
+            .unwrap_or(false),
+    }
+}
+
+/// Store a notification, sound it and show it: an app's, or Echo's own.
+async fn deliver_notification(bus: &IPCBus, params: &serde_json::Value) -> services::notification::Notification {
+    let notification = services::notification::NotificationStore::global().show(params);
+    if notification_should_sound(&notification) {
+        // One delivery, one cue. Callers cannot supply arbitrary sound paths.
+        let cue = match notification.app_id.as_deref() {
+            Some("org.pyxis.tasks") => "task",
+            Some("org.pyxis.email") => "email",
+            Some("org.pyxis.messaging") => "im-text",
+            _ => "notification",
+        };
+        if let Err(e) = services::sound::SoundService::system().play(cue).await {
+            debug!("no notification sound: {e}");
+        }
+    }
+    notify_signal(bus, services::notification::SIGNAL_SHOWN, serde_json::json!({ "notification": notification })).await;
+    notification
+}
+
 async fn register_notification_handlers(
     bus: &Arc<IPCBus>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     info!("Registering notification service handlers");
 
-    use services::notification::{NotificationStore, NOTIFICATION_IFACE, SIGNAL_CLOSED, SIGNAL_SHOWN};
-
-    // The notification sound follows the toast's rules (Bloom's
-    // NotificationToasts): a low-urgency notification is silent, Do Not
-    // Disturb silences the rest, and a critical one sounds regardless.
-    fn notification_should_sound(n: &services::notification::Notification) -> bool {
-        use services::notification::Urgency;
-        match n.urgency {
-            Urgency::Low => false,
-            Urgency::Critical => true,
-            Urgency::Normal => !services::SettingsService::get("pyxis.dnd")
-                .ok()
-                .and_then(|v| v["value"].as_bool())
-                .unwrap_or(false),
-        }
-    }
-
-    // Every change is signalled, so a shell never has to poll: Bloom draws
-    // its toast from `NotificationShown`, and every open view of the centre
-    // drops an entry on `NotificationClosed`. A signal that fails to send is
-    // logged, not returned: the store already changed, and the caller's
-    // `show` did succeed.
-    async fn notify_signal(bus: &IPCBus, name: &str, payload: serde_json::Value) {
-        if let Err(e) = bus.emit_signal(NOTIFICATION_IFACE, name, payload).await {
-            warn!("notification signal {} failed: {}", name, e);
-        }
-    }
+    use services::notification::{NotificationStore, NOTIFICATION_IFACE, SIGNAL_CLOSED};
 
     let bus_clone = bus.clone();
     bus.router().register_handler(
@@ -2597,21 +2685,8 @@ async fn register_notification_handlers(
         handler(move |msg| {
             let bus = bus_clone.clone();
             Box::pin(async move {
-                let notification = NotificationStore::global().show(&msg.body);
-                if notification_should_sound(&notification) {
-                    // One delivery, one cue. Callers cannot supply arbitrary sound paths.
-                    let cue = match notification.app_id.as_deref() {
-                        Some("org.pyxis.tasks") => "task",
-                        Some("org.pyxis.email") => "email",
-                        Some("org.pyxis.messaging") => "im-text",
-                        _ => "notification",
-                    };
-                    if let Err(e) = services::sound::SoundService::system().play(cue).await {
-                        debug!("no notification sound: {e}");
-                    }
-                }
+                let notification = deliver_notification(&bus, &msg.body).await;
                 let value = serde_json::to_value(&notification)?;
-                notify_signal(&bus, SIGNAL_SHOWN, serde_json::json!({ "notification": value })).await;
                 Ok(Message::method_return(
                     msg.header.message_id,
                     serde_json::json!({
@@ -3615,6 +3690,82 @@ fn print_startup_info() {
 mod hold_tests {
     use super::*;
     use pyxis_echo::security::Tier;
+
+    /// A bus with one method, `wait`, that answers `{was}` after `ms`. `quick` is
+    /// the same under another name.
+    async fn test_bus(dir: &std::path::Path) -> Arc<IPCBus> {
+        let bus = Arc::new(IPCBus::new(dir.join("echo.sock")).await.unwrap());
+        for method in ["wait", "quick"] {
+            bus.router().register_handler(
+                "test.svc",
+                method,
+                handler(|msg| {
+                    Box::pin(async move {
+                        let ms = msg.body["ms"].as_u64().unwrap_or(0);
+                        tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                        Ok(Message::method_return(msg.header.message_id, json!({ "was": msg.body["name"] })))
+                    })
+                })
+                .into(),
+            );
+        }
+        bus.start().await.unwrap();
+        start_connection_handler(bus.clone());
+        bus
+    }
+
+    async fn call(client: &mut UnixStream, method: &str, name: &str, ms: u64) {
+        let call = Message::method_call("test.svc", "test.svc", method, json!({ "name": name, "ms": ms })).unwrap();
+        UnixSocketTransport::send_message(client, &serde_json::to_vec(&call).unwrap()).await.unwrap();
+    }
+
+    async fn heard(client: &mut UnixStream) -> Message {
+        serde_json::from_slice(&UnixSocketTransport::recv_message(client).await.unwrap()).unwrap()
+    }
+
+    /// Settings scans for Wi-Fi networks while the network drops: it must hear so
+    /// at once, and a quick call must not wait for the scan. A second call of the
+    /// same method does wait.
+    #[tokio::test]
+    async fn a_slow_call_holds_nobody_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = test_bus(dir.path()).await;
+        let mut client = UnixStream::connect(dir.path().join("echo.sock")).await.unwrap();
+        let started = std::time::Instant::now();
+        call(&mut client, "wait", "slow", 1500).await;
+        call(&mut client, "wait", "after slow", 0).await;
+        call(&mut client, "quick", "quick", 0).await;
+        assert_eq!(heard(&mut client).await.body["was"], "quick");
+        bus.emit_signal("org.pyxis.network", "StatusChanged", json!({})).await.unwrap();
+        assert_eq!(heard(&mut client).await.header.method, "StatusChanged");
+        assert!(started.elapsed().as_millis() < 1000, "{:?}", started.elapsed());
+        assert_eq!(heard(&mut client).await.body["was"], "slow");
+        assert_eq!(heard(&mut client).await.body["was"], "after slow");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn queued_signals_arrive_in_order_past_a_client_that_stopped_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = test_bus(dir.path()).await;
+        let mut stuck = UnixStream::connect(dir.path().join("echo.sock")).await.unwrap();
+        let mut client = UnixStream::connect(dir.path().join("echo.sock")).await.unwrap();
+        for one in [&mut stuck, &mut client] {
+            call(one, "quick", "here", 0).await;
+            heard(one).await;
+        }
+        let from = bus.clone();
+        let text = "x".repeat(2000);
+        std::thread::spawn(move || {
+            for n in 0..2000 {
+                from.queue_signal("org.pyxis.terminal", "TerminalOutput", json!({ "n": n, "data": text }));
+            }
+        });
+        for n in 0..2000 {
+            let signal = tokio::time::timeout(std::time::Duration::from_secs(8), heard(&mut client)).await;
+            assert_eq!(signal.expect("nothing for 8 s").body["n"], n);
+        }
+        assert_eq!(bus.connection_count(), 1, "the one that stopped reading is gone");
+    }
 
     #[test]
     fn root_never_holds() {

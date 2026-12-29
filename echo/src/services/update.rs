@@ -15,6 +15,9 @@
 //! * rollback detection: a UKI named `pyxis_<ver>+0-N.efi` has no tries left,
 //!   so systemd-boot gave up on it and booted the older slot, and the health
 //!   check's `/var/lib/pyxis/update/health/<ver>.json` says why;
+//! * [`BOARD`], only in the image of a machine that doesn't start through
+//!   systemd-boot: `BOARD apply VERSION` puts the start files sysupdate fetched
+//!   where that machine looks, and keeps names with tries as above for us;
 //! * history, and which `/etc` overlay files now shadow a file the new image
 //!   changed.
 //!
@@ -28,7 +31,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -117,13 +120,17 @@ pub trait Sysupdate: Send + Sync {
 /// The real thing: `systemd-sysupdate`, `curl` and `nmcli`.
 pub struct CommandSysupdate {
     bin: String,
+    board: PathBuf,
 }
+
+const BOARD: &str = "/usr/libexec/pyxis/update-board";
 
 impl CommandSysupdate {
     pub fn system() -> Self {
         Self {
             bin: std::env::var("PYXIS_UPDATE_SYSUPDATE")
                 .unwrap_or_else(|_| "/usr/lib/systemd/systemd-sysupdate".to_string()),
+            board: std::env::var_os("PYXIS_UPDATE_BOARD").map_or_else(|| BOARD.into(), PathBuf::from),
         }
     }
 
@@ -194,6 +201,24 @@ fn percent_in(line: &str) -> Option<f64> {
     digits.parse::<f64>().ok().map(|p| (p / 100.0).clamp(0.0, 1.0))
 }
 
+/// Each line as soon as it is there. sysupdate redraws one with \r when it has a terminal and
+/// prints plain ones when it has not; waiting for only one of the two kept the progress at 0%
+/// until the end.
+fn each_line(from: impl Read, mut f: impl FnMut(&str)) {
+    let mut line = Vec::new();
+    for byte in BufReader::new(from).bytes().map_while(|b| b.ok()).chain([b'\n']) {
+        if byte != b'\r' && byte != b'\n' {
+            line.push(byte);
+            continue;
+        }
+        let said = String::from_utf8_lossy(&line);
+        if !said.trim().is_empty() {
+            f(said.trim());
+        }
+        line.clear();
+    }
+}
+
 fn status_error(what: &str, out: &std::process::Output) -> anyhow::Error {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let tail: Vec<&str> = stderr.lines().rev().take(3).collect();
@@ -235,28 +260,35 @@ impl Sysupdate for CommandSysupdate {
         progress(Phase::Download, 0.0);
         let mut tail: Vec<String> = Vec::new();
         if let Some(stderr) = child.stderr.take() {
-            // sysupdate redraws a progress line with \r when it has a terminal
-            // and prints plain lines when it has not; read both.
-            for chunk in BufReader::new(stderr).split(b'\r') {
-                let Ok(chunk) = chunk else { break };
-                for line in String::from_utf8_lossy(&chunk).lines() {
-                    if let Some(p) = percent_in(line) {
-                        progress(Phase::Download, p);
-                    }
-                    if !line.trim().is_empty() {
-                        tail.push(line.trim().to_string());
-                        if tail.len() > 5 {
-                            tail.remove(0);
-                        }
-                    }
+            // The system comes first and is most of it; the small file after it counts from 0 again.
+            let mut far = 0.0;
+            each_line(stderr, |line| {
+                if let Some(p) = percent_in(line).filter(|p| *p > far && !line.contains("SHA256SUMS")) {
+                    far = p;
+                    progress(Phase::Download, p);
                 }
-            }
+                tail.push(line.to_string());
+                if tail.len() > 5 {
+                    tail.remove(0);
+                }
+            });
         }
         let status = child.wait()?;
         if !status.success() {
             bail!("systemd-sysupdate update failed ({status}): {}", tail.join("; "));
         }
         progress(Phase::Write, 1.0);
+        if self.board.is_file() {
+            let out = Command::new(&self.board)
+                .args(["apply", version])
+                .stdin(Stdio::null())
+                .output()
+                .with_context(|| format!("running {}", self.board.display()))?;
+            if !out.status.success() {
+                let said = String::from_utf8_lossy(&out.stderr);
+                bail!("the start files could not be put in place: {}", said.trim().lines().last().unwrap_or("no reason given"));
+            }
+        }
         progress(Phase::Verify, 1.0);
         Ok(())
     }
@@ -1161,13 +1193,20 @@ impl UpdateService {
 
     /// One automatic check: not on a metered link, not while busy, and a
     /// failure is logged, not shown (Settings shows the last manual one).
-    pub fn automatic_check(&self) {
+    /// Returns the version to tell the user about: each only once, and never one
+    /// they found with Settings' own Check.
+    pub fn automatic_check(&self) -> Option<String> {
         if self.runner.metered() {
             tracing::info!("update: metered connection, skipping the daily check");
-            return;
+            return None;
         }
+        let before = self.inner.lock().announced.clone();
         match self.check() {
-            Ok(v) => tracing::info!("update: daily check: {}", v["available"]["version"].as_str().unwrap_or("nothing new")),
+            Ok(v) => {
+                let found = v["available"]["version"].as_str().map(str::to_owned);
+                tracing::info!("update: daily check: {}", found.as_deref().unwrap_or("nothing new"));
+                return found.filter(|v| before.as_ref() != Some(v));
+            }
             Err(e) => {
                 tracing::warn!("update: daily check failed: {e:#}");
                 // Don't leave the error up for a check the user didn't ask for.
@@ -1178,6 +1217,7 @@ impl UpdateService {
                 }
             }
         }
+        None
     }
 }
 
@@ -1338,6 +1378,7 @@ mod tests {
         assert_eq!(compare_versions("1.0.0-rc1", "1.0.0-alpha3"), Greater);
         assert_eq!(compare_versions("0.6.0-alpha6", "0.6.0-alpha6"), Equal);
         assert_eq!(compare_versions("1.2", "1.2.1"), Less);
+        assert_eq!(compare_versions("0.8.0-alpha8.1", "0.8.0-alpha8"), Greater);
     }
 
     #[test]
@@ -1388,6 +1429,54 @@ mod tests {
         assert_eq!(percent_in("no number"), None);
         assert!(nmcli_says_metered("GENERAL.METERED:no\nGENERAL.METERED:guess-yes\n"));
         assert!(!nmcli_says_metered("GENERAL.METERED:no\nGENERAL.METERED:unknown\n"));
+    }
+
+    #[test]
+    fn progress_is_told_while_the_download_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (bin, seen) = (dir.path().join("sysupdate"), dir.path().join("seen"));
+        // Goes on only once it was heard: at the end of the download is too late.
+        let text = format!(
+            "#!/bin/sh\necho 'Got 99% of SHA256SUMS.' >&2; echo 'Got 40% of it.' >&2\nfor i in $(seq 1 50); do [ -e {0} ] && break; sleep 0.1; done\n[ -e {0} ] || exit 1\nprintf 'Got 70%% of it.\\rGot 90%% of it.\\nGot 5%% of the next.' >&2\n",
+            seen.display()
+        );
+        fs::write(&bin, text).unwrap();
+        fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let runner = CommandSysupdate { bin: bin.to_string_lossy().into_owned(), board: dir.path().join("none") };
+        let mut told = Vec::new();
+        runner
+            .update("2", &mut |phase, p| {
+                if phase.as_str() == Phase::Download.as_str() {
+                    told.push(p);
+                }
+                if p == 0.4 {
+                    fs::write(&seen, "").unwrap();
+                }
+            })
+            .unwrap();
+        assert_eq!(told, [0.0, 0.4, 0.7, 0.9]);
+    }
+
+    #[test]
+    fn a_machine_with_its_own_start_files_puts_them_in_place_after_the_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, format!("#!/bin/sh\ncd {}\n{text}\n", dir.path().display())).unwrap();
+            fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            path
+        };
+        let bin = script("sysupdate", "echo \"$*\" >> ran").to_string_lossy().into_owned();
+        let ran = || fs::read_to_string(dir.path().join("ran")).unwrap();
+        let pc = CommandSysupdate { bin: bin.clone(), board: dir.path().join("none") };
+        pc.update("2", &mut |_, _| {}).unwrap();
+        assert_eq!(ran(), "--json=short update 2\n");
+        let tablet = CommandSysupdate { bin, board: script("board", "echo \"board $*\" >> ran") };
+        tablet.update("3", &mut |_, _| {}).unwrap();
+        assert!(ran().ends_with("update 3\nboard apply 3\n"), "{}", ran());
+        script("board", "echo first >&2; echo 'the start-up partition is too full' >&2; exit 1");
+        let err = tablet.update("4", &mut |_, _| {}).unwrap_err().to_string();
+        assert!(err.ends_with("in place: the start-up partition is too full"), "{err}");
     }
 
     #[test]
@@ -1693,6 +1782,18 @@ mod tests {
         *r.fake.metered.lock() = false;
         r.service.automatic_check();
         assert_eq!(r.fake.checks.load(AtomicOrdering::SeqCst), 2);
+    }
+
+    #[test]
+    fn the_user_is_told_once_about_an_update_they_did_not_look_for() {
+        let r = rig("0.6.0");
+        assert_eq!(r.service.automatic_check(), None);
+        *r.fake.newest.lock() = Some("0.7.0".into());
+        assert_eq!(r.service.automatic_check().as_deref(), Some("0.7.0"));
+        assert_eq!(r.service.automatic_check(), None);
+        *r.fake.newest.lock() = Some("0.8.0".into());
+        r.service.check().unwrap();
+        assert_eq!(r.service.automatic_check(), None);
     }
 
     #[test]

@@ -38,6 +38,13 @@
 //!   [`RECOVERY_CANDIDATES`] on it.
 //! * `gpgv --keyring /usr/lib/systemd/import-pubring.gpg` (the same ring
 //!   sysupdate uses).
+//! * [`BOARD`], only in the image of a machine that isn't a PC (a tablet whose
+//!   disk also holds what starts it, and that starts through GRUB with a
+//!   description of its parts). It makes the partitions and writes the start
+//!   files in place of steps 2 and 5: `BOARD partition DISK VERSION` prints the
+//!   ESP, the system's and the data's partition on one line, and
+//!   `BOARD start ESP ROOT FILES` gets `pyxis_<ver>.boot.tar`, which such a
+//!   medium has (and signs) in place of the UKI.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -68,6 +75,8 @@ pub const DATA_LUKS: &str = "/usr/libexec/pyxis/data-luks";
 pub const DATA_MAPPING: &str = "/dev/mapper/pyxis-data";
 /// What a boot-tries UKI starts with: the same three as the update service.
 const UKI_TRIES: u32 = 3;
+/// See the module's notes. Relative to the root.
+const BOARD: &str = "usr/libexec/pyxis/setup-board";
 /// Groups the first user joins.
 pub const USER_GROUPS: [&str; 4] = ["video", "render", "audio", "input"];
 /// Where the recovery UKI may be on the medium, in order.
@@ -310,6 +319,11 @@ impl Paths {
     fn etc(&self) -> PathBuf {
         self.root.join("etc")
     }
+    /// This machine's own program for the disk and the start files, if it has one.
+    fn board(&self) -> Option<String> {
+        let p = self.root.join(BOARD);
+        p.is_file().then(|| p.to_string_lossy().into_owned())
+    }
     fn medium_mount(&self) -> PathBuf {
         self.work.join("medium")
     }
@@ -480,7 +494,9 @@ pub fn parse_disks(lsblk: &str, by_id: &BTreeMap<String, Vec<String>>) -> Result
     let mut disks = Vec::new();
     for node in devices {
         let name = jstr(node, "name");
-        if jstr(node, "type") != "disk" || is_skipped_name(&name) {
+        // A disk nobody can write to is no choice: a tablet's firmware, a locked card.
+        // The medium stays listed, with the reason.
+        if jstr(node, "type") != "disk" || is_skipped_name(&name) || (jbool(node, "ro") && !holds_boot(node)) {
             continue;
         }
         let path = {
@@ -883,6 +899,20 @@ fn at_with<T>(step: Step, user: &str, r: Result<T>) -> std::result::Result<T, St
     r.map_err(|source| StepError { step, user: user.to_string(), source })
 }
 
+/// [`BOARD`]'s failures. It says in a few words why it stopped (an empty battery, say),
+/// and there is no other disk to suggest.
+fn board_step<T>(step: Step, r: Result<T>) -> std::result::Result<T, StepError> {
+    r.map_err(|source| {
+        let said = source.to_string();
+        let why = match said.rsplit_once("): ") {
+            Some((_, why)) if !why.is_empty() => format!(": {}", why.lines().last().unwrap_or(why)),
+            _ => String::new(),
+        };
+        let user = format!("This tablet's storage could not be set up{why}. The logs on the install stick say more.");
+        StepError { step, user, source }
+    })
+}
+
 /// An accepted `install`, ready to run.
 pub struct Plan {
     disk: Disk,
@@ -897,7 +927,8 @@ pub struct Plan {
 struct Channel {
     version: String,
     root_xz: PathBuf,
-    uki: PathBuf,
+    /// The UKI, or with a [`BOARD`] its start files.
+    boot: PathBuf,
 }
 
 pub struct SetupService {
@@ -961,7 +992,7 @@ impl SetupService {
     fn disks(&self) -> Result<Vec<Disk>> {
         let lsblk = self.runner.output(
             "lsblk",
-            &["--json", "--bytes", "--output", "NAME,PATH,TYPE,SIZE,MODEL,VENDOR,RM,TRAN,LABEL,MOUNTPOINTS,SERIAL,WWN"],
+            &["--json", "--bytes", "--output", "NAME,PATH,TYPE,SIZE,MODEL,VENDOR,RM,TRAN,LABEL,MOUNTPOINTS,SERIAL,WWN,RO"],
         )?;
         let ids = self.runner.disk_ids().unwrap_or_default();
         parse_disks(&lsblk, &ids)
@@ -1193,22 +1224,14 @@ impl Run<'_> {
         let channel = self.check_medium()?;
 
         let dev = self.plan.disk.path.clone();
-        let (esp, root_a, data) = (partition_path(&dev, 1), partition_path(&dev, 2), partition_path(&dev, 4));
 
         // 2. the disk
         svc.progress(Step::Partitioning, 0.0);
-        let script = format!(
-            "label: gpt\n\
-             size=1GiB, type={ESP_TYPE}, name=\"PYXIS-ESP\"\n\
-             size=3GiB, type={ROOT_TYPE}, name=\"pyxis_{ver}\"\n\
-             size=3GiB, type={ROOT_TYPE}, name=\"_empty\"\n\
-             type={DATA_TYPE}, name=\"pyxis-data\"\n",
-            ver = channel.version
-        );
-        at(Step::Partitioning, self.runner().run("wipefs", &["-a", &dev], None))?;
-        svc.progress(Step::Partitioning, 0.4);
-        at(Step::Partitioning, self.runner().run("sfdisk", &["--wipe", "always", &dev], Some(script.as_bytes())))?;
-        at(Step::Partitioning, self.runner().run("udevadm", &["settle"], None))?;
+        let board = self.paths().board();
+        let (esp, root_a, data) = match &board {
+            Some(board) => board_step(Step::Partitioning, self.board_partitions(board, &dev, &channel.version))?,
+            None => self.pc_partitions(&dev, &channel.version)?,
+        };
         svc.progress(Step::Partitioning, 0.7);
 
         // 3. the data partition's filesystem, inside LUKS when asked for
@@ -1242,13 +1265,21 @@ impl Run<'_> {
 
         // 5. the ESP
         svc.progress(Step::Bootloader, 0.0);
-        let esp_dir = self.paths().esp_mount();
-        at(Step::Bootloader, self.runner().run("mkfs.vfat", &["-F", "32", "-n", "PYXIS-ESP", &esp], None))?;
-        self.mount(Step::Bootloader, &[&esp, &esp_dir.to_string_lossy()], &esp_dir)?;
-        let esp_arg = format!("--esp-path={}", esp_dir.display());
-        at(Step::Bootloader, self.runner().run("bootctl", &["install", &esp_arg], None))?;
-        svc.progress(Step::Bootloader, 0.5);
-        self.copy_boot_files(&channel, &esp_dir)?;
+        match &board {
+            Some(board) => board_step(
+                Step::Bootloader,
+                self.runner().run(board, &["start", &esp, &root_a, &channel.boot.to_string_lossy()], None),
+            )?,
+            None => {
+                let esp_dir = self.paths().esp_mount();
+                at(Step::Bootloader, self.runner().run("mkfs.vfat", &["-F", "32", "-n", "PYXIS-ESP", &esp], None))?;
+                self.mount(Step::Bootloader, &[&esp, &esp_dir.to_string_lossy()], &esp_dir)?;
+                let esp_arg = format!("--esp-path={}", esp_dir.display());
+                at(Step::Bootloader, self.runner().run("bootctl", &["install", &esp_arg], None))?;
+                svc.progress(Step::Bootloader, 0.5);
+                self.copy_boot_files(&channel, &esp_dir)?;
+            }
+        }
         svc.progress(Step::Bootloader, 1.0);
 
         // 6. the data partition's contents and the account
@@ -1266,6 +1297,41 @@ impl Run<'_> {
         self.cleanup();
         svc.progress(Step::Finishing, 1.0);
         Ok(())
+    }
+
+    /// The whole disk, as a PC has it: (ESP, root A, data).
+    fn pc_partitions(&self, dev: &str, version: &str) -> std::result::Result<(String, String, String), StepError> {
+        let script = format!(
+            "label: gpt\n\
+             size=1GiB, type={ESP_TYPE}, name=\"PYXIS-ESP\"\n\
+             size=3GiB, type={ROOT_TYPE}, name=\"pyxis_{version}\"\n\
+             size=3GiB, type={ROOT_TYPE}, name=\"_empty\"\n\
+             type={DATA_TYPE}, name=\"pyxis-data\"\n"
+        );
+        at(Step::Partitioning, self.runner().run("wipefs", &["-a", dev], None))?;
+        self.svc.progress(Step::Partitioning, 0.4);
+        at(Step::Partitioning, self.runner().run("sfdisk", &["--wipe", "always", dev], Some(script.as_bytes())))?;
+        at(Step::Partitioning, self.runner().run("udevadm", &["settle"], None))?;
+        Ok((partition_path(dev, 1), partition_path(dev, 2), partition_path(dev, 4)))
+    }
+
+    /// What the machine's own program made of the disk. Only partitions of that
+    /// disk are taken from it: they are formatted next.
+    fn board_partitions(&self, board: &str, dev: &str, version: &str) -> Result<(String, String, String)> {
+        let out = self.runner().output(board, &["partition", dev, version])?;
+        let p: Vec<&str> = out.split_whitespace().collect();
+        let own = |s: &str| {
+            s.strip_prefix(dev).is_some_and(|n| {
+                let n = n.strip_prefix('p').unwrap_or(n);
+                !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())
+            })
+        };
+        match p[..] {
+            [esp, root, data] if own(esp) && own(root) && own(data) && esp != root && root != data && esp != data => {
+                Ok((esp.into(), root.into(), data.into()))
+            }
+            _ => bail!("{board} partition {dev} answered {out:?}"),
+        }
     }
 
     /// Step 1: the medium is there, signed, and its files are what the
@@ -1301,9 +1367,12 @@ impl Run<'_> {
 
         let version = at(Step::Checking, newest_version(&chan))?;
         let root_name = format!("pyxis_{version}.root.raw.xz");
-        let uki_name = format!("pyxis_{version}.efi");
+        let boot_name = match self.paths().board() {
+            Some(_) => format!("pyxis_{version}.boot.tar"),
+            None => format!("pyxis_{version}.efi"),
+        };
         let listed = parse_sums(&read_or_empty(&sums));
-        for (i, name) in [&root_name, &uki_name].into_iter().enumerate() {
+        for (i, name) in [&root_name, &boot_name].into_iter().enumerate() {
             let check = (|| -> Result<()> {
                 let want = listed.get(name.as_str()).ok_or_else(|| anyhow!("{name} is not in SHA256SUMS"))?;
                 let got = sha256_file(&chan.join(name))?;
@@ -1319,7 +1388,7 @@ impl Run<'_> {
             )?;
             svc.progress(Step::Checking, 0.3 + 0.35 * (i as f64 + 1.0));
         }
-        Ok(Channel { version, root_xz: chan.join(&root_name), uki: chan.join(&uki_name) })
+        Ok(Channel { version, root_xz: chan.join(&root_name), boot: chan.join(&boot_name) })
     }
 
     /// The UKI with its boot tries, the recovery UKI and `loader.conf`.
@@ -1329,7 +1398,7 @@ impl Run<'_> {
             Step::Bootloader,
             (|| -> Result<()> {
                 fs::create_dir_all(&linux)?;
-                fs::copy(&channel.uki, linux.join(format!("pyxis_{}+{UKI_TRIES}.efi", channel.version)))
+                fs::copy(&channel.boot, linux.join(format!("pyxis_{}+{UKI_TRIES}.efi", channel.version)))
                     .context("copying the system's boot entry")?;
                 let medium = self.paths().medium_mount();
                 match RECOVERY_CANDIDATES.iter().map(|c| medium.join(c)).find(|p| p.is_file()) {
@@ -1413,6 +1482,8 @@ mod tests {
         fail_on: Mutex<Option<String>>,
         lsblk: Mutex<String>,
         medium: Mutex<Option<String>>,
+        /// What the machine's own program answers to `partition`.
+        board: Mutex<String>,
     }
 
     impl Fake {
@@ -1439,6 +1510,10 @@ mod tests {
             match program {
                 "lsblk" => Ok(self.lsblk.lock().clone()),
                 "locale" => Ok("C\nC.utf8\nPOSIX\nen_US.utf8\nfr_FR.utf8\nde_DE.utf8\n".into()),
+                p if p.ends_with("/setup-board") => {
+                    self.record(format!("setup-board {}", args.join(" ")))?;
+                    Ok(self.board.lock().clone())
+                }
                 _ => bail!("unexpected output call {program} {args:?}"),
             }
         }
@@ -1880,6 +1955,80 @@ mod tests {
         fs::write(fx.paths().medium_mount().join("pyxis/SHA256SUMS"), "").unwrap();
         fx.svc.execute(fx.svc.prepare_install(&request(json!({}))).unwrap());
         assert_eq!(fx.finished()["ok"], false);
+    }
+
+    // ---- a machine that isn't a PC ------------------------------------------
+
+    /// A live session on a machine with a program of its own for the disk.
+    fn board(answer: &str) -> Fx {
+        let fx = live();
+        put(fx.root(), BOARD, "#!/bin/sh\n");
+        *fx.fake.board.lock() = answer.to_string();
+        let chan = fx.paths().medium_mount().join("pyxis");
+        fs::remove_file(chan.join("pyxis_0.7.0.efi")).unwrap();
+        fs::write(chan.join("pyxis_0.7.0.boot.tar"), b"start files").unwrap();
+        let sums = ["pyxis_0.7.0.root.raw.xz", "pyxis_0.7.0.boot.tar"]
+            .map(|n| format!("{}  {n}\n", sha256_file(&chan.join(n)).unwrap()));
+        fs::write(chan.join("SHA256SUMS"), sums.concat()).unwrap();
+        fx
+    }
+
+    #[test]
+    fn a_machine_with_its_own_program_never_has_its_whole_disk_erased() {
+        let fx = board("/dev/sdb1 /dev/sdb3 /dev/sdb7\n");
+        fx.svc.execute(fx.svc.prepare_install(&request(json!({}))).unwrap());
+        assert_eq!(fx.finished(), json!({"ok": true, "error": null}), "{:?}", fx.fake.calls());
+        let calls = fx.fake.calls();
+        let chan = format!("{}/pyxis", mnt(&fx, "medium"));
+        let own: Vec<&String> = calls.iter().filter(|c| c.contains("setup-board")).collect();
+        assert_eq!(own.len(), 2);
+        assert_eq!(own[0], "setup-board partition /dev/sdb 0.7.0");
+        assert!(own[1].ends_with(&format!("setup-board start /dev/sdb1 /dev/sdb3 {chan}/pyxis_0.7.0.boot.tar")));
+        for never in ["wipefs", "sfdisk", "mkfs.vfat", "bootctl"] {
+            assert!(!calls.iter().any(|c| c.starts_with(never)), "{never}: {calls:?}");
+        }
+        for (what, before) in [
+            ("mkfs.ext4 -F -q -L pyxis-data /dev/sdb7".to_string(), "write_image"),
+            (format!("write_image {chan}/pyxis_0.7.0.root.raw.xz /dev/sdb3"), "setup-board start"),
+        ] {
+            let at = |s: &str| calls.iter().position(|c| c.contains(s)).unwrap_or_else(|| panic!("no {s}: {calls:?}"));
+            assert!(at(&what) < at(before));
+        }
+    }
+
+    #[test]
+    fn only_partitions_of_the_chosen_disk_are_taken_from_it() {
+        for answer in [
+            "", "/dev/sdb1 /dev/sdb3", "/dev/sdb1 /dev/sdb3 /dev/sdc7", "/dev/sdb1 /dev/sdb3 /dev/sdb",
+            "/dev/sdb1 /dev/sdb3 /dev/sdb3", "/dev/sdb1 /dev/sdb3 /dev/sdb7 /dev/sdb8", "/dev/sdb1 /dev/sdb3 /dev/sdb7x",
+        ] {
+            let fx = board(answer);
+            fx.svc.execute(fx.svc.prepare_install(&request(json!({}))).unwrap());
+            let error = "This tablet's storage could not be set up. The logs on the install stick say more.";
+            assert_eq!(fx.finished(), json!({"ok": false, "error": error}), "{answer:?}");
+            assert!(!fx.fake.calls().iter().any(|c| c.starts_with("mkfs")), "{answer:?} was formatted");
+        }
+    }
+
+    #[test]
+    fn why_the_machines_own_program_stopped_is_said() {
+        let r: Result<()> = CommandRunner.run("sh", &["-c", "echo 'the battery is at 12 %' >&2; exit 1"], None);
+        assert_eq!(
+            board_step(Step::Partitioning, r).unwrap_err().user,
+            "This tablet's storage could not be set up: the battery is at 12 %. The logs on the install stick say more."
+        );
+    }
+
+    #[test]
+    fn a_disk_that_cannot_be_written_is_not_offered() {
+        let lsblk = r#"{"blockdevices":[
+          {"name":"sda","path":"/dev/sda","type":"disk","size":127607504896,"model":"UFS","ro":false},
+          {"name":"sdb","path":"/dev/sdb","type":"disk","size":8388608,"model":"UFS","ro":true},
+          {"name":"sdc","path":"/dev/sdc","type":"disk","size":31037849600,"model":"Stick","ro":true,
+           "children":[{"name":"sdc3","type":"part","size":1,"label":"PYXIS_W737"}]}]}"#;
+        let disks = parse_disks(lsblk, &BTreeMap::new()).unwrap();
+        assert_eq!(disks.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), ["/dev/sda", "/dev/sdc"]);
+        assert!(disks[1].boot_medium);
     }
 
     // ---- what lands in the data partition ---------------------------------

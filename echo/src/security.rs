@@ -132,6 +132,8 @@ pub enum AccessRule {
     Capability(&'static str),
     /// Requires all named Nova capabilities in the peer's app manifest/grants.
     All(&'static [&'static str]),
+    /// Requires all of the first, or else the second alone.
+    AllOr(&'static [&'static str], &'static str),
     /// One app alone, whatever others declare (Root and Shell pass, as ever).
     App(&'static str),
     /// Restricted to privileged peers: `Tier::Root` or `Tier::Shell`.
@@ -202,7 +204,9 @@ pub fn access_rule(destination: &str, method: &str) -> AccessRule {
             "sleep" | "wake" | "setScreenBrightness" | "setScreenTimeout" => {
                 AccessRule::Capability("power")
             }
-            "shutdown" | "reboot" => AccessRule::All(POWER_WRITE_CAPS),
+            "shutdown" => AccessRule::All(POWER_WRITE_CAPS),
+            // The Setup app too: it restarts into what it installed.
+            "reboot" => AccessRule::AllOr(POWER_WRITE_CAPS, "system:setup"),
             _ => AccessRule::SystemOnly,
         },
         "org.pyxis.network" => match method {
@@ -513,7 +517,8 @@ pub fn check_method_call_with_context(
                 ));
             }
         }
-        AccessRule::All(caps) => {
+        AccessRule::AllOr(_, alone) if has_capability(ctx.granted_capabilities, alone) => {}
+        AccessRule::All(caps) | AccessRule::AllOr(caps, _) => {
             for cap in caps {
                 if !has_capability(ctx.granted_capabilities, cap) {
                     return Err(format!(
@@ -954,6 +959,11 @@ mod tests {
             Some(&serde_json::json!({ "appId": "com.pyxis.hello" })),
             hello_ctx
         ).is_ok());
+        // The Setup app restarts what it installed, with what its manifest declares.
+        let setup_caps = cap_vec(&["system:setup", "power"]);
+        let setup_ctx = AppCallContext { app_id: Some("org.pyxis.setup"), granted_capabilities: Some(&setup_caps) };
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "reboot", None, setup_ctx).is_ok());
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "shutdown", None, setup_ctx).is_err());
         // Power without settings:write never allows shutdown.
         let power_only = cap_vec(&["power"]);
         let power_ctx = AppCallContext {
@@ -962,6 +972,7 @@ mod tests {
         };
         assert!(check_method_call_with_context(&app, "org.pyxis.power", "sleep", None, power_ctx).is_ok());
         assert!(check_method_call_with_context(&app, "org.pyxis.power", "shutdown", None, power_ctx).is_err());
+        assert!(check_method_call_with_context(&app, "org.pyxis.power", "reboot", None, power_ctx).is_err());
     }
 
     #[tokio::test]

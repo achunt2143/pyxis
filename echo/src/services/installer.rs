@@ -109,11 +109,7 @@ impl InstallerService {
             Err(_) => None,
         };
         let Some(bus) = bus else { return };
-        tokio::spawn(async move {
-            if let Err(e) = bus.emit_signal(INSTALLER_IFACE, signal_name, payload).await {
-                tracing::warn!("installer signal '{}' failed: {}", signal_name, e);
-            }
-        });
+        bus.queue_signal(INSTALLER_IFACE, signal_name, payload);
     }
 
     fn progress(&self, package: &str, phase: &str, message: &str) {

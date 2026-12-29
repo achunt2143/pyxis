@@ -1158,12 +1158,7 @@ impl AppHost {
             None => return,
         };
         let payload = session.to_json();
-        // Fire-and-forget on the runtime so we don't block the caller.
-        tokio::spawn(async move {
-            if let Err(e) = bus.emit_signal(APPHOST_IFACE, signal_name, payload).await {
-                tracing::warn!("AppHost signal '{}' failed: {}", signal_name, e);
-            }
-        });
+        bus.queue_signal(APPHOST_IFACE, signal_name, payload);
     }
 
     fn apps_root() -> PathBuf {

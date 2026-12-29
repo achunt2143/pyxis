@@ -25,6 +25,7 @@ pub mod accounts;
 pub mod privilege;
 pub mod update;
 pub mod setup;
+pub mod watch;
 
 // Re-exports for convenience
 pub use filesystem::FilesystemService;

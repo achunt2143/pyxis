@@ -162,6 +162,11 @@ fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let no_pong = args.iter().any(|a| a == "--no-pong");
     args.retain(|a| a != "--no-pong");
+    // `--color RRGGBB`: a plain picture, to see or measure what a screen does with it.
+    let color = args.iter().position(|a| a == "--color").map_or(0xff34_4a5e, |i| {
+        let rgb = args.drain(i..(i + 2).min(args.len())).nth(1);
+        0xff00_0000 | rgb.and_then(|c| u32::from_str_radix(&c, 16).ok()).unwrap_or(0)
+    });
     let pong_after = args.iter().position(|a| a == "--pong-after").map(|i| {
         let secs: u64 = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(10);
         args.drain(i..(i + 2).min(args.len()));
@@ -267,7 +272,7 @@ fn main() {
                         _ => (480, 300),
                     };
                     if drawn != Some((w, h)) {
-                        let buffer = solid_buffer(&shm, &qh, w, h, 0xff34_4a5e);
+                        let buffer = solid_buffer(&shm, &qh, w, h, color);
                         surface.attach(Some(&buffer), 0, 0);
                         surface.damage_buffer(0, 0, w, h);
                         surface.commit();
@@ -289,7 +294,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: pyxis-wlprobe globals | bind NAME INTERFACE | toplevel APP_ID SECS | window APP_ID SECS [--no-pong | --pong-after SECS]");
+            eprintln!("usage: pyxis-wlprobe globals | bind NAME INTERFACE | toplevel APP_ID SECS | window APP_ID SECS [--no-pong | --pong-after SECS] [--color RRGGBB]");
             exit(2);
         }
     }

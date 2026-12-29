@@ -200,15 +200,7 @@ fn emit_signal_global(signal_name: &str, payload: Value) {
 
 fn install_bus_signal_sender(bus: Arc<IPCBus>) {
     let sender: SignalSender = Arc::new(move |signal_name: &str, payload: Value| {
-        let bus = bus.clone();
-        let name = signal_name.to_string();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                if let Err(e) = bus.emit_signal(PRIVILEGE_SERVICE, &name, payload).await {
-                    tracing::warn!("privilege signal '{}' failed: {}", name, e);
-                }
-            });
-        }
+        bus.queue_signal(PRIVILEGE_SERVICE, signal_name, payload);
     });
     *signal_slot().write() = Some(sender);
 }
@@ -806,16 +798,8 @@ impl PrivilegeService {
 
     fn emit(&self, signal_name: &str, payload: Value) {
         if let Some(bus) = &self.bus {
-            let bus = bus.clone();
-            let name = signal_name.to_string();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    if let Err(e) = bus.emit_signal(PRIVILEGE_SERVICE, &name, payload).await {
-                        tracing::warn!("privilege signal '{}' failed: {}", name, e);
-                    }
-                });
-                return;
-            }
+            bus.queue_signal(PRIVILEGE_SERVICE, signal_name, payload);
+            return;
         }
         emit_signal_global(signal_name, payload);
     }

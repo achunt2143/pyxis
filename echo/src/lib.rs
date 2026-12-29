@@ -66,6 +66,9 @@ pub struct IPCBus {
     broadcast_senders: Arc<DashMap<String, mpsc::Sender<Message>>>,
     external_services: Arc<DashMap<String, String>>,
     legacy: legacy_names::LegacyNames,
+    /// [`IPCBus::queue_signal`]'s signals, and the end `start` sends them from.
+    queued_signals: mpsc::UnboundedSender<Message>,
+    queued_signals_rx: std::sync::Mutex<Option<mpsc::UnboundedReceiver<Message>>>,
 }
 
 // pub type HandlerFn = Box<dyn Fn(Message) -> Pin<Box<dyn Future<Output = Result<Message>> + Send>> + Send + Sync>;
@@ -112,6 +115,8 @@ impl IPCBus {
         let dbus_compat = Arc::new(DBusCompatLayer::new()?);
         let signal_bus = Arc::new(SignalBus::new()?);
 
+        let (queued_signals, queued_signals_rx) = mpsc::unbounded_channel();
+
         let bus = IPCBus {
             registry,
             router,
@@ -124,6 +129,8 @@ impl IPCBus {
             connection_senders: Arc::new(DashMap::new()),
             broadcast_senders: Arc::new(DashMap::new()),
             legacy: legacy_names::LegacyNames::new(),
+            queued_signals,
+            queued_signals_rx: std::sync::Mutex::new(Some(queued_signals_rx)),
         };
 
         tracing::info!("IPC Bus initialized successfully");
@@ -131,8 +138,19 @@ impl IPCBus {
     }
 
     /// Start the IPC bus daemon
-    pub async fn start(&self) -> Result<()> {
+    pub async fn start(self: &Arc<Self>) -> Result<()> {
         self.transport.bind().await?;
+        if let Some(mut queued) = self.queued_signals_rx.lock().ok().and_then(|mut rx| rx.take()) {
+            let bus = Arc::downgrade(self);
+            tokio::spawn(async move {
+                while let Some(message) = queued.recv().await {
+                    let Some(bus) = bus.upgrade() else { break };
+                    if let Err(e) = bus.send_signal(message).await {
+                        tracing::warn!("queued signal failed: {e}");
+                    }
+                }
+            });
+        }
         // tracing::info!("IPC Bus listening on: {:?}", self.transport. .socket_path());
         Ok(())
     }
@@ -408,7 +426,21 @@ impl IPCBus {
         data: serde_json::Value,
     ) -> Result<()> {
         tracing::debug!("Emitting signal: {}.{}", interface, signal_name);
-        let message = Message::signal(interface, signal_name, data)?;
+        self.send_signal(Message::signal(interface, signal_name, data)?).await
+    }
+
+    /// Emit a signal from code that can't wait, on any thread. They go out one
+    /// after the other in the order they were given. A task for each let them
+    /// pass one another: a terminal heard "seq is running" after "nothing is
+    /// running", and kept showing it.
+    pub fn queue_signal(&self, interface: &str, signal_name: &str, data: serde_json::Value) {
+        match Message::signal(interface, signal_name, data) {
+            Ok(message) => drop(self.queued_signals.send(message)),
+            Err(e) => tracing::warn!("signal {interface}.{signal_name} failed: {e}"),
+        }
+    }
+
+    async fn send_signal(&self, message: Message) -> Result<()> {
         self.signal_bus.broadcast(message.clone()).await?;
         // Real fix (2026-07-07): signal_bus().broadcast() alone only
         // reaches in-process Rust subscribers -- this is the single

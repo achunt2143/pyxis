@@ -34,6 +34,8 @@ use serde_json::Value;
 
 pub const TIME_IFACE: &str = "org.pyxis.time";
 pub const SIGNAL_TIMEZONE_CHANGED: &str = "TimezoneChanged";
+/// The clock was set, by the time server usually. Sent by `watch.rs`.
+pub const SIGNAL_CLOCK_CHANGED: &str = "ClockChanged";
 
 /// The settings key holding a location the user set (lane S's schema).
 pub const LOCATION_SETTING: &str = "pyxis.location";

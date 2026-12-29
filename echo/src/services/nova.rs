@@ -178,6 +178,43 @@ fn seed_profile(seed: &Path, profiles_root: &Path, app_id: &str) -> Result<bool>
     done.map(|()| true)
 }
 
+/// Which vela scripts this image has (`scripts/vela-id.sh`), and which ones the
+/// profiles were last used with.
+const VELA_ID: &str = "/usr/share/pyxis/vela-id";
+const VELA_ID_SEEN: &str = "/var/lib/pyxis/nova/vela-id";
+
+/// Gecko keeps its scripts compiled in each profile and drops them only for a
+/// new build number, so after an update that changed scripts alone the apps
+/// went on running the old ones. Clear those copies when the image's scripts
+/// are not the ones last seen. Runs as Echo starts, before any app does.
+/// Returns how many profiles had one.
+fn drop_old_scripts(image: &Path, seen: &Path, profiles_root: &Path) -> Result<usize> {
+    let Ok(id) = fs::read_to_string(image) else {
+        return Ok(0);
+    };
+    if fs::read_to_string(seen).is_ok_and(|s| s == id) {
+        return Ok(0);
+    }
+    let mut dropped = 0;
+    for entry in fs::read_dir(profiles_root).into_iter().flatten().flatten() {
+        // The desktop's is new at every start, and may be in use by now.
+        if entry.file_name().to_str().is_none_or(is_shell_app) || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        // The profile is the app's to write: a link here is removed, not followed.
+        match fs::remove_dir_all(entry.path().join("startupCache")) {
+            Ok(()) => dropped += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("clear the cache of {}", entry.path().display())),
+        }
+    }
+    if let Some(dir) = seen.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(seen, id).with_context(|| format!("write {}", seen.display()))?;
+    Ok(dropped)
+}
+
 /// An app opens its own pages, not addresses someone typed, so it doesn't
 /// keep the browser's lists of dangerous sites and trackers. Each app fetched
 /// its own copy as it first started, which on a USB stick kept the disk busy
@@ -1193,14 +1230,9 @@ impl Nova {
     }
 
     fn emit(&self, signal_name: &'static str, payload: Value) {
-        let Some(bus) = self.bus_snapshot() else {
-            return;
-        };
-        tokio::spawn(async move {
-            if let Err(e) = bus.emit_signal(NOVA_IFACE, signal_name, payload).await {
-                tracing::warn!("Nova signal '{}' failed: {}", signal_name, e);
-            }
-        });
+        if let Some(bus) = self.bus_snapshot() {
+            bus.queue_signal(NOVA_IFACE, signal_name, payload);
+        }
     }
 
     // ---------- Registry / discovery ----------
@@ -1230,6 +1262,11 @@ impl Nova {
     /// contract). Bad manifests are skipped with a warning, not a hard
     /// failure — one broken app can't wedge discovery for the rest.
     pub fn reload(&self) -> Result<usize> {
+        match drop_old_scripts(Path::new(VELA_ID), Path::new(VELA_ID_SEEN), Path::new(PROFILES_ROOT)) {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("nova: vela's scripts are new: cleared the old ones from {n} profiles"),
+            Err(e) => tracing::warn!("nova: old scripts may still be in use: {e:#}"),
+        }
         let mut found: HashMap<String, RegistryEntry> = HashMap::new();
         for (root, tier) in [
             (Path::new(SYSTEM_APPS_ROOT), AppTier::System),
@@ -3505,6 +3542,40 @@ mod tar_tests {
     }
 
     #[test]
+    fn an_update_of_velas_scripts_reaches_apps_that_ran_before() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = |p: &str| tmp.path().join(p);
+        let (image, seen, root) = (at("vela-id"), at("nova/vela-id"), at("profiles"));
+        for app in ["org.pyxis.files", "org.pyxis.browser", "org.pyxis.bloom"] {
+            fs::create_dir_all(root.join(app).join("startupCache")).unwrap();
+            fs::write(root.join(app).join("places.sqlite"), "mine").unwrap();
+        }
+        // An app can leave a link where its cache was.
+        fs::create_dir_all(at("elsewhere")).unwrap();
+        fs::write(at("elsewhere/keep"), "").unwrap();
+        fs::create_dir_all(root.join("org.example.sly")).unwrap();
+        std::os::unix::fs::symlink(at("elsewhere"), root.join("org.example.sly/startupCache")).unwrap();
+        let drop = || drop_old_scripts(&image, &seen, &root).unwrap();
+
+        assert_eq!(drop(), 0, "an image that does not say");
+        assert!(root.join("org.pyxis.files/startupCache").exists());
+        fs::write(&image, "one\n").unwrap();
+        assert_eq!(drop(), 3);
+        for app in ["org.pyxis.files", "org.pyxis.browser"] {
+            assert!(!root.join(app).join("startupCache").exists());
+            assert_eq!(fs::read_to_string(root.join(app).join("places.sqlite")).unwrap(), "mine");
+        }
+        assert!(root.join("org.pyxis.bloom/startupCache").exists(), "the desktop may be running");
+        assert!(at("elsewhere/keep").exists() && !root.join("org.example.sly/startupCache").exists());
+
+        // Once for each update, not at every start.
+        fs::create_dir_all(root.join("org.pyxis.files/startupCache")).unwrap();
+        assert_eq!(drop(), 0);
+        fs::write(&image, "two\n").unwrap();
+        assert_eq!(drop(), 1);
+    }
+
+    #[test]
     fn no_profile_surfaces_telemetry_infobar() {
         // --enable-release ESR builds show a 51px data-submission notification
         // bar unless both the shell and app profiles bypass it.
@@ -3907,6 +3978,32 @@ mod tar_tests {
                  so declaring it grants nothing"
             );
         }
+    }
+
+    #[test]
+    fn what_the_bridge_lets_an_app_call_echo_lets_it_call_too() {
+        // Two tables decide the same call. Where Echo's asks for more, an app passes the first
+        // and is refused by the second, on a device only: the Setup app's Restart button did
+        // nothing for six weeks. Every row where Echo is meant to ask for more is named here,
+        // beside the shell's own (which no other app calls, though the Installer could).
+        use crate::security::{access_rule, AccessRule};
+        const STRICTER: &[(&str, &str)] = &[("power", "shutdown"), ("power", "reboot"), ("settings", "getAll")];
+        const SHELL_ONLY: &[&str] = &["windows:manage", "appManager:manage", "appManager:install"];
+        let src = repo_file("gecko/patches/pyxis/toolkit/actors/PyxisBridgeParent.sys.mjs");
+        let mut wrong = Vec::new();
+        for (service, method, capability) in js_capability_table(&src, "BRIDGE_CAPABILITIES") {
+            let rule = access_rule(&format!("org.pyxis.{service}"), &method);
+            let agrees = match rule {
+                AccessRule::Public | AccessRule::App(_) => true,
+                AccessRule::Capability(cap) if capability.as_deref() == Some(cap) => true,
+                AccessRule::SystemOnly => capability.as_deref().is_some_and(|cap| SHELL_ONLY.contains(&cap)),
+                _ => STRICTER.contains(&(service.as_str(), method.as_str())),
+            };
+            if !agrees {
+                wrong.push(format!("{service}.{method}: the bridge asks {capability:?}, Echo {rule:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

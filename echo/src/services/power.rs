@@ -13,6 +13,7 @@ use std::process::Command;
 
 /// Kernel entry point for suspend-to-RAM.
 const POWER_STATE: &str = "/sys/power/state";
+const NO_SLEEP: &str = "/usr/lib/pyxis/no-sleep";
 const SYSTEMD_BOOTED_MARKER: &str = "/run/systemd/system";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +105,15 @@ impl PowerService {
     /// "silently did nothing", and the old `systemctl suspend` shell-out
     /// reported success either way.
     pub fn sleep() -> Result<Value> {
+        // A machine that is known not to wake up again says so in its image.
+        if let Ok(reason) = std::fs::read_to_string(NO_SLEEP) {
+            return Ok(json!({
+                "success": false,
+                "supported": false,
+                "action": "sleep",
+                "error": reason.trim()
+            }));
+        }
         let states = std::fs::read_to_string(POWER_STATE).map_err(|e| {
             anyhow!("Suspend is unsupported: {} is unreadable ({})", POWER_STATE, e)
         })?;
@@ -147,7 +157,9 @@ impl PowerService {
         }))
     }
 
-    /// Battery level and charge state, or `present: false` on a machine with
+    /// Battery level and charge state, and whether there is power from outside:
+    /// a battery that has had enough stops charging with the cable still in (the
+    /// Galaxy Book2's at 86%). `present: false` on a machine with
     /// no battery (a desktop, or the QEMU target, where `/sys/class/power_supply`
     /// is typically empty).
     ///
@@ -156,31 +168,12 @@ impl PowerService {
     /// temperature, so the shell drew a half-full battery icon on hardware
     /// that has none.
     pub fn get_battery_status() -> Result<Value> {
-        // `acpi` is not in the Pyxis image; this stays as a first choice for
-        // hosts that do have it, and the sysfs path below is the real one.
-        if let Ok(output) = Command::new("acpi").arg("-b").output() {
-            let output_str = String::from_utf8_lossy(&output.stdout);
-            if let Some((level, charging)) = parse_acpi_battery(&output_str) {
-                return Ok(json!({
-                    "present": true,
-                    "level": level,
-                    "charging": charging
-                }));
-            }
-        }
-
-        let Some((level, charging)) = read_battery_from_sysfs() else {
-            return Ok(json!({
-                "present": false,
-                "level": Value::Null,
-                "charging": false
-            }));
-        };
-
+        let reading = read_battery(Path::new("/sys/class/power_supply"));
         Ok(json!({
-            "present": true,
-            "level": level,
-            "charging": charging
+            "present": reading.battery.is_some(),
+            "level": reading.battery.map(|(level, _)| level),
+            "charging": reading.battery.is_some_and(|(_, charging)| charging),
+            "plugged": reading.plugged
         }))
     }
 
@@ -206,7 +199,7 @@ impl PowerService {
             .and_then(|s| s.trim().parse::<u32>().ok())
             .ok_or_else(|| anyhow!("Backlight {} reports no max_brightness", backlight.display()))?;
 
-        let scaled = (brightness as f32 / 100.0 * max as f32).round() as u32;
+        let scaled = backlight_level(brightness, max);
         std::fs::write(backlight.join("brightness"), scaled.to_string())
             .map_err(|e| anyhow!("Failed to set brightness on {}: {}", backlight.display(), e))?;
 
@@ -297,6 +290,11 @@ fn run_halt(action: &str, delay: Option<u64>) -> Result<()> {
     Ok(())
 }
 
+/// Never quite off: 0 is black on some screens, the slider to undo it included.
+fn backlight_level(percent: u32, max: u32) -> u32 {
+    ((percent as f32 / 100.0 * max as f32).round() as u32).max(max.div_ceil(50))
+}
+
 /// First backlight device the kernel exposes.
 ///
 /// Not hardcoded to `intel_backlight`: that path exists only on Intel
@@ -310,63 +308,75 @@ fn backlight_device() -> Option<std::path::PathBuf> {
         .find(|path| path.join("max_brightness").exists())
 }
 
-/// Parse `acpi -b` output, or `None` if it reported no battery.
-fn parse_acpi_battery(output: &str) -> Option<(u32, bool)> {
-    for line in output.lines() {
-        if line.contains("Battery") {
-            // Parse: "Battery 0: Discharging, 85%, 02:15:00 remaining"
-            let level = line
-                .split(',')
-                .nth(1)
-                .and_then(|percent_part| percent_part.trim().split('%').next())
-                .and_then(|percent_str| percent_str.parse().ok())?;
-
-            return Some((level, line.contains("Charging") || line.contains("Full")));
-        }
-    }
-
-    None
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Supplies {
+    /// Level and whether it is charging.
+    battery: Option<(u32, bool)>,
+    /// A charger, or a powered USB-C port, says it is giving power.
+    plugged: bool,
 }
 
-/// Read the first real battery under `/sys/class/power_supply`, or `None` if
-/// the machine has none.
-///
-/// Scans rather than hardcoding `BAT0`: the name is firmware-assigned and is
-/// routinely `BAT1` (or `CMB0` on some laptops). Entries are filtered by
-/// `type == Battery` so an AC adapter -- which has no `capacity` -- isn't
-/// mistaken for one.
-fn read_battery_from_sysfs() -> Option<(u32, bool)> {
-    let supplies = std::fs::read_dir("/sys/class/power_supply").ok()?;
-
-    for entry in supplies.filter_map(|entry| entry.ok()) {
-        let path = entry.path();
-
-        let is_battery = std::fs::read_to_string(path.join("type"))
-            .map(|t| t.trim() == "Battery")
-            .unwrap_or(false);
-        if !is_battery {
+/// `root` is `/sys/class/power_supply`.
+fn read_battery(root: &Path) -> Supplies {
+    let mut found = Supplies::default();
+    let Ok(supplies) = std::fs::read_dir(root) else {
+        return found;
+    };
+    for path in supplies.filter_map(|entry| Some(entry.ok()?.path())) {
+        let read = |name: &str| {
+            std::fs::read_to_string(path.join(name)).map(|s| s.trim().to_string()).unwrap_or_default()
+        };
+        // A mouse's or a pen's own battery.
+        if read("scope") == "Device" {
             continue;
         }
-
-        let Some(capacity) = std::fs::read_to_string(path.join("capacity"))
-            .ok()
-            .and_then(|s| s.trim().parse::<u32>().ok())
-        else {
-            continue;
-        };
-
-        let status = std::fs::read_to_string(path.join("status")).unwrap_or_default();
-        let charging = status.contains("Charging") || status.contains("Full");
-
-        return Some((capacity, charging));
+        if read("type") != "Battery" {
+            found.plugged |= read("online").parse::<u32>().is_ok_and(|online| online > 0);
+        } else if let (None, Ok(level)) = (found.battery, read("capacity").parse()) {
+            let status = read("status");
+            found.battery = Some((level, status == "Charging" || status == "Full"));
+        }
     }
-
-    None
+    found
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_darkest_brightness_can_still_be_seen() {
+        assert_eq!(backlight_level(100, 1023), 1023);
+        assert_eq!(backlight_level(50, 1023), 512);
+        assert_eq!(backlight_level(0, 1023), 21);
+        assert_eq!(backlight_level(0, 7), 1);
+    }
+
+    #[test]
+    fn a_battery_that_had_enough_is_still_plugged_in() {
+        let root = tempfile::tempdir().unwrap();
+        let supply = |name: &str, files: &[(&str, &str)]| {
+            let dir = root.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            for (file, value) in files {
+                std::fs::write(dir.join(file), format!("{value}\n")).unwrap();
+            }
+        };
+        assert_eq!(read_battery(root.path()), Supplies::default());
+        assert_eq!(read_battery(Path::new("/nowhere")), Supplies::default());
+        supply("mouse", &[("type", "Battery"), ("scope", "Device"), ("capacity", "12"), ("status", "Discharging")]);
+        assert_eq!(read_battery(root.path()).battery, None);
+        supply("charger", &[("type", "Mains"), ("online", "1")]);
+        supply("port", &[("type", "USB"), ("online", "0")]);
+        supply("battery", &[("type", "Battery"), ("capacity", "86"), ("status", "Not charging")]);
+        assert_eq!(read_battery(root.path()), Supplies { battery: Some((86, false)), plugged: true });
+        supply("charger", &[("online", "0")]);
+        supply("battery", &[("capacity", "85"), ("status", "Discharging")]);
+        assert_eq!(read_battery(root.path()), Supplies { battery: Some((85, false)), plugged: false });
+        supply("port", &[("online", "1")]);
+        supply("battery", &[("status", "Charging")]);
+        assert_eq!(read_battery(root.path()), Supplies { battery: Some((85, true)), plugged: true });
+    }
 
     #[test]
     fn halt_command_spec_uses_systemctl_under_systemd() {

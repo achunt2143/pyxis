@@ -377,10 +377,12 @@ fn hide_paths(paths: &[PathBuf], private_tmp: bool) {
             eprintln!("pyxis-wlctx: no mount namespace, paths stay visible: {}", std::io::Error::last_os_error());
             return;
         }
-        // Mounts made below must not propagate back to the host.
+        // Mounts made below must not reach the host, but the host's must reach the app,
+        // an unmount above all: with a private copy the app holds on to every USB drive
+        // that was there when it started, and one ejected since is still in use.
         let root = CString::new("/").unwrap();
-        if libc::mount(std::ptr::null(), root.as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) != 0 {
-            eprintln!("pyxis-wlctx: cannot make mounts private, paths stay visible: {}", std::io::Error::last_os_error());
+        if libc::mount(std::ptr::null(), root.as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_SLAVE, std::ptr::null()) != 0 {
+            eprintln!("pyxis-wlctx: cannot keep mounts from the host, paths stay visible: {}", std::io::Error::last_os_error());
             return;
         }
     }

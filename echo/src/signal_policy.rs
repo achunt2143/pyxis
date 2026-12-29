@@ -57,7 +57,10 @@ pub fn signal_rule(interface: &str, signal: &str) -> SignalRule {
         ("media", "NowPlayingChanged") => Capability("media:control"),
         ("media", "CommandRequested") => Addressed("media"),
         ("settings", "SettingChanged") => Public,
-        ("time", "TimezoneChanged") => Public,
+        ("time", "TimezoneChanged" | "ClockChanged") => Public,
+        // What `network.getStatus` and `power.getBatteryStatus` answer.
+        ("network", "StatusChanged") => Capability("network:read"),
+        ("power", "BatteryChanged") => Public,
         ("session", "LockChanged" | "UnlockFailed") => Capability("windows:manage"),
         ("privilege", "PrivilegeRequested") => Capability("windows:manage"),
         ("privilege", "PrivilegeChanged") => Public,

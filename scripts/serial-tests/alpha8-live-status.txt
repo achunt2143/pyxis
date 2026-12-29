@@ -1,0 +1,52 @@
+# Alpha 8: the desktop is told when the network, the clock or the sound changes
+# (echo/src/services/watch.rs). Before, it asked every 30 seconds. The battery
+# goes the same way, but this machine has none.
+#
+#   scripts/serial-test.py --memory 4096 --image target/mkosi/pyxis.raw --script scripts/serial-tests/alpha8-live-status.txt
+#
+# LOOK at live-*: each is taken about a second after its change. The status strip
+# and Settings behind it must both show the new state.
+
+net() { echo-cli call org.pyxis.network "$1" --interface org.pyxis.network --args "${2:-{\}}"; }
+geom() { echo-cli call org.pyxis.evo ListWindows --interface org.pyxis.evo --args '{}' | awk -v app="$1" '/"app_id"/ { on = index($0, "\"" app "\"") > 0 } on && /"(x|y|width|height)":/ { gsub(/[",:]/, ""); v[$1] = $2 } /}/ { if (on) { print v["x"], v["y"], v["width"], v["height"]; exit } on = 0 }'; }
+session() { setpriv --reuid=1000 --regid=1000 --clear-groups env XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+# told WHAT COMMAND: do it, and say whether everybody heard of it within a second.
+told() { p=$1; shift; n=$(grep -c "$p" /run/heard); "$@" > /dev/null 2>&1; for i in $(seq 20); do [ "$(grep -c "$p" /run/heard)" -gt "$n" ] && { echo "TOLD $p"; return; }; sleep 0.05; done; echo "NOT-TOLD $p"; }
+
+echo "=== an access point that nothing has joined, and Settings on Network ==="
+modprobe mac80211_hwsim radios=2; sleep 4; nmcli dev set wlan1 managed no; nft flush ruleset; systemctl stop systemd-timesyncd
+printf '[Match]\nName=wlan1\n[Network]\nAddress=10.9.0.1/24\nDHCPServer=yes\n' > /run/systemd/network/10-ap.network; networkctl reload
+printf 'network={\n ssid="Pyxis Test"\n mode=2\n frequency=2412\n key_mgmt=WPA-PSK\n psk="mochi-mochi"\n}\n' > /run/ap.conf; wpa_supplicant -B -i wlan1 -c /run/ap.conf > /dev/null
+rm -f /var/lib/pyxis/profiles/org.pyxis.settings/xulstore.json
+#!must sessionId
+echo-cli call org.pyxis.nova Launch --interface org.pyxis.nova --args '{"appId":"org.pyxis.settings"}' | grep -E 'sessionId|Error'
+i=0; while [ $i -lt 40 ] && [ -z "$(geom org.pyxis.settings)" ]; do sleep .5; i=$((i+1)); done; sleep 15; geom org.pyxis.settings
+#!pointer click 160 400
+(echo-cli watch --seconds 900 > /run/heard 2>&1 &); sleep 6
+#!shot live-0-wired
+echo "=== the cable goes, Wi-Fi comes, Wi-Fi goes ==="
+WIRE=$(basename $(ls -d /sys/class/net/en* /sys/class/net/eth* 2>/dev/null | head -1)); echo "wire $WIRE"
+#!must TOLD "connected":false
+told '"connected":false' ip link set $WIRE down; sleep 0.5
+#!shot live-1-offline
+#!must TOLD "ssid":"Pyxis Test"
+told '"ssid":"Pyxis Test"' net connectWifi '{"ssid":"Pyxis Test","password":"mochi-mochi"}'; sleep 0.5
+#!shot live-2-wifi
+#!must TOLD "connected":false
+told '"connected":false' nmcli dev disconnect wlan0; sleep 0.5
+#!shot live-3-offline
+echo "=== the clock is set, as a time server would ==="
+date
+#!must TOLD ClockChanged
+told ClockChanged date -s '+3 hours'; sleep 1; date
+#!shot live-4-clock
+echo "=== another program sets the volume, and headphones appear ==="
+#!must TOLD "volume":37
+told '"volume":37' session wpctl set-volume @DEFAULT_AUDIO_SINK@ 37%
+#!must TOLD Pretend-Headphones
+told Pretend-Headphones session pactl load-module module-null-sink sink_name=phones sink_properties=device.description=Pretend-Headphones
+echo "=== nothing was refused, and nothing is told twice while nothing changes ==="
+#!must REFUSED 0
+echo "REFUSED $(cat /var/log/vela.log /var/log/echo.log | grep -c 'denied.*\(StatusChanged\|BatteryChanged\|ClockChanged\)')"
+#!must AT-REST 0
+n=$(grep -c . /run/heard); sleep 35; m=$(grep -c . /run/heard); tail -n $((m - n)) /run/heard | cut -c1-200; echo "AT-REST $(tail -n $((m - n)) /run/heard | grep -c 'StatusChanged\|BatteryChanged\|ClockChanged\|OutputChanged')"

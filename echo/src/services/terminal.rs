@@ -96,7 +96,6 @@ struct TerminalSession {
 pub struct TerminalService {
     sessions: RwLock<HashMap<String, TerminalSession>>,
     bus: RwLock<Option<Arc<IPCBus>>>,
-    runtime: RwLock<Option<tokio::runtime::Handle>>,
     /// Whether the status ticker thread is running; it exits when the last
     /// session closes and the next `open` starts it again.
     ticker_running: AtomicBool,
@@ -110,7 +109,6 @@ impl TerminalService {
         Self {
             sessions: RwLock::new(HashMap::new()),
             bus: RwLock::new(None),
-            runtime: RwLock::new(None),
             ticker_running: AtomicBool::new(false),
             #[cfg(test)]
             emitted: std::sync::Mutex::new(Vec::new()),
@@ -122,17 +120,9 @@ impl TerminalService {
         SERVICE.get_or_init(|| Arc::new(TerminalService::new()))
     }
 
-    /// Wire the bus AND capture a tokio runtime handle — the PTY reader
-    /// runs on a plain OS thread (blocking `read()`, not async), so it
-    /// needs a `Handle` to hop back onto the async runtime to actually
-    /// call `bus.emit_signal`, the same pattern evo's `echo_ipc.rs` uses
-    /// for its own sync-context signal emission.
     pub fn set_bus(&self, bus: Arc<IPCBus>) {
         if let Ok(mut slot) = self.bus.write() {
             *slot = Some(bus);
-        }
-        if let Ok(mut slot) = self.runtime.write() {
-            *slot = Some(tokio::runtime::Handle::current());
         }
     }
 
@@ -140,21 +130,12 @@ impl TerminalService {
         self.bus.read().ok().and_then(|g| g.clone())
     }
 
-    fn runtime_snapshot(&self) -> Option<tokio::runtime::Handle> {
-        self.runtime.read().ok().and_then(|g| g.clone())
-    }
-
     fn emit(&self, signal_name: &'static str, payload: Value) {
         #[cfg(test)]
         self.emitted.lock().unwrap().push((signal_name, payload.clone()));
-        let (Some(bus), Some(handle)) = (self.bus_snapshot(), self.runtime_snapshot()) else {
-            return;
-        };
-        handle.spawn(async move {
-            if let Err(e) = bus.emit_signal(TERMINAL_IFACE, signal_name, payload).await {
-                tracing::warn!("Terminal signal '{}' failed: {}", signal_name, e);
-            }
-        });
+        if let Some(bus) = self.bus_snapshot() {
+            bus.queue_signal(TERMINAL_IFACE, signal_name, payload);
+        }
     }
 
     /// Open a new PTY-backed shell session. Returns the new `terminalId`.

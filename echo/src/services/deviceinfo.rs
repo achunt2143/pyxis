@@ -148,12 +148,17 @@ impl DeviceInfoService {
         }))
     }
 
+    /// How full the device is, or the filesystem at `mount` when one is named.
+    ///
+    /// The device's own storage is what `/var` is on. `/` is only the read-only copy of the
+    /// system on an installed Pyxis: 3 GB, whatever the drive, and nothing of the user's.
     pub fn get_storage_info(mount: Option<&str>) -> Result<Value> {
+        let measured = mount.unwrap_or("/var");
         let mount = mount.unwrap_or("/");
-        
+
         let output = Command::new("df")
             .arg("-B1")
-            .arg(mount)
+            .arg(measured)
             .output()
             .map_err(|e| anyhow!("Failed to get storage info: {}", e))?;
 
@@ -316,5 +321,20 @@ mod os_release_tests {
         assert_eq!(info["name"], "Linux");
         assert_eq!(info["version"], "Unknown");
         assert_eq!(info["build"], "Unknown");
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    /// Settings showed the 3 GB system copy as the whole device on every installed Pyxis.
+    #[test]
+    fn the_device_is_the_storage_that_var_is_on() {
+        let device = DeviceInfoService::get_storage_info(None).unwrap();
+        let var = DeviceInfoService::get_storage_info(Some("/var")).unwrap();
+        assert_eq!(device["total"], var["total"]);
+        assert_eq!(device["mount"], "/");
+        assert_eq!(var["mount"], "/var");
     }
 }
