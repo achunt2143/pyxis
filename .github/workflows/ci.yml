@@ -27,7 +27,8 @@ jobs:
             libinput-dev libseat-dev libgbm-dev libdrm-dev libegl-dev \
             libgles-dev libgl-dev libxcb1-dev libxcb-render0-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev \
-            libcrypt-dev libssl-dev libdbus-1-dev libsystemd-dev
+            libcrypt-dev libssl-dev libdbus-1-dev libsystemd-dev \
+            libdisplay-info-dev libpixman-1-dev
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
