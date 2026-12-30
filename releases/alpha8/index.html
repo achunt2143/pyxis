@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pyxis alpha 8</title>
+<meta name="description" content="Alpha 8 (First impressions): one animation from power-on to the desktop, sounds and a logo of its own, and Vela with a start page that knows it.">
+<style>
+:root{--bg:#fafbfc;--fg:#1c2230;--mut:#5b6577;--line:#dde2ea;--code:#eef1f6;--acc:#2f6fed}
+@media(prefers-color-scheme:dark){:root{--bg:#0e121b;--fg:#e4e8f0;--mut:#98a2b5;--line:#262d3b;--code:#171d29;--acc:#7aa5ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 80px}
+h1,h2,h3,h4{line-height:1.25;margin:2em 0 .6em}h1{margin-top:0;font-size:2.1rem}
+h2{border-bottom:1px solid var(--line);padding-bottom:.3em}
+a{color:var(--acc)}hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+code{background:var(--code);padding:.12em .35em;border-radius:5px;font-size:.88em}
+pre{background:var(--code);padding:14px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:var(--mut)}
+</style></head><body><main>
+<p><a href="../../">&larr; Pyxis docs</a> &middot; <a href="../../history/alpha8/">Alpha 8 tour &rarr;</a></p>
+<h1>Pyxis alpha 8</h1>
+<p>Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from the moment you press the power button. One animation runs from power-on to the desktop, every sound is Pyxis's own, and one logo and one voice reach every screen.</p>
+<h2>Highlights</h2>
+<ul>
+<li>
+<strong>One start, from the maker's logo to your desktop.</strong> The computer maker's logo stays on screen while the triangle, square and circle move beneath it. When the desktop is ready the logo makes way for the Pyxis animation, played in time with Flow, and the desktop opens out of its last picture. No text appears. Shutting down and restarting run it backwards.</li>
+<li>
+<strong>Pyxis's own sounds.</strong> The start-up sound, alerts, notifications and window sounds are original recordings, checked for loudness in CI. <strong>Settings → Sound</strong> has the alert volume, a switch for the start-up sound, a visual alert, and optional window sounds that Evo plays as each animation starts.</li>
+<li>
+<strong>A logo.</strong> The three shapes over the name, taken from the last picture of the animation. It is in Setup, Settings → About, Recovery, the install disc and the docs, with files and rules in <code>brand/</code>.</li>
+<li>
+<strong>A faster start.</strong> The reference VM went from power-on to the desktop in about 10 seconds against a budget of 12, and a suite now fails when the budget is passed.</li>
+<li>
+<strong>Real computers.</strong> Pyxis now has the drivers a laptop needs: Wi-Fi, touchpad, touchscreen, graphics and sound. With no driver for the graphics chip it draws in software, where it used to stop on the splash.</li>
+<li>
+<strong>Every sentence in one place.</strong> All of the shell's and the apps' wording is in a catalogue (<code>words/en</code>), ready for translation, and a lint stops new text from skipping it.</li>
+</ul>
+<h2>Apps</h2>
+<ul>
+<li>
+<strong>Vela opens on a page that knows your browser.</strong> Open tabs, bookmarks and history sit beside the clock and the search box, built from Remochi's own controls. Pick an open tab to go to it, type an address that is already open and you land in that tab, and add, remove or clear without leaving the page. The list stays inside Vela: no app or website can ask for it, and a private window shows none of it. New profiles start with five bookmarks of ours in place of Mozilla's.</li>
+<li>
+<strong>Vela's window looks like Pyxis.</strong> Tabs overlap like our panels, the address bar and its suggestions match the start page, and the window and start page follow your Light, Dark or Auto setting. The start page shows your wallpaper, too. New profiles search with DuckDuckGo until you choose something else. Menus, downloads and Vela's settings pages still have Firefox's look.</li>
+<li>
+<strong>Notes, Contacts and Tasks are one family.</strong> Places, the list and the item you're on sit side by side as panes, and a narrow window shows one at a time. Today, Yesterday and Earlier are divided by a dotted line, and each app keeps its own colour.</li>
+<li>
+<strong>Settings tells you how things stand.</strong> Every section in the list says its state now ("Dark · Aurora", "Connected to Home"), and longer matters such as the time zone, your password, displays and app permissions open in a pane beside their section. If system access is open, the network is down or you have no password, Settings offers the way there.</li>
+<li>
+<strong>Search finds your things again.</strong> Just type on the desktop, and notes, contacts and tasks come up beside your apps. Alpha 6 and 7 had lost them.</li>
+<li>The <strong>App Installer</strong> is rebuilt on Remochi's time line, with what an app may do shown before you install it.</li>
+<li>
+<strong>Title bars and cards say what is open</strong>: "Notes · Groceries", "Files · Documents", "Settings · Sound".</li>
+<li>Deleting a note, contact or task names it first, and a save that fails offers <strong>Retry</strong>.</li>
+<li>The Terminal tells you when its shell didn't start, and Enter tries again.</li>
+<li>Remochi 0.7.0 and Duyo 1.4.0.</li>
+</ul>
+<h2>The desktop</h2>
+<ul>
+<li>
+<strong>It tells you at once.</strong> Wi-Fi, a cable, the battery and the charger show as they change. The desktop used to look every 30 seconds.</li>
+<li>
+<strong>The power button locks.</strong> A short press locks and darkens the screen, and puts a computer that can sleep to sleep. Hold it for the power options. It used to turn the computer off.</li>
+<li>
+<strong>Volume, mute and media keys</strong> work over any app and on the lock screen, and what is playing shows in quick settings and there too.</li>
+<li>
+<strong>Windows are easier to grab.</strong> The pointer shows where a window can be resized, a finger can do it from a wider edge, and a pen works on the frame like a mouse.</li>
+<li>
+<strong>Updates say more.</strong> Pyxis looks for a new version once a day and sends a notification. <strong>Settings → Updates</strong> says what is new and how far the download is.</li>
+<li>
+<strong>Cards show their windows.</strong> A card could stay blank when its app had only just opened.</li>
+<li>
+<strong>Apps are apps, not browser windows.</strong> Vela's own keys (find, caret browsing, developer tools, close tab) and its page menu are gone from the apps, the desktop and the lock screen. Password fields no longer offer to make up and save a password. The browser keeps its tools.</li>
+</ul>
+<h2>Safer</h2>
+<ul>
+<li>The lock screen no longer opens the developer tools with F12, and Ctrl+F4 can't leave it black.</li>
+<li>If the desktop restarts while the screen is locked, the lock page is the first thing it draws.</li>
+<li>Once you have an account, the built-in one can't unlock your desktop.</li>
+<li>Your Wi-Fi password is on no command line and in no log.</li>
+</ul>
+<h2>Quieter underneath</h2>
+<ul>
+<li>No Pyxis window asks Mozilla for experiments any more. Certificate revocations and blocklists still arrive.</li>
+<li>Evo no longer waits for Echo to start, and Nova saves its app accounts once instead of once per app: on a slow disk that wait was most of the start.</li>
+<li>Nothing on screen waits for a slow disk, and a new app starts from a ready-made profile.</li>
+<li>After a hang, the logs of the start before are still there.</li>
+<li>Apps pick up their new scripts after an update. Those used before the update could keep the old ones.</li>
+<li>
+<strong>Recovery</strong> has the live wallpaper's night behind it, Lato type and the logo's shapes.</li>
+</ul>
+<h2>Good to know</h2>
+<ul>
+<li>Hold <strong>Space</strong> as the computer starts for the boot menu: Pyxis versions, Pyxis Recovery and the firmware settings. It is systemd-boot's plain menu.</li>
+<li>With no maker's logo to show, the shapes appear in the middle of the screen.</li>
+<li>The image includes AMD's and Intel's graphics firmware, which is free to share but not open source. Without it many graphics chips show little or nothing.</li>
+<li>Pyxis learns how long your computer takes to start a sound. The first start can sound a little late, and the next ones begin with the picture.</li>
+<li>Pyxis also runs on one ARM tablet, the Samsung Galaxy Book2 (SM-W737V), where it has been installed, updated from Settings and used through the day. That version is not for download, because it holds Samsung's firmware.</li>
+<li>A keyboard's airplane mode key switches Wi-Fi off without saying so, and it stays off after a restart. Press the key again to get it back.</li>
+<li>Still to come: pairing Bluetooth devices, sleep on every computer, a volume and brightness indicator (alpha 9), and notifications you can act on (alpha 10).</li>
+</ul>
+<h2>Known issues</h2>
+<ul>
+<li>
+<strong>This ISO is a development build</strong>, like alpha 7's. The console and the serial port open a root shell with no password, on the live medium and on every computer installed from it. Packages install unsigned, and updates are checked against the development key. Use it in a VM or on a spare computer, not on one you share. A release build waits on the offline release key.</li>
+<li>
+<strong>There is no public update server yet.</strong> A computer that runs alpha 7 is not offered alpha 8. Install it from the ISO.</li>
+<li>
+<strong>Few computers have been tried</strong>: one Intel laptop, started from a USB stick, and the tablet. The installer has written to a disk only in a VM and on the tablet.</li>
+<li>On the tablet an app takes about three seconds to open, and its window is white until it has drawn.</li>
+<li>
+<strong>In QEMU, the installer's last step can freeze the screen or turn it black.</strong> The install finishes all the same, and the disk starts. It is QEMU's bug (10.2.1 with virgl), and real computers don't have it.</li>
+<li>On a serial console the disk passphrase is shown as it is typed. The screen is not affected.</li>
+</ul>
+<h2>Trying it</h2>
+<p>Download <code>pyxis-0.8.0-alpha8.iso.xz</code> from the GitHub release, check it against <code>pyxis-0.8.0-alpha8.iso.xz.sha256</code>, and unpack it:</p>
+<div class="highlight highlight-source-shell"><pre>sha256sum -c pyxis-0.8.0-alpha8.iso.xz.sha256
+xz -d pyxis-0.8.0-alpha8.iso.xz</pre></div>
+<p>To try it in a VM with QEMU (the firmware's path is Debian's and Ubuntu's):</p>
+<div class="highlight highlight-source-shell"><pre>qemu-img create -f qcow2 pyxis.qcow2 32G
+cp /usr/share/OVMF/OVMF_VARS_4M.fd pyxis-vars.fd
+qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file=pyxis-vars.fd \
+  -device virtio-vga-gl -display gtk,gl=on \
+  -device virtio-tablet-pci -device virtio-keyboard-pci \
+  -audio driver=pipewire,model=hda \
+  -drive file=pyxis.qcow2,if=virtio -cdrom pyxis-0.8.0-alpha8.iso</pre></div>
+<p>To try it on a spare computer, write it to a USB stick, which erases the stick, and start the computer from it with Secure Boot off.</p>
+<p>Choose "Try or install Pyxis" and the installer opens by itself. Pyxis needs a disk of at least 16 GiB.</p>
+<p>To build it yourself: <code>make image-dev &amp;&amp; make iso</code> writes <code>target/iso/pyxis-&lt;version&gt;.iso</code>.</p>
+<p>For pictures, open the <a href="../../history/alpha8/">alpha 8 tour</a>, and the <a href="../../feature-guide/">feature guide</a> for everything Pyxis does.</p></main></body></html>

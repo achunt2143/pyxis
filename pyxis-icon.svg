@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Pyxis">
+  <path fill="#000" d="M64 0H240A16 16 0 0 1 256 16V192A64 64 0 0 1 192 256H64A64 64 0 0 1 0 192V64A64 64 0 0 1 64 0Z"/>
+  <g transform="translate(14 84) scale(1.375)"><path d="M8 14H56L32 54Z" fill="#ffb80d" stroke="#5d4305" stroke-width="2" stroke-linejoin="round"/></g>
+  <g transform="translate(84 84) scale(1.375)"><rect x="11" y="11" width="42" height="42" rx="6" fill="#69cdff" stroke="#33647c" stroke-width="2" stroke-linejoin="round"/></g>
+  <g transform="translate(154 84) scale(1.375)"><circle cx="32" cy="32" r="22" fill="#ff4a4a" stroke="#a12c2c" stroke-width="2" stroke-linejoin="round"/></g>
+</svg>
