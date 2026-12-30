@@ -115,7 +115,14 @@ class Film:
         box = [v * PX for v in (x, y, x + wide, y + high)]
         how = Image.Resampling.LANCZOS if (box[2] - box[0]) < im.width * 0.98 else Image.Resampling.BICUBIC
         out = np.asarray(im.resize((self.w, self.h), how, box=box)).copy()
+        if "dark" in shot:                      # [from, to] of the width: a real room falls into black there
+            out = (out * self.falloff(*shot["dark"])).astype(np.uint8)
         return out
+
+    @functools.lru_cache(maxsize=4)
+    def falloff(self, a, b):
+        k = np.clip((np.linspace(0, 1, self.w, dtype=np.float32) - a) / (b - a), 0, 1)
+        return (1 - k * k * (3 - 2 * k))[None, :, None]
 
     # -- what is not a take -----------------------------------------------------
     def device(self, shot, beats):

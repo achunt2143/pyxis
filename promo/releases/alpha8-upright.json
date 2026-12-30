@@ -234,9 +234,40 @@
    ]
   },
   {
-   "kind": "device",
-   "note": "FILMED TONIGHT: hands, screen, real room",
-   "beats": 4
+   "take": "device-start",
+   "beats": 4,
+   "map": [
+    [
+     0,
+     1.748
+    ],
+    [
+     1,
+     2.24
+    ],
+    [
+     2,
+     3.05
+    ],
+    [
+     4,
+     4.2
+    ]
+   ],
+   "camera": [
+    [
+     0,
+     475,
+     405,
+     1
+    ],
+    [
+     4,
+     475,
+     405,
+     1.04
+    ]
+   ]
   },
   {
    "kind": "end",
@@ -263,17 +294,18 @@
   },
   {
    "text": "ON A REAL",
-   "at": 28.3,
-   "beats": 3.6,
-   "size": 84,
-   "y": 820
+   "at": 29,
+   "beats": 2.9,
+   "size": 88,
+   "y": 1610,
+   "shade": 0.72
   },
   {
    "text": "DEVICE.",
-   "at": 28.7,
-   "beats": 3.2,
-   "size": 84,
-   "y": 940
+   "at": 29.4,
+   "beats": 2.5,
+   "size": 88,
+   "y": 1735
   }
  ],
  "audio": {

@@ -98,4 +98,4 @@ python3 -B promo/film/cue.py quit
 
 Takes go to `target/film/takes/` (not in git, about 2.6 GB). Real devices are filmed with
 `film/device.sh`, which puts the owner's things aside first and back afterwards;
-`film/clip.py CLIP NAME` makes the camera's clip a take. `film/thumb.py` draws the thumbnail.
+`film/clip.py CLIP NAME --from S --to S` makes a stretch of the camera's clip a take. `film/thumb.py` draws the thumbnail.

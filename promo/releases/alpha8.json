@@ -771,9 +771,76 @@
    ]
   },
   {
-   "kind": "device",
-   "beats": 12,
-   "note": "FILMED TONIGHT: hands, screen, real room"
+   "take": "device-start",
+   "beats": 8,
+   "map": [
+    [
+     0,
+     0.273
+    ],
+    [
+     4,
+     2.24
+    ],
+    [
+     5.2,
+     3.15
+    ],
+    [
+     8,
+     4.55
+    ]
+   ],
+   "camera": [
+    [
+     0,
+     700,
+     428,
+     1.06
+    ],
+    [
+     8,
+     690,
+     424,
+     1.09
+    ]
+   ],
+   "dark": [
+    0.6,
+    0.71
+   ]
+  },
+  {
+   "take": "device-day",
+   "beats": 4,
+   "map": [
+    [
+     0,
+     0.5
+    ],
+    [
+     4,
+     3.75
+    ]
+   ],
+   "camera": [
+    [
+     0,
+     690,
+     424,
+     1.06
+    ],
+    [
+     4,
+     680,
+     418,
+     1.1
+    ]
+   ],
+   "dark": [
+    0.6,
+    0.71
+   ]
   },
   {
    "take": "finale",
@@ -886,9 +953,20 @@
    "shade": 0.94
   },
   {
-   "text": "ON A REAL DEVICE.",
-   "at": 86,
-   "beats": 7
+   "text": "ON A REAL",
+   "at": 88,
+   "beats": 7.6,
+   "left": 1318,
+   "y": 486,
+   "size": 70
+  },
+  {
+   "text": "DEVICE.",
+   "at": 88.4,
+   "beats": 7.2,
+   "left": 1318,
+   "y": 584,
+   "size": 70
   }
  ]
 }

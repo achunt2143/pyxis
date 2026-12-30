@@ -36,7 +36,7 @@ before the drop and bar 40 the drop, at 80.196 s. From the third bar on the film
 | 0:22 | 1 | 39 | The music breathes in. Every window blurs away, the clock stands alone | | Screen lock |
 | 0:24 | 6 | 40-45 | **The drop.** Unlock on it, then one thing a bar, each at another time of day: now playing (evening), just type (noon), the apps (dawn), a message (night), show desktop and back (evening) | | Screen unlock, Message |
 | 0:35 | 3 | 46-48 | "Pyxis is ready to download", Settings fills its line, the ring closes, the ring opens: the new version | IT UPDATES ITSELF. | Notification, Shutdown |
-| 0:41 | 3 | 49-51 | A real device in a dark room | ON A REAL DEVICE. | |
+| 0:41 | 3 | 49-51 | A real device in a dark room: it starts, and on the second bar its ring opens and lights the keyboard; then a day passes behind an open app | ON A REAL DEVICE. | |
 | 0:47 | 2 | 52-53 | Everything open flies into the cards, one is picked, then all of it gives way to the sky | | |
 | 0:51 | 3 | 54-57 | White. The three shapes land, PYXIS ALPHA 8, the closing line | | the track's own tail |
 
@@ -99,7 +99,15 @@ network, so nobody's hands are in the picture and a take can be done again exact
   tasks are put aside on the device (renamed, not touched) and Ada's shown instead;
   `restore` puts them back. `promo/film/device.sh ADDRESS prepare|play|lock|restart|restore`.
 
-Without them the cut is 51 seconds.
+**Done on 2026-12-29, 22:06 to 22:09**, in one recording of four minutes. Used are the
+start (from the first ring on, so the maker's name is never seen) and the day. The phone
+filmed in HDR and dropped to 30 pictures a second in the dark; `film/clip.py` brings its
+colours to ordinary ones. The right of the picture falls into black (`dark` in the
+config), where the title stands and a box in the room was. The day runs at 1.65 times
+its speed, and the second after the ring opens, when the camera was blinded, at 1.5.
+
+Seen on the device and left out: apps took about three seconds to appear and showed white
+before they painted, so Contacts was photographed white for its card.
 
 ## The closing line
 
