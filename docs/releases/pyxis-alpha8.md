@@ -78,7 +78,23 @@ sha256sum -c pyxis-0.8.0-alpha8.iso.xz.sha256
 xz -d pyxis-0.8.0-alpha8.iso.xz
 ```
 
-Then start `pyxis-0.8.0-alpha8.iso` in a VM with UEFI firmware, 4 GB of memory and a blank disk of at least 16 GiB (`scripts/serial-tests/alpha7-install/README.md` has a QEMU command line), or write it to a USB stick and start a spare computer from it. Writing it erases the stick. Choose "Try or install Pyxis" and the installer opens by itself.
+To try it in a VM with QEMU (the firmware's path is Debian's and Ubuntu's):
+
+```bash
+qemu-img create -f qcow2 pyxis.qcow2 32G
+cp /usr/share/OVMF/OVMF_VARS_4M.fd pyxis-vars.fd
+qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file=pyxis-vars.fd \
+  -device virtio-vga-gl -display gtk,gl=on \
+  -device virtio-tablet-pci -device virtio-keyboard-pci \
+  -audio driver=pipewire,model=hda \
+  -drive file=pyxis.qcow2,if=virtio -cdrom pyxis-0.8.0-alpha8.iso
+```
+
+To try it on a spare computer, write it to a USB stick, which erases the stick, and start the computer from it with Secure Boot off.
+
+Choose "Try or install Pyxis" and the installer opens by itself. Pyxis needs a disk of at least 16 GiB.
 
 To build it yourself: `make image-dev && make iso` writes `target/iso/pyxis-<version>.iso`.
 
