@@ -16,7 +16,11 @@ jobs:
     name: cargo test and clippy
     runs-on: ubuntu-latest
     # The project moves to Debian 13, so build where it will be built.
-    container: debian:trixie
+    # Echo is root on a device, and reads the folder of a shell that runs as the
+    # user; a container's root may not without this.
+    container:
+      image: debian:trixie
+      options: --cap-add SYS_PTRACE
     steps:
       - name: System packages
         run: |
@@ -35,7 +39,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: cargo test --workspace
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
       - name: cargo clippy --workspace
         # Warnings (about 75 today) do not fail it; errors do. Add
         # `-- -D warnings` once the warnings are cleaned up.
