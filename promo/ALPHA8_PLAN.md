@@ -44,7 +44,8 @@ The upright cut (`releases/alpha8-upright.json`, 1080x1920, 20 s): the start-up 
 day on the drop, now playing, just type, the apps, a message, the real device, end.
 
 The thumbnail (`film/thumb.py`): the start-up's ring opening from black onto the sky, with
-the three shapes in it. Two versions: at dusk and at dawn.
+the three shapes in it. Andrew chose the one at dawn:
+`pyxis_alpha8_thumbnail.png`.
 
 ## How it is filmed
 
