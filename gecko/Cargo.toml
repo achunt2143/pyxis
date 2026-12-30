@@ -28,8 +28,6 @@ env_logger = { workspace = true }
 # Graphics
 gl = { workspace = true }
 glutin = { workspace = true, features = ["wayland"] }
-# JavaScript interop
-neon = { version = "0.10", features = ["default"] }
 # Storage
 rusqlite = { version = "0.30", features = ["bundled"] }
 # Concurrency
