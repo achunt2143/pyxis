@@ -11,6 +11,8 @@ Design rationale for most entries below is in `CLAUDE.md` and `docs/internal/`.
 
 ## [Unreleased]
 
+## [0.8.0-alpha8] - 2026-12-29
+
 Alpha 8 ("First impressions"). Release notes: `docs/releases/pyxis-alpha8.md`.
 
 ### Added (Alpha 8)

@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pyxis alpha 8</title>
+<meta name="description" content="Pyxis alpha 8: first impressions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400;1,700&display=swap">
+<link rel="icon" type="image/svg+xml" href="../../pyxis-icon.svg">
+<style>
+/* Layout: a long guided walk; each feature is a text column beside its screenshot, framed in Pyxis's waterdrop corner (16 4 16 16). */
+:root {
+  --paper: #f5f3f6;
+  --card: #ffffff;
+  --ink: #26222b;
+  --quiet: #6b6473;
+  --line: #e1dce5;
+  --chip: #ebe7ee;
+  --red: #e23d3d;      /* the spinner's red, deepened for text */
+  --blue: #2a7ea6;     /* the spinner's blue, deepened for text */
+  --yellow: #c98a00;   /* the spinner's yellow, deepened for text */
+  --red-fill: #ff4a4a;
+  --blue-fill: #69cdff;
+  --yellow-fill: #ffb80d;
+  --shadow: 0 1px 2px rgba(38,34,43,.06), 0 10px 30px rgba(38,34,43,.10);
+  --display: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --body: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+  --drop: 16px 4px 16px 16px;
+  --drop-sm: 10px 3px 10px 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+    --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141218; --card: #1e1b23; --ink: #ece9e3; --quiet: #a59fae; --line: #2f2b36; --chip: #26232c;
+  --red: #ff7a7a; --blue: #7fd3ff; --yellow: #ffc845;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--body); font-size: 17px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* ---------- top ---------- */
+header.top { padding-block: 56px 28px; display: grid; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 14px; color: var(--quiet); font-size: 13px; letter-spacing: .32em; text-transform: uppercase; }
+.brand .shapes { display: inline-flex; gap: 6px; }
+h1 { font-family: var(--display); font-weight: 300; font-size: clamp(56px, 11vw, 120px); letter-spacing: .28em; line-height: 1; margin-right: -.28em; }
+.lede { font-size: clamp(19px, 2.3vw, 23px); max-width: 42ch; color: var(--ink); }
+.lede em { font-style: italic; font-weight: 700; }
+.hero-shot { margin-top: 8px; }
+
+nav.chapters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px 0; }
+nav.chapters a {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink);
+  background: var(--chip); padding: 7px 14px 7px 11px; border-radius: var(--drop-sm); font-size: 14px;
+}
+nav.chapters a:hover { background: var(--line); }
+
+/* ---------- shots ---------- */
+.shot {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in;
+  border-radius: var(--drop); overflow: hidden; box-shadow: var(--shadow); line-height: 0;
+}
+.shot img { width: 100%; height: auto; display: block; }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+figcaption { font-size: 14px; color: var(--quiet); line-height: 1.45; }
+
+/* ---------- chapters ---------- */
+section.chapter { padding-block: 72px 8px; border-top: 1px solid var(--line); margin-top: 56px; }
+.chapter-head { display: grid; gap: 12px; margin-bottom: 40px; max-width: 62ch; }
+.eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: .28em; text-transform: uppercase; color: var(--quiet); }
+h2 { font-family: var(--display); font-weight: 300; font-size: clamp(34px, 5vw, 52px); letter-spacing: .18em; text-transform: uppercase; line-height: 1.1; }
+.chapter-head p { color: var(--quiet); font-size: 18px; }
+
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; padding-block: 36px; }
+.feature + .feature { border-top: 1px dashed var(--line); }
+.feature.flip > .text { order: 2; }
+.feature.wide { grid-template-columns: 1fr; }
+.feature .text { display: grid; gap: 14px; min-width: 0; }
+h3 { font-weight: 700; font-size: 24px; line-height: 1.25; }
+.def { font-size: 18px; }
+.def em { font-style: italic; font-weight: 700; }
+ul.can { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ul.can li { position: relative; padding-left: 22px; }
+ul.can li::before {
+  content: ""; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px;
+  border-radius: 4px 1px 4px 4px; background: var(--blue-fill);
+}
+
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+
+footer { padding-block: 64px 72px; color: var(--quiet); font-size: 14px; border-top: 1px solid var(--line); margin-top: 72px; display: grid; gap: 6px; }
+
+/* lightbox */
+dialog#zoom { padding: 0; border: 0; background: transparent; max-width: min(1400px, 96vw); width: 96vw; }
+dialog#zoom::backdrop { background: rgba(10, 8, 14, .82); }
+dialog#zoom img { width: 100%; height: auto; display: block; border-radius: var(--drop); }
+dialog#zoom p { color: #ece9e3; font-size: 15px; padding-top: 10px; text-align: center; }
+
+@media (max-width: 860px) {
+  .feature, .feature.flip { grid-template-columns: 1fr; gap: 22px; }
+  .feature.flip > .text { order: 0; }
+}
+@media (max-width: 520px) {
+  .duo { grid-template-columns: 1fr; }
+  h1 { letter-spacing: .18em; margin-right: -.18em; }
+}
+
+/* history additions */
+.pager { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pager a { text-decoration: none; display: grid; gap: 2px; padding: 14px 18px; background: var(--card);
+  border-radius: var(--drop); box-shadow: var(--shadow); min-width: 0; color: var(--ink); }
+.pager a small { color: var(--quiet); font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+.pager a:hover { background: var(--chip); }
+.pager .next { margin-left: auto; text-align: right; }
+.crumb { font-size: 14px; } .crumb a { text-decoration: none; }
+.note { background: var(--card); border-radius: var(--drop); box-shadow: var(--shadow); padding: 18px 22px; color: var(--quiet); font-size: 15px; }
+.note b { color: var(--ink); }
+ul.not li::before { background: var(--red-fill); }
+ul.came li::before { background: var(--yellow-fill); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="tri" viewBox="0 0 14 14"><path d="M1.5 2.5h11L7 12z" /></symbol>
+    <symbol id="sq" viewBox="0 0 14 14"><rect x="2" y="2" width="10" height="10" rx="1.5" /></symbol>
+    <symbol id="ci" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" /></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+<header class="top">
+  <p class="crumb"><a href="../../">Pyxis docs</a> &rsaquo; <a href="../">Release history</a></p>
+  <div class="brand">
+    <span class="shapes" aria-hidden="true"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg></span>
+    Alpha 8 &middot; December 2026
+  </div>
+  <h1>ALPHA 8</h1>
+  <p class="lede">First impressions: how Pyxis <em>looks</em>, <em>sounds</em> and <em>reads</em> from the moment you press the power button.</p>
+  <figure class="hero-shot">
+    <button class="shot" type="button"><img src="shots/start-name.webp" alt="The start of Pyxis: a glowing triangle, square and circle over the name PYXIS, inside two widening rings of light" width="1280" height="720"></button>
+    <figcaption>The last picture of the start, just before the desktop opens out of it.</figcaption>
+  </figure>
+  <nav class="chapters" aria-label="Sections">
+    <a href="#did"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</a>
+    <a href="#not"><svg width="12" height="12" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</a>
+    <a href="#next"><svg width="12" height="12" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</a>
+    <a href="../../releases/alpha8/"><svg width="12" height="12" fill="var(--yellow-fill)"><use href="#tri"/></svg>Release notes</a>
+  </nav>
+  <p class="note"><b>About these pictures.</b> Taken in QEMU from alpha 8 images. The people, songs and sites in them are made up, and so is the update.</p>
+</header>
+
+<section class="chapter" id="did">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--yellow-fill)"><use href="#tri"/></svg>What it did</div>
+    <h2>First impressions</h2>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>One start, to the beat</h3>
+      <p class="def">The triangle, square and circle move from the first second. When the desktop is ready they orbit, meet and leave the name behind, in time with <em>Flow</em>, and the desktop opens out of that picture.</p>
+      <ul class="can">
+        <li>On a computer whose firmware shows its maker's logo, the logo stays while the shapes move beneath it.</li>
+        <li>Shutting down and restarting run it backwards.</li>
+        <li>About ten seconds from power-on to the desktop in the reference VM. A suite fails when it takes more than twelve.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/start-shapes.webp" alt="A black screen with a small triangle, square and circle in a row" loading="lazy" width="1280" height="720"></button>
+        <figcaption>While the system starts.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/start-orbit.webp" alt="The three shapes in orbit, each with a ring of light in its own colour" loading="lazy" width="1280" height="720"></button>
+        <figcaption>Each click of the tune sends out a ring.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>A sound of its own</h3>
+      <p class="def">The start-up sound, alerts, notifications and window sounds are Pyxis's own recordings, so public images finally carry them.</p>
+      <ul class="can">
+        <li><em>Settings &rarr; Sound</em> has the alert volume, the start-up sound, optional window sounds and a visual alert.</li>
+        <li>The volume, mute and media keys work over any app and on the lock screen.</li>
+        <li>What is playing shows in quick settings and on the lock screen.</li>
+      </ul>
+    </div>
+    <figure>
+        <button class="shot" type="button"><img src="shots/now-playing.webp" alt="Quick settings over Notes and Tasks, with a song playing and its controls at the top" loading="lazy" width="1280" height="720"></button>
+        <figcaption>Quick settings, with a song on.</figcaption>
+      </figure>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>A logo</h3>
+      <p class="def">The last picture of the animation, at rest: the three shapes over the name.</p>
+      <ul class="can">
+        <li>It is in Setup, <em>Settings &rarr; About</em>, Recovery and the install disc.</li>
+      </ul>
+    </div>
+    <figure>
+        <button class="shot" type="button"><img src="shots/first-boot.webp" alt="Welcome to Pyxis: the triangle, square and circle over the name PYXIS, version 0.8.0-alpha8, and a Get started button" loading="lazy" width="1280" height="800"></button>
+        <figcaption>First-boot setup.</figcaption>
+      </figure>
+  </div>
+
+  <div class="feature wide">
+    <div class="text">
+      <h3>One family of apps</h3>
+      <p class="def">Notes, Contacts and Tasks show places, the list and the item you're on as panes side by side. A narrow window shows one at a time.</p>
+      <ul class="can">
+        <li>Title bars and cards say what is open: "Notes &middot; Weekend plans".</li>
+        <li>Settings says how each section stands, right in its list.</li>
+        <li>Every sentence comes from one catalogue, ready for translation.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <button class="shot" type="button"><img src="shots/contacts.webp" alt="Contacts with its categories, the list of five people and Maya Chen open" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Contacts.</figcaption>
+      </figure>
+      <figure>
+        <button class="shot" type="button"><img src="shots/settings.webp" alt="Settings on its Appearance page, each section in the list with its state beneath" loading="lazy" width="1280" height="800"></button>
+        <figcaption>Settings.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>Vela opens on a page that knows it</h3>
+      <p class="def">Open tabs, bookmarks and history sit beside the clock and the search box, under your own wallpaper.</p>
+      <ul class="can">
+        <li>No website or app can ask for that list, and a private window shows none of it.</li>
+        <li>The window follows your light, dark or auto setting.</li>
+        <li>Apps are no longer browser windows: the developer tools, find and close-tab keys are gone from them.</li>
+      </ul>
+    </div>
+    <figure>
+        <button class="shot" type="button"><img src="shots/vela.webp" alt="Vela in the dark theme with two tabs, the time, a search box and a grid of bookmarks" loading="lazy" width="1280" height="720"></button>
+        <figcaption>A new tab in the evening.</figcaption>
+      </figure>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h3>It tells you</h3>
+      <p class="def">A new version sends a notification, says what is in it and shows how far the download is.</p>
+      <ul class="can">
+        <li>Wi-Fi, the battery and the charger show the moment they change.</li>
+        <li>The power button locks the screen. Hold it for the power options.</li>
+      </ul>
+    </div>
+    <figure>
+        <button class="shot" type="button"><img src="shots/update.webp" alt="Settings, Updates: Installing Pyxis 0.8.1-alpha8, 52 percent downloaded, with a line on what is new" loading="lazy" width="1280" height="720"></button>
+        <figcaption>An update on its way (a test version).</figcaption>
+      </figure>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h3>On real computers</h3>
+      <p class="def">Alpha 8 left the VM: it starts on an Intel laptop, and it is installed on an ARM tablet, a Galaxy Book2, with touch, pen, sound, Wi-Fi and charging.</p>
+      <ul class="can">
+        <li>The kernel has the drivers a laptop needs, and Pyxis draws in software where the graphics chip has none.</li>
+        <li>Windows can be resized with a finger or a pen.</li>
+        <li>The tablet's kernel patches are in the repository.</li>
+      </ul>
+    </div>
+    <figure>
+        <button class="shot" type="button"><img src="shots/lock.webp" alt="The lock screen at sunset: 6:35, Friday March 26" loading="lazy" width="1280" height="720"></button>
+        <figcaption>The lock screen at sunset.</figcaption>
+      </figure>
+  </div>
+</section>
+
+<section class="chapter" id="not">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--blue-fill)"><use href="#sq"/></svg>Not yet</div>
+    <h2>What it couldn't do</h2>
+  </div>
+  <ul class="can not">
+    <li>Bluetooth devices can't be paired, and not every computer can sleep.</li>
+    <li>The volume and brightness keys show nothing on screen, and a notification can't be opened from the notification centre.</li>
+    <li>The published ISO is still a development build with an open root console, and there is no public update server.</li>
+    <li>Vela's menus, downloads and settings pages still look like Firefox's.</li>
+  </ul>
+</section>
+
+<section class="chapter" id="next">
+  <div class="chapter-head">
+    <div class="eyebrow"><svg width="14" height="14" fill="var(--red-fill)"><use href="#ci"/></svg>What comes next</div>
+    <h2>Alpha 9: real hardware</h2>
+  </div>
+  <ul class="can came">
+    <li>Bluetooth, sleep, displays, printing and cameras.</li>
+    <li>An indicator for volume, brightness and airplane mode.</li>
+  </ul>
+</section>
+
+<footer>
+  <nav class="pager" aria-label="Other releases"><a class="prev" href="../alpha7/"><small>&larr; Earlier</small>Alpha 7: install, update, recover</a></nav>
+  <span style="margin-top:28px">Pyxis alpha 8 &middot; December 2026</span>
+</footer>
+
+</div>
+<dialog id="zoom" aria-label="Enlarged screenshot">
+  <img id="zoom-img" alt="">
+  <p id="zoom-cap"></p>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('zoom'), img = document.getElementById('zoom-img'), cap = document.getElementById('zoom-cap');
+  document.querySelectorAll('button.shot').forEach(function (b) {
+    var i = b.querySelector('img');
+    b.setAttribute('aria-label', 'Enlarge: ' + i.alt);
+    b.addEventListener('click', function () {
+      img.src = i.src; img.alt = i.alt; cap.textContent = i.alt;
+      if (dlg.showModal) dlg.showModal();
+    });
+  });
+  dlg.addEventListener('click', function () { dlg.close(); });
+})();
+</script>

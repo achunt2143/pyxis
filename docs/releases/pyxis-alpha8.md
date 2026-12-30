@@ -17,6 +17,7 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - **Vela's window looks like Pyxis.** Tabs overlap like our panels, the address bar and its suggestions match the start page, and the window and start page follow your Light, Dark or Auto setting. The start page shows your wallpaper, too. New profiles search with DuckDuckGo until you choose something else. Menus, downloads and Vela's settings pages still have Firefox's look.
 - **Notes, Contacts and Tasks are one family.** Places, the list and the item you're on sit side by side as panes, and a narrow window shows one at a time. Today, Yesterday and Earlier are divided by a dotted line, and each app keeps its own colour.
 - **Settings tells you how things stand.** Every section in the list says its state now ("Dark · Aurora", "Connected to Home"), and longer matters such as the time zone, your password, displays and app permissions open in a pane beside their section. If system access is open, the network is down or you have no password, Settings offers the way there.
+- **Search finds your things again.** Just type on the desktop, and notes, contacts and tasks come up beside your apps. Alpha 6 and 7 had lost them.
 - The **App Installer** is rebuilt on Remochi's time line, with what an app may do shown before you install it.
 - **Title bars and cards say what is open**: "Notes · Groceries", "Files · Documents", "Settings · Sound".
 - Deleting a note, contact or task names it first, and a save that fails offers **Retry**.
@@ -29,7 +30,8 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - **The power button locks.** A short press locks and darkens the screen, and puts a computer that can sleep to sleep. Hold it for the power options. It used to turn the computer off.
 - **Volume, mute and media keys** work over any app and on the lock screen, and what is playing shows in quick settings and there too.
 - **Windows are easier to grab.** The pointer shows where a window can be resized, a finger can do it from a wider edge, and a pen works on the frame like a mouse.
-- **A new version finds you.** Pyxis looks once a day and sends a notification. **Settings → Updates** says what is new and how far the download is.
+- **Updates say more.** Pyxis looks for a new version once a day and sends a notification. **Settings → Updates** says what is new and how far the download is.
+- **Cards show their windows.** A card could stay blank when its app had only just opened.
 - **Apps are apps, not browser windows.** Vela's own keys (find, caret browsing, developer tools, close tab) and its page menu are gone from the apps, the desktop and the lock screen. Password fields no longer offer to make up and save a password. The browser keeps its tools.
 
 ## Safer
@@ -53,8 +55,31 @@ Alpha 8 ("First impressions") is about how Pyxis looks, sounds and reads from th
 - Hold **Space** as the computer starts for the boot menu: Pyxis versions, Pyxis Recovery and the firmware settings. It is systemd-boot's plain menu.
 - With no maker's logo to show, the shapes appear in the middle of the screen.
 - The image includes AMD's and Intel's graphics firmware, which is free to share but not open source. Without it many graphics chips show little or nothing.
-- The start has been seen on a laptop and a tablet, and filmed only in QEMU. Two very short black blinks in the film come from the VM changing display modes.
 - Pyxis learns how long your computer takes to start a sound. The first start can sound a little late, and the next ones begin with the picture.
-- Pyxis also runs on one ARM tablet, the Samsung Galaxy Book2 (SM-W737V). That version is not for download, because it holds Samsung's firmware.
+- Pyxis also runs on one ARM tablet, the Samsung Galaxy Book2 (SM-W737V), where it has been installed, updated from Settings and used through the day. That version is not for download, because it holds Samsung's firmware.
 - A keyboard's airplane mode key switches Wi-Fi off without saying so, and it stays off after a restart. Press the key again to get it back.
 - Still to come: pairing Bluetooth devices, sleep on every computer, a volume and brightness indicator (alpha 9), and notifications you can act on (alpha 10).
+
+## Known issues
+
+- **This ISO is a development build**, like alpha 7's. The console and the serial port open a root shell with no password, on the live medium and on every computer installed from it. Packages install unsigned, and updates are checked against the development key. Use it in a VM or on a spare computer, not on one you share. A release build waits on the offline release key.
+- **There is no public update server yet.** A computer that runs alpha 7 is not offered alpha 8. Install it from the ISO.
+- **Few computers have been tried**: one Intel laptop, started from a USB stick, and the tablet. The installer has written to a disk only in a VM and on the tablet.
+- On the tablet an app takes about three seconds to open, and its window is white until it has drawn.
+- **In QEMU, the installer's last step can freeze the screen or turn it black.** The install finishes all the same, and the disk starts. It is QEMU's bug (10.2.1 with virgl), and real computers don't have it.
+- On a serial console the disk passphrase is shown as it is typed. The screen is not affected.
+
+## Trying it
+
+Download `pyxis-0.8.0-alpha8.iso.xz` from the GitHub release, check it against `pyxis-0.8.0-alpha8.iso.xz.sha256`, and unpack it:
+
+```bash
+sha256sum -c pyxis-0.8.0-alpha8.iso.xz.sha256
+xz -d pyxis-0.8.0-alpha8.iso.xz
+```
+
+Then start `pyxis-0.8.0-alpha8.iso` in a VM with UEFI firmware, 4 GB of memory and a blank disk of at least 16 GiB (`scripts/serial-tests/alpha7-install/README.md` has a QEMU command line), or write it to a USB stick and start a spare computer from it. Writing it erases the stick. Choose "Try or install Pyxis" and the installer opens by itself.
+
+To build it yourself: `make image-dev && make iso` writes `target/iso/pyxis-<version>.iso`.
+
+For pictures, open the [alpha 8 tour](../history/alpha8/index.html), and the [feature guide](../feature-guide/index.html) for everything Pyxis does.
