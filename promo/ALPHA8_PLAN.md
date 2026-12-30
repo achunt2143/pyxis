@@ -102,15 +102,5 @@ Without them the cut is 51 seconds.
 
 ## The closing line
 
-Andrew on "Starts like it means it.": fun and meaningful, but not loved yet. What it
-has is the start, a wink, and somebody who cares. Lines in that direction:
-
-- **"Go on. Start something."** A nudge from a friend: the wink is in the first half, the
-  meaning in the second.
-- "Start something." Shorter, more earnest.
-- "Press start." All play.
-- "Start something good."
-- "Start like you mean it."
-- "Every day deserves a good start."
-
-The cut is made with the first; the others are one line of `releases/alpha8.json`.
+**"Go on. Start something."** Andrew chose it on 2026-12-29. A nudge from a friend: the
+wink is in the first half, the meaning in the second. Both cuts already end on it.
